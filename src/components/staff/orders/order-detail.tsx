@@ -1,4 +1,5 @@
 import { isOrderId, type Order, type OrderEvent } from "@/domain/orders";
+import { refundHelpSection } from "@/i18n/admin-help-uk";
 import { ordersCopy as copy } from "@/i18n/orders-staff-uk";
 import { staffCopy } from "@/i18n/staff-uk";
 import { formatMoney } from "@/lib/format-money";
@@ -77,7 +78,18 @@ export function OrderDetail({
             cancellation.stockReturnRequired) && (
             <CatalogGroup title={copy.cancellation}>
               <ul className={styles.followUps}>
-                {cancellation.refundRequired && <li>{copy.refundRequired}</li>}
+                {cancellation.refundRequired && (
+                  <li className={styles.jump}>
+                    {copy.refundRequired}.{" "}
+                    <AdminLink
+                      href={`/admin/settings/help?section=${refundHelpSection}#help-${refundHelpSection}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {copy.refundInstructions}
+                    </AdminLink>
+                  </li>
+                )}
                 {cancellation.stockReturnRequired && (
                   <li>{copy.stockReturnRequired}</li>
                 )}
