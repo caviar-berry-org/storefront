@@ -11,11 +11,15 @@ import { StaffHeading } from "@/components/staff/staff-heading";
 import { StaffHelp } from "@/components/staff/staff-help";
 import { StaffNotice } from "@/components/staff/staff-feedback";
 import { canManageTeam, staffEmail } from "@/domain/staff-team";
+import { refundHelpSection } from "@/i18n/admin-help-uk";
 import { settingsCopy } from "@/i18n/settings-staff-uk";
 import { requireStaffSession } from "@/lib/server/staff-session";
 import { readStaffTeam } from "@/lib/server/staff-team";
 
-type Props = { params: Promise<{ subpage?: string[] }> };
+type Props = {
+  params: Promise<{ subpage?: string[] }>;
+  searchParams: Promise<{ section?: string | string[] }>;
+};
 
 function sectionProps({ params }: Props) {
   return {
@@ -31,7 +35,12 @@ export default async function Page(props: Props) {
   const { subpage = [] } = await props.params;
   if (subpage.length === 1 && subpage[0] === "help") {
     await requireStaffSession();
-    return <AdminHelp />;
+    const { section } = await props.searchParams;
+    return (
+      <AdminHelp
+        openSection={section === refundHelpSection ? section : undefined}
+      />
+    );
   }
   if (subpage.length === 1 && subpage[0] === "services") {
     await requireStaffSession();

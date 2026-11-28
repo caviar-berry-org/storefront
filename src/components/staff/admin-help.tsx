@@ -6,7 +6,7 @@ import { getAdminSection } from "./navigation";
 import { StaffHeading } from "./staff-heading";
 import styles from "./admin-help.module.css";
 
-export function AdminHelp() {
+export function AdminHelp({ openSection }: { openSection?: string }) {
   return (
     <div className={styles.page}>
       <StaffHeading title={copy.title} />
@@ -31,15 +31,25 @@ export function AdminHelp() {
           <CatalogGroup
             title={section.title}
             collapsible
-            initiallyOpen={index === 0}
+            initiallyOpen={
+              openSection ? section.id === openSection : index === 0
+            }
           >
             {section.links.length > 0 && (
               <nav className={styles.links} aria-label={section.title}>
-                {section.links.map((link) => (
-                  <AdminLink href={link.href} key={link.href}>
-                    {link.label}
-                  </AdminLink>
-                ))}
+                {section.links.map((link) => {
+                  const external = link.href.startsWith("https://");
+                  return (
+                    <AdminLink
+                      href={link.href}
+                      key={link.href}
+                      target={external ? "_blank" : undefined}
+                      rel={external ? "noopener noreferrer" : undefined}
+                    >
+                      {link.label}
+                    </AdminLink>
+                  );
+                })}
               </nav>
             )}
             {section.steps.length > 0 && (
