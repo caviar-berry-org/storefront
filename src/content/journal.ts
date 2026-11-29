@@ -15,6 +15,7 @@ export type JournalArticle = {
   /** Index in `posts.json`, which carries the card title and photograph. */
   post: 0 | 1 | 2;
   titleKey: MessageKey;
+  summaryKey: MessageKey;
   image: string;
   altKey: MessageKey;
   blocks: JournalBlock[];
@@ -28,6 +29,7 @@ export const journal: JournalArticle[] = [
     slug: "serving-caviar",
     post: 0,
     titleKey: "blog.text2",
+    summaryKey: "article-0.paragraph1",
     image: "/assets/img/editorial/journal/caviar-serving-card.webp",
     altKey: "blog.alt1",
     blocks: paragraphs([
@@ -41,6 +43,7 @@ export const journal: JournalArticle[] = [
     slug: "packing-and-delivery",
     post: 1,
     titleKey: "blog.text4",
+    summaryKey: "article-1.paragraph1",
     image: "/assets/img/editorial/journal/blog-jar.jpg",
     altKey: "blog.alt2",
     blocks: paragraphs([
@@ -53,6 +56,7 @@ export const journal: JournalArticle[] = [
     slug: "sturgeon-species",
     post: 2,
     titleKey: "blog.text6",
+    summaryKey: "article-2.summary",
     image: "/assets/img/editorial/journal/sturgeon-species.webp",
     altKey: "blog.alt3",
     blocks: [
@@ -68,14 +72,6 @@ export const journal: JournalArticle[] = [
 
 export const journalArticle = (slug: string) =>
   journal.find((article) => article.slug === slug);
-
-/**
- * The block a meta description is built from: the first paragraph, never a
- * heading. `sturgeon-species` opens with one, and taking `blocks[0]` shipped a
- * description of a single species name ("Осетер") in both locales.
- */
-export const journalSummaryKey = (article: JournalArticle) =>
-  (article.blocks.find(({ kind }) => kind === "p") ?? article.blocks[0]!).key;
 
 export const journalByPost = (post: number) =>
   journal.find((article) => article.post === post);

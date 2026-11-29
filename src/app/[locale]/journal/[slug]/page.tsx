@@ -4,7 +4,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { Photo } from "@/components/ui/photo";
 import { StorefrontLink } from "@/components/store/storefront-link";
 import { ui } from "@/components/ui/styles";
-import { journal, journalArticle, journalSummaryKey } from "@/content/journal";
+import { journal, journalArticle } from "@/content/journal";
 import { getTranslator } from "@/i18n";
 import { isLocale, localizedPath, locales } from "@/i18n/routing";
 import { PageVisit } from "@/components/ui/page-visit";
@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props) {
   return pageMetadata(
     locale,
     title,
-    t(journalSummaryKey(article)).slice(0, 300),
+    t(article.summaryKey),
     `/journal/${article.slug}`,
   );
 }
@@ -55,13 +55,13 @@ export default async function JournalPage({ params }: Props) {
             locale,
             path: localizedPath(locale, path),
             headline: title,
-            description: t(journalSummaryKey(article)),
+            description: t(article.summaryKey),
             image: article.image,
           }),
           breadcrumbSchema(site.url.origin, [
             { name: "Ukrainian Caviar Berry", path: localizedPath(locale, "") },
             {
-              name: t("blog.heading1"),
+              name: t("article.category"),
               path: `${localizedPath(locale, "")}#blog`,
             },
             { name: title, path: localizedPath(locale, path) },

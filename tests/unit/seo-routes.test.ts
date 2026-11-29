@@ -97,7 +97,7 @@ test("preview deployments stay closed and publish no map at all", () => {
   assert.equal(robots.sitemap, undefined);
 });
 
-test("the sitemap carries dates, language pairs and images, and never a hidden product", async () => {
+test("the sitemap carries language pairs and images, and never a hidden product", async () => {
   const entries = await routes().sitemap.default();
   const urls = entries.map((entry) => entry.url);
   assert.ok(urls.includes(`${origin}/ua`));
@@ -111,7 +111,8 @@ test("the sitemap carries dates, language pairs and images, and never a hidden p
   // sitemap must take its list from there and add nothing of its own.
   assert.ok(!urls.some((url) => url.includes("checkout-test")));
   for (const entry of entries) {
-    assert.ok(entry.lastModified instanceof Date);
+    // Build time does not establish when a page's contents changed.
+    assert.equal(entry.lastModified, undefined);
     assert.equal(
       entry.alternates?.languages?.uk,
       entry.url.replace("/en", "/ua"),
@@ -163,11 +164,8 @@ test("a preview deployment publishes no llms.txt", async () => {
   assert.equal(response.status, 404);
 });
 
-test("every journal article describes itself with a sentence, not its heading", () => {
-  // `sturgeon-species` opens with a heading, so taking `blocks[0]` shipped a
-  // two-word description ("Осетер" / "Russian Sturgeon") to both the meta tag
-  // and the Article JSON-LD. Both now read the first paragraph.
-  const { journal, journalSummaryKey } = serverModule<
+test("every journal article has a complete localized summary", () => {
+  const { journal } = serverModule<
     typeof import("../../src/content/journal.ts")
   >("src/content/journal.ts", {});
   const { getTranslator } = serverModule<
@@ -176,18 +174,12 @@ test("every journal article describes itself with a sentence, not its heading", 
   for (const locale of ["ua", "en"] as const) {
     const t = getTranslator(locale);
     for (const article of journal) {
-      const key = journalSummaryKey(article);
-      const summary = t(key);
-      const block = article.blocks.find((item) => item.key === key);
-      assert.equal(
-        block?.kind,
-        "p",
-        `${article.slug} (${locale}) summarises a ${block?.kind} block`,
-      );
+      const summary = t(article.summaryKey);
       assert.ok(
         summary.length >= 80,
         `${article.slug} (${locale}) description is ${summary.length} characters: "${summary}"`,
       );
+      assert.match(summary, /\.$/);
       // A description that merely repeats the headline tells a reader nothing.
       assert.notEqual(summary.trim(), t(article.titleKey).trim());
       assert.ok(

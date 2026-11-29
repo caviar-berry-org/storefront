@@ -33,16 +33,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       images: [article.image],
     })),
   ];
-  // One timestamp per build: the storefront is statically generated, so a build
-  // is exactly when its pages last changed.
-  const lastModified = new Date();
-
   return entries.flatMap((entry) => {
     const uk = new URL(localizedPath("ua", entry.path), site.url).href;
     const en = new URL(localizedPath("en", entry.path), site.url).href;
     return locales.map((locale) => ({
       url: locale === "ua" ? uk : en,
-      lastModified,
       changeFrequency: entry.changeFrequency,
       priority: entry.priority,
       alternates: { languages: { uk, en, "x-default": uk } },
