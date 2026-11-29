@@ -82,7 +82,7 @@ export function productGraph(locale: Locale, product: Product): Schema[] {
     breadcrumbSchema(origin, [
       { name: t("layout.default1"), path: localizedPath(locale, "") },
       {
-        name: t("catalog.heading1"),
+        name: t("header.text1"),
         path: `${localizedPath(locale, "")}#ikra`,
       },
       { name: product.name, path },

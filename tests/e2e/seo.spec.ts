@@ -72,6 +72,49 @@ test("each article is reachable by its own address and carries its full text", a
   }
 });
 
+test("the sturgeon article has a complete localized summary and journal breadcrumb", async ({
+  request,
+}) => {
+  const localized = {
+    ua: {
+      species: "Руський осетер, бестер і стерлядь",
+      journal: "Історія смаку",
+    },
+    en: {
+      species: "Russian sturgeon, bester and sterlet",
+      journal: "Stories of taste",
+    },
+  };
+
+  for (const [locale, { species, journal }] of Object.entries(localized)) {
+    const response = await request.get(`/${locale}/journal/sturgeon-species`);
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    const description = html.match(
+      /<meta name="description" content="([^"]+)"/,
+    )?.[1];
+    expect(description).toContain(species);
+    expect(description).toMatch(/\.$/);
+
+    const json = html.match(
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/,
+    )?.[1];
+    expect(json).toBeTruthy();
+    const graph = JSON.parse(json!)["@graph"];
+    expect(graph).toContainEqual(
+      expect.objectContaining({ "@type": "Article", description }),
+    );
+    expect(graph).toContainEqual(
+      expect.objectContaining({
+        "@type": "BreadcrumbList",
+        itemListElement: expect.arrayContaining([
+          expect.objectContaining({ position: 2, name: journal }),
+        ]),
+      }),
+    );
+  }
+});
+
 test("a product page carries its offers and a canonical without query parameters", async ({
   request,
 }) => {
@@ -93,6 +136,14 @@ test("a product page carries its offers and a canonical without query parameters
   ) as { "@graph": Record<string, unknown>[] };
   const product = graph["@graph"].find((item) => item["@type"] === "Product");
   expect(product).toBeTruthy();
+  const breadcrumbs = graph["@graph"].find(
+    (item) => item["@type"] === "BreadcrumbList",
+  );
+  expect(breadcrumbs?.itemListElement).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ position: 2, name: "Ікра" }),
+    ]),
+  );
   const offers = JSON.stringify(product!.offers);
   expect(offers).toContain("UAH");
   expect(offers).toMatch(/InStock|OutOfStock/);
