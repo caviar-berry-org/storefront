@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import products from "../../src/content/products.json" with { type: "json" };
 
 /**
  * Assistants were measured ignoring facts that live only in machine-readable
@@ -6,6 +7,11 @@ import { expect, test } from "@playwright/test";
  * with must exist in the server HTML. These assertions read the raw response,
  * exactly as a crawler does — no JavaScript runs.
  */
+const homeTitles = {
+  ua: "Осетрова ікра та ікра форелі",
+  en: "Sturgeon caviar and trout roe",
+} as const;
+
 const facts = {
   ua: ["Нова пошта", "грн", "Україн", "ікр"],
   en: ["Nova Poshta", "Ukrain", "caviar"],
@@ -19,6 +25,9 @@ for (const locale of ["ua", "en"] as const) {
     expect(response.status()).toBe(200);
     const html = await response.text();
 
+    expect(html).toContain(
+      `<title>${homeTitles[locale]} | Ukrainian Caviar Berry</title>`,
+    );
     for (const fact of facts[locale]) expect(html).toContain(fact);
     // A price and a pack weight, not only a product name.
     expect(html).toMatch(/\d+\s*(г|g)\b/);
@@ -134,7 +143,9 @@ test("a product page carries its offers and a canonical without query parameters
       .match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!
       .replace(/\\u003c/g, "<"),
   ) as { "@graph": Record<string, unknown>[] };
-  const product = graph["@graph"].find((item) => item["@type"] === "Product");
+  const product = graph["@graph"].find(
+    (item) => item["@type"] === "ProductGroup",
+  );
   expect(product).toBeTruthy();
   const breadcrumbs = graph["@graph"].find(
     (item) => item["@type"] === "BreadcrumbList",
@@ -144,14 +155,53 @@ test("a product page carries its offers and a canonical without query parameters
       expect.objectContaining({ position: 2, name: "Ікра" }),
     ]),
   );
-  const offers = JSON.stringify(product!.offers);
+  const offers = JSON.stringify(product!.hasVariant);
   expect(offers).toContain("UAH");
   expect(offers).toMatch(/InStock|OutOfStock/);
   // Never a shipping rate we do not charge.
   expect(offers).not.toContain("shippingDetails");
 });
 
-test("a preview deployment publishes no map, no llms.txt and no indexing", async ({
+for (const locale of ["ua", "en"] as const) {
+  test(`every ${locale} pack link selects its own SKU before hydration`, async ({
+    request,
+  }) => {
+    for (const product of products) {
+      for (const variant of product.variants) {
+        const path = `/${locale}/products/${product.slug}`;
+        const response = await request.get(
+          `${path}?variant=${variant.id}&utm_source=test`,
+        );
+        const html = await response.text();
+        const checked = html.match(
+          /<input[^>]*type="radio"[^>]*checked=""[^>]*>/g,
+        );
+        expect(response.status(), path).toBe(200);
+        expect(checked, variant.id).toHaveLength(1);
+        expect(checked![0]).toContain(`value="${variant.id}"`);
+        expect(html).toMatch(new RegExp(`rel="canonical" href="[^"]+${path}"`));
+        const json = html.match(
+          /<script type="application\/ld\+json">([\s\S]*?)<\/script>/,
+        )![1]!;
+        const group = JSON.parse(json)["@graph"].find(
+          (item: { "@type": string }) => item["@type"] === "ProductGroup",
+        );
+        expect(group.hasVariant).toContainEqual(
+          expect.objectContaining({
+            sku: variant.id,
+            image: expect.stringContaining(variant.image),
+            offers: expect.objectContaining({
+              url: expect.stringContaining(`${path}?variant=${variant.id}`),
+              price: (variant.priceMinor / 100).toFixed(2),
+            }),
+          }),
+        );
+      }
+    }
+  });
+}
+
+test("a preview deployment publishes no map, feed, llms.txt or indexing", async ({
   request,
 }) => {
   const robots = await (await request.get("/robots.txt")).text();
@@ -160,4 +210,7 @@ test("a preview deployment publishes no map, no llms.txt and no indexing", async
   const sitemap = await request.get("/sitemap.xml");
   expect(await sitemap.text()).not.toContain("<loc>");
   expect((await request.get("/llms.txt")).status()).toBe(404);
+  const feed = await request.get("/feeds/google-merchant-ua.xml");
+  expect(feed.status()).toBe(404);
+  expect(feed.headers()["x-robots-tag"]).toContain("noindex");
 });

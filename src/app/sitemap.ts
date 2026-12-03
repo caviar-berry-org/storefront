@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { isTestProduct } from "@/domain/catalog";
 import { journal } from "@/content/journal";
 import { localizedPath, locales } from "@/i18n/routing";
 import { site } from "@/lib/metadata";
@@ -13,9 +14,9 @@ type Entry = {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (!site.production) return [];
-  // The catalogue query already excludes unpublished, archived and the test
-  // product, so nothing hidden can reach the sitemap through it.
-  const products = await storefrontCaviar("ua");
+  const products = (await storefrontCaviar("ua")).filter(
+    (product) => !isTestProduct(product),
+  );
   const entries: Entry[] = [
     { path: "", changeFrequency: "weekly", priority: 1 },
     ...products.map((product) => ({

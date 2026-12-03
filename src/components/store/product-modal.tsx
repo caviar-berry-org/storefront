@@ -1,16 +1,19 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/i18n/client";
+import type { Product } from "@/domain/catalog";
 import { Dialog } from "@/components/ui/dialog";
 import { Header } from "./header";
-import { useStore } from "./store-provider";
 import { ProductDetails } from "./product-details";
-export function ProductModal({ productId }: { productId: string }) {
+export function ProductModal({
+  product,
+  initialVariantId,
+}: {
+  product: Product;
+  initialVariantId?: string;
+}) {
   const router = useRouter();
   const locale = useLocale();
-  const { products } = useStore();
-  const product = products.find(({ id }) => id === productId);
-  if (!product) return null;
   return (
     <Dialog
       id="pmodal"
@@ -19,7 +22,11 @@ export function ProductModal({ productId }: { productId: string }) {
       className="pm-b-mode"
       onClose={() => router.back()}
     >
-      <ProductDetails key={`${locale}-${product.id}`} product={product} />
+      <ProductDetails
+        key={`${locale}:${product.id}:${initialVariantId ?? ""}`}
+        product={product}
+        initialVariantId={initialVariantId}
+      />
     </Dialog>
   );
 }

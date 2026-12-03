@@ -7,7 +7,8 @@ import {
   productSchema,
   schemaGraph,
 } from "../../src/domain/structured-data.ts";
-import type { Product } from "../../src/domain/catalog.ts";
+import { requestedVariantId, type Product } from "../../src/domain/catalog.ts";
+import { googleMerchantFeed } from "../../src/lib/google-merchant-feed.ts";
 
 const origin = "https://caviar.net.ua";
 
@@ -57,60 +58,127 @@ const product = {
   ],
 } as unknown as Product;
 
-test("every pack becomes an offer with its exact price, stock and weight", () => {
+test("every pack is a Product with a direct link and an exact Offer", () => {
   const schema = productSchema({
     origin,
     locale: "ua",
     product,
     path: "/ua/products/sterlet",
   });
-  assert.equal(schema["@type"], "Product");
-  assert.equal(schema.sku, "sterlet");
+  assert.equal(schema["@type"], "ProductGroup");
+  assert.equal(schema.productGroupID, "sterlet");
+  assert.equal(schema.variesBy, "https://schema.org/size");
   assert.equal(schema.url, `${origin}/ua/products/sterlet`);
-  const offers = schema.offers as Record<string, unknown>;
-  assert.equal(offers["@type"], "AggregateOffer");
-  assert.equal(offers.offerCount, 2);
-  // Minor units converted exactly, including a price that is not a round hryvnia.
-  assert.equal(offers.lowPrice, "1500.00");
-  assert.equal(offers.highPrice, "2800.50");
-  const rows = offers.offers as Record<string, unknown>[];
-  assert.equal(rows[0]!.price, "1500.00");
-  assert.equal(rows[0]!.priceCurrency, "UAH");
-  assert.equal(rows[0]!.availability, "https://schema.org/InStock");
-  // A pack with zero sellable units must not be advertised as in stock.
-  assert.equal(rows[1]!.availability, "https://schema.org/OutOfStock");
-  assert.deepEqual(rows[0]!.weight, {
-    "@type": "QuantitativeValue",
-    value: 50,
-    unitCode: "GRM",
-  });
-  // The published offer forbids returning food of proper quality (§9.1).
-  assert.match(
-    JSON.stringify(rows[0]!.hasMerchantReturnPolicy),
-    /MerchantReturnNotPermitted/,
+  assert.deepEqual(
+    schema.hasVariant,
+    product.variants.map((variant, index) => {
+      const url = `${origin}/ua/products/sterlet?variant=${variant.id}`;
+      const size = `${variant.weightGrams} г`;
+      return {
+        "@type": "Product",
+        "@id": `${url}#product`,
+        sku: variant.id,
+        name: `${product.name}, ${size}`,
+        description: product.description,
+        url,
+        image: `${origin}${variant.image}`,
+        size,
+        weight: {
+          "@type": "QuantitativeValue",
+          value: variant.weightGrams,
+          unitCode: "GRM",
+        },
+        offers: {
+          "@type": "Offer",
+          url,
+          price: index === 0 ? "1500.00" : "2800.50",
+          priceCurrency: "UAH",
+          availability:
+            index === 0
+              ? "https://schema.org/InStock"
+              : "https://schema.org/OutOfStock",
+          itemCondition: "https://schema.org/NewCondition",
+          seller: { "@id": `${origin}/#organization` },
+          hasMerchantReturnPolicy: {
+            "@type": "MerchantReturnPolicy",
+            applicableCountry: "UA",
+            returnPolicyCategory:
+              "https://schema.org/MerchantReturnNotPermitted",
+          },
+        },
+      };
+    }),
   );
-  // A shipping rate we do not charge is never declared.
-  assert.ok(!JSON.stringify(schema).includes("shippingDetails"));
-  assert.ok(!JSON.stringify(schema).includes("OfferShippingDetails"));
-  // Images are absolute, de-duplicated and rooted at the public origin.
-  const images = schema.image as string[];
-  assert.equal(new Set(images).size, images.length);
-  assert.ok(images.every((url) => url.startsWith(`${origin}/`)));
 });
 
-test("a single pack stays a plain offer instead of an aggregate", () => {
-  const single = {
-    ...product,
-    variants: [product.variants[0]!],
-  } as unknown as Product;
-  const offers = productSchema({
+test("a single pack stays a plain Product", () => {
+  const schema = productSchema({
     origin,
-    locale: "ua",
-    product: single,
-    path: "/ua/products/sterlet",
-  }).offers as Record<string, unknown>;
-  assert.equal(offers["@type"], "Offer");
-  assert.equal(offers.price, "1500.00");
+    locale: "en",
+    product: { ...product, variants: [product.variants[0]!] },
+    path: "/en/products/sterlet",
+  });
+  assert.equal(schema["@type"], "Product");
+  assert.equal(schema.sku, "sterlet-50");
+  assert.equal(schema.size, "50 g");
+  assert.equal(schema.url, `${origin}/en/products/sterlet?variant=sterlet-50`);
+  assert.equal((schema.offers as Record<string, unknown>).price, "1500.00");
+});
+
+test("only a single SKU belonging to the product overrides the default", () => {
+  assert.equal(requestedVariantId(product, "sterlet-100"), "sterlet-100");
+  for (const invalid of [
+    undefined,
+    "",
+    "missing",
+    "trout-100",
+    ["sterlet-50", "sterlet-100"],
+  ]) {
+    assert.equal(requestedVariantId(product, invalid), undefined);
+  }
+});
+
+test("the Merchant feed escapes XML and retains unavailable published packs", () => {
+  const xml = googleMerchantFeed(origin, [
+    {
+      ...product,
+      name: "Ікра & <назва>",
+      description: 'Опис "товару" \u0000',
+      variants: [
+        { ...product.variants[0]!, id: "a&b", image: "/photo.webp?x=1&y=2" },
+        product.variants[1]!,
+      ],
+    },
+    { ...product, id: "checkout-test" },
+  ]);
+  assert.equal(xml.match(/<item>/g)?.length, 2);
+  assert.match(xml, /<g:id>a&amp;b<\/g:id>/);
+  assert.match(xml, /<title>Ікра &amp; &lt;назва&gt;, 50 г<\/title>/);
+  assert.match(xml, /<description>Опис &quot;товару&quot; <\/description>/);
+  assert.ok(!xml.includes("\u0000"));
+  assert.ok(
+    xml.includes(`<link>${origin}/ua/products/sterlet?variant=a%26b</link>`),
+  );
+  assert.ok(
+    xml.includes(
+      `<g:image_link>${origin}/photo.webp?x=1&amp;y=2</g:image_link>`,
+    ),
+  );
+  assert.equal(
+    xml.match(/<g:item_group_id>sterlet<\/g:item_group_id>/g)?.length,
+    2,
+  );
+  assert.match(xml, /<g:size>100 г<\/g:size>/);
+  assert.match(
+    xml,
+    /<g:variant_option>\s*<g:name>Фасування<\/g:name>\s*<g:value>100 г<\/g:value>/,
+  );
+  assert.match(
+    xml,
+    /<g:price>2800.50 UAH<\/g:price>\s*<g:availability>out_of_stock<\/g:availability>/,
+  );
+  assert.ok(!xml.includes("checkout-test"));
+  assert.doesNotMatch(xml, /<g:(?:gtin|mpn|shipping)>/);
 });
 
 test("questions, crumbs and gifts describe only what the page really offers", () => {

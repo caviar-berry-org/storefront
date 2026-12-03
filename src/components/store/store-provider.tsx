@@ -90,8 +90,24 @@ function parse(
     return [];
   }
 }
+type VariantUpdates = Partial<
+  Record<string, Pick<Variant, "stockQuantity" | "priceMinor">>
+>;
+
+export function applyVariantUpdates(product: Product, updates: VariantUpdates) {
+  if (Object.keys(updates).length === 0) return product;
+  return {
+    ...product,
+    variants: product.variants.map((variant) => {
+      const update = updates[variant.id];
+      return update ? { ...variant, ...update } : variant;
+    }),
+  };
+}
+
 interface StoreContextValue {
   products: readonly Product[];
+  variantUpdates: VariantUpdates;
   gifts: readonly GiftView[];
   checkoutDraft: CheckoutInput;
   setCheckoutDraft: (data: CheckoutInput) => void;
@@ -127,21 +143,12 @@ export function StoreProvider({
   preserveUnknown: boolean;
 }) {
   const locale = useLocale();
-  const [updates, setUpdates] = useState<
-    Record<string, Pick<Variant, "stockQuantity" | "priceMinor">>
-  >({});
+  const [updates, setUpdates] = useState<VariantUpdates>({});
   const products = useMemo(
     () =>
       Object.keys(updates).length === 0
         ? catalogue
-        : catalogue.map((product) => ({
-            ...product,
-            variants: product.variants.map((variant) =>
-              updates[variant.id]
-                ? { ...variant, ...updates[variant.id] }
-                : variant,
-            ),
-          })),
+        : catalogue.map((product) => applyVariantUpdates(product, updates)),
     [catalogue, updates],
   );
   const raw = useSyncExternalStore(subscribe, readSnapshot, () => "[]");
@@ -360,6 +367,7 @@ export function StoreProvider({
     <StoreContext.Provider
       value={{
         products,
+        variantUpdates: updates,
         gifts,
         checkoutDraft,
         setCheckoutDraft,
