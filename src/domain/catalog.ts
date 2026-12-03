@@ -66,6 +66,21 @@ export function isVariantAvailable(variant: Variant) {
   );
 }
 
+export function requestedVariantId(
+  product: Product,
+  value: string | string[] | undefined,
+) {
+  return typeof value === "string" &&
+    value !== "" &&
+    product.variants.some(({ id }) => id === value)
+    ? value
+    : undefined;
+}
+
+export function isTestProduct(product: Product) {
+  return product.id === "checkout-test";
+}
+
 export const featuredCaviarOrder = [
   "premium",
   "sterlet",

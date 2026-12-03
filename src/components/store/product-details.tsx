@@ -1,7 +1,13 @@
 "use client";
 import { ui } from "@/components/ui/styles";
 import { useLocale, useTranslator } from "@/i18n/client";
-import { useEffect, useState, useRef, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useRef,
+  type CSSProperties,
+} from "react";
 import {
   formatCaviarLatin,
   isVariantAvailable,
@@ -13,7 +19,11 @@ import { Arrow } from "@/components/ui/arrow";
 import { Accordion } from "@/components/ui/accordion";
 import { Gallery } from "./gallery";
 import { Quantity } from "./quantity";
-import { useStore, type CartChangeError } from "./store-provider";
+import {
+  applyVariantUpdates,
+  useStore,
+  type CartChangeError,
+} from "./store-provider";
 import { CartFeedback } from "./cart-feedback";
 import { Action } from "./action";
 
@@ -21,9 +31,15 @@ const confirmationDuration = 2800;
 const packSwitchConfirmationDuration = 750;
 const minimumCheckingDuration = 600;
 
-export function ProductDetails({ product: initial }: { product: Product }) {
+export function ProductDetails({
+  product: initial,
+  initialVariantId,
+}: {
+  product: Product;
+  initialVariantId?: string;
+}) {
   const {
-    products,
+    variantUpdates,
     setQuantity: changeCartQuantity,
     lines,
     checkingQuantity,
@@ -31,10 +47,17 @@ export function ProductDetails({ product: initial }: { product: Product }) {
   } = useStore();
   const t = useTranslator();
   const locale = useLocale();
-  const currentProduct =
-    products.find(({ id }) => id === initial.id) ?? initial;
-  const [index, setIndex] = useState(() =>
-    Math.max(0, currentProduct.variants.findIndex(isVariantAvailable)),
+  const currentProduct = useMemo(
+    () => applyVariantUpdates(initial, variantUpdates),
+    [initial, variantUpdates],
+  );
+  const [variantId, setVariantId] = useState(
+    () =>
+      initialVariantId ??
+      (
+        currentProduct.variants.find(isVariantAvailable) ??
+        currentProduct.variants[0]!
+      ).id,
   );
   const [quantity, setQuantity] = useState(1);
   const [manualQuantity, setManualQuantity] = useState(false);
@@ -71,7 +94,9 @@ export function ProductDetails({ product: initial }: { product: Product }) {
   const addError = lastAddError;
   const latin = formatCaviarLatin(product.latin);
   const firstAvailable = product.variants.findIndex(isVariantAvailable);
-  const variant = product.variants[index]!;
+  const variant =
+    product.variants.find(({ id }) => id === variantId) ??
+    product.variants[Math.max(0, firstAvailable)]!;
   const limit = quantityLimit(variant);
   const remaining = Math.max(
     0,
@@ -163,7 +188,7 @@ export function ProductDetails({ product: initial }: { product: Product }) {
                 className="b-packs"
                 style={{ "--packs": product.variants.length } as CSSProperties}
               >
-                {product.variants.map((item, i) => (
+                {product.variants.map((item) => (
                   <label
                     className="pack leading-[1.2]"
                     key={item.id}
@@ -173,10 +198,10 @@ export function ProductDetails({ product: initial }: { product: Product }) {
                       type="radio"
                       name={`pack-${product.id}`}
                       value={item.id}
-                      checked={i === index}
+                      checked={item.id === variant.id}
                       disabled={checking}
                       onChange={() => {
-                        setIndex(i);
+                        setVariantId(item.id);
                         const switchDeadline =
                           performance.now() + packSwitchConfirmationDuration;
                         setAddedUntil((deadline) =>

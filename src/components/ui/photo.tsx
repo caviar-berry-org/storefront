@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import dimensions from "@/content/image-sizes.json";
-import bundledCatalogMedia from "@/content/bundled-catalog-media.json";
+import { bundledCatalogSource } from "@/lib/bundled-catalog-source";
 import catalogMedia from "@/content/catalog-media.json";
 import type { ComponentProps, CSSProperties } from "react";
 
@@ -19,18 +19,9 @@ interface PhotoProps extends Pick<
   sizes?: string;
   loading?: "lazy" | "eager";
 }
-function bundledSource(src: string) {
-  const id =
-    /^https:\/\/res\.cloudinary\.com\/[a-z0-9-]+\/image\/upload\/v\d+\/catalog\/([a-f0-9]{64})\.webp(?:#\d{1,4}x\d{1,4})?$/.exec(
-      src,
-    )?.[1];
-  return id
-    ? (bundledCatalogMedia[id as keyof typeof bundledCatalogMedia] ?? src)
-    : src;
-}
 
 export function photoDimensions(source: string) {
-  const src = bundledSource(source);
+  const src = bundledCatalogSource(source);
   const size = src.startsWith("https://res.cloudinary.com/")
     ? /#(\d{1,4})x(\d{1,4})$/.exec(src)
     : null;
@@ -60,7 +51,7 @@ export function Photo({
   onError,
   ...rest
 }: PhotoProps) {
-  const resolved = bundledSource(src).split("#")[0]!;
+  const resolved = bundledCatalogSource(src).split("#")[0]!;
   const mark = (event: { currentTarget: HTMLImageElement }) =>
     event.currentTarget.setAttribute("data-photo-ready", "");
   const classes = `store-photo${className ? ` ${className}` : ""}`;

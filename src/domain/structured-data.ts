@@ -1,5 +1,5 @@
 import type { Product } from "./catalog.ts";
-import { isVariantAvailable } from "./catalog.ts";
+import { caviarBrand, productVariantListing } from "../lib/product-listing.ts";
 
 /**
  * Builders for the schema.org graph. Pure on purpose: every fact comes in as an
@@ -85,45 +85,11 @@ export function productSchema(input: {
 }): Schema {
   const { origin, product } = input;
   const url = absolute(origin, input.path);
-  const images = [
-    ...new Set(
-      [
-        product.seo?.image,
-        product.servingImage,
-        product.lidImage,
-        ...product.variants.map((variant) => variant.image),
-      ].filter((value): value is string => Boolean(value)),
-    ),
-  ].map((image) => absolute(origin, image));
-  const offers = product.variants.map((variant) => ({
-    "@type": "Offer",
-    sku: variant.id,
-    url,
-    price: (variant.priceMinor / 100).toFixed(2),
-    priceCurrency: "UAH",
-    availability: isVariantAvailable(variant)
-      ? "https://schema.org/InStock"
-      : "https://schema.org/OutOfStock",
-    itemCondition: "https://schema.org/NewCondition",
-    weight: {
-      "@type": "QuantitativeValue",
-      value: variant.weightGrams,
-      unitCode: "GRM",
-    },
-    seller: { "@id": `${origin}/#organization` },
-    hasMerchantReturnPolicy: returnPolicy(),
-  }));
-  const prices = product.variants.map((variant) => variant.priceMinor);
-  return {
-    "@type": "Product",
-    "@id": `${url}#product`,
-    name: product.name,
-    description: product.seo?.description?.trim() || product.description,
-    sku: product.id,
-    url,
-    ...(images.length && { image: images }),
-    brand: { "@type": "Brand", name: "Ukrainian Caviar Berry" },
+  const description = product.seo?.description?.trim() || product.description;
+  const common = {
+    brand: { "@type": "Brand", name: caviarBrand },
     category: "Food > Fish & Seafood > Caviar",
+    description,
     ...(product.latin && {
       additionalProperty: [
         {
@@ -133,17 +99,54 @@ export function productSchema(input: {
         },
       ],
     }),
-    offers:
-      offers.length > 1
-        ? {
-            "@type": "AggregateOffer",
-            priceCurrency: "UAH",
-            offerCount: offers.length,
-            lowPrice: (Math.min(...prices) / 100).toFixed(2),
-            highPrice: (Math.max(...prices) / 100).toFixed(2),
-            offers,
-          }
-        : offers[0],
+  };
+  const variants = product.variants.map((variant) => {
+    const listing = productVariantListing(
+      origin,
+      input.locale,
+      product,
+      variant,
+    );
+    return {
+      "@type": "Product",
+      "@id": `${listing.url}#product`,
+      sku: variant.id,
+      name: listing.name,
+      description,
+      url: listing.url,
+      image: listing.image,
+      size: listing.size,
+      weight: {
+        "@type": "QuantitativeValue",
+        value: variant.weightGrams,
+        unitCode: "GRM",
+      },
+      offers: {
+        "@type": "Offer",
+        url: listing.url,
+        price: listing.price,
+        priceCurrency: "UAH",
+        availability: listing.inStock
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+        itemCondition: "https://schema.org/NewCondition",
+        seller: { "@id": `${origin}/#organization` },
+        hasMerchantReturnPolicy: returnPolicy(),
+      },
+    };
+  });
+
+  if (variants.length === 1) return { ...variants[0], ...common };
+
+  return {
+    "@type": "ProductGroup",
+    "@id": `${url}#product-group`,
+    ...common,
+    name: product.name,
+    url,
+    productGroupID: product.id,
+    variesBy: "https://schema.org/size",
+    hasVariant: variants,
   };
 }
 

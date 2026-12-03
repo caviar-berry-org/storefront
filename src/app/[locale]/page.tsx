@@ -25,7 +25,10 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">) {
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const t = getTranslator(locale);
-  return pageMetadata(locale, t("page.text1"), t("page.text2"), "");
+  return {
+    ...pageMetadata(locale, t("page.text1"), t("page.text2"), ""),
+    title: t("page.seoTitle"),
+  };
 }
 function Section({
   id,

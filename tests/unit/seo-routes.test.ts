@@ -98,7 +98,10 @@ test("preview deployments stay closed and publish no map at all", () => {
 });
 
 test("the sitemap carries language pairs and images, and never a hidden product", async () => {
-  const entries = await routes().sitemap.default();
+  const entries = await routes([
+    ...catalogue,
+    { ...catalogue[0]!, id: "checkout-test", slug: "checkout-test" },
+  ]).sitemap.default();
   const urls = entries.map((entry) => entry.url);
   assert.ok(urls.includes(`${origin}/ua`));
   assert.ok(urls.includes(`${origin}/en`));
@@ -107,8 +110,7 @@ test("the sitemap carries language pairs and images, and never a hidden product"
   // The offer renders `noindex`, so listing it here would ask Search to index
   // what the page itself refuses — Search Console reports the contradiction.
   assert.ok(!urls.some((url) => url.endsWith("/offer")));
-  // The catalogue query filters unpublished, archived and the test product; the
-  // sitemap must take its list from there and add nothing of its own.
+  // Staff may expose a test item without making it a search landing page.
   assert.ok(!urls.some((url) => url.includes("checkout-test")));
   for (const entry of entries) {
     // Build time does not establish when a page's contents changed.
@@ -162,6 +164,49 @@ test("a preview deployment publishes no llms.txt", async () => {
     },
   }).GET();
   assert.equal(response.status, 404);
+});
+
+test("only the production domain serves a Merchant feed, with a 503 on catalog failure", async (t) => {
+  const feedRoute = "src/app/feeds/google-merchant-ua.xml/route.ts";
+  let reads = 0;
+  const load = (
+    site: typeof productionSite.site,
+    storefrontCaviar: () => Promise<readonly Product[]>,
+  ) =>
+    serverModule<
+      typeof import("../../src/app/feeds/google-merchant-ua.xml/route.ts")
+    >(feedRoute, {
+      "@/lib/metadata": { site },
+      "@/lib/server/catalog/storefront": { storefrontCaviar },
+    }).GET();
+
+  for (const site of [
+    { ...productionSite.site, production: false },
+    { production: true, url: new URL("https://preview.invalid") },
+  ]) {
+    const response = await load(site, async () => {
+      reads++;
+      return catalogue;
+    });
+    assert.equal(response.status, 404);
+  }
+  assert.equal(reads, 0);
+
+  t.mock.method(console, "error", () => {});
+  const unavailable = await load(productionSite.site, async () => {
+    throw new Error("Catalog unavailable");
+  });
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers.get("cache-control"), "no-store");
+  assert.equal(await unavailable.text(), "");
+
+  const empty = await load(productionSite.site, async () => []);
+  assert.equal(empty.status, 200);
+  assert.equal(
+    empty.headers.get("content-type"),
+    "application/xml; charset=utf-8",
+  );
+  assert.doesNotMatch(await empty.text(), /<item>/);
 });
 
 test("every journal article has a complete localized summary", () => {

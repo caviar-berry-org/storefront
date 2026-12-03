@@ -2,7 +2,7 @@ import { getTranslator } from "@/i18n";
 import type { Locale } from "@/i18n/routing";
 import { localizedPath } from "@/i18n/routing";
 import { contacts } from "@/content/contacts";
-import type { Product } from "@/domain/catalog";
+import { isTestProduct, type Product } from "@/domain/catalog";
 import type { GiftView } from "@/domain/managed-catalog";
 import {
   breadcrumbSchema,
@@ -78,7 +78,9 @@ export function productGraph(locale: Locale, product: Product): Schema[] {
   const path = localizedPath(locale, `/products/${product.slug}`);
   return [
     ...identityGraph(locale, `/products/${product.slug}`),
-    productSchema({ origin, locale, product, path }),
+    ...(!isTestProduct(product)
+      ? [productSchema({ origin, locale, product, path })]
+      : []),
     breadcrumbSchema(origin, [
       { name: t("layout.default1"), path: localizedPath(locale, "") },
       {
