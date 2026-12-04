@@ -86,6 +86,8 @@ functions, which is why most of the test suite needs no database.
 
 ## Things that will surprise you
 
+The storefront Meta Pixel is inactive pending marketing consent controls. Once wired to a visitor's opt-in, it records `PageView` on public storefront routes in production only.
+
 - **Build with `--webpack`.** The Turbopack production build can hang here.
 - **Firestore stays external to the bundle** (`serverExternalPackages` in `next.config.ts`):
   server minification breaks protobuf's `Long` constructor names.

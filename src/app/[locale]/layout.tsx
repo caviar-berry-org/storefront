@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/session-splash";
 import { LocaleScroll } from "@/components/store/locale-scroll";
 import { VisitAttribution } from "@/components/store/visit-attribution";
+import { MetaPixel } from "@/components/store/meta-pixel";
 import { site } from "@/lib/metadata";
 import { PromotionOfferProvider } from "@/components/store/promotion-offer";
 import { storefrontPromotionSettings } from "@/lib/server/promotions/settings";
@@ -93,6 +94,8 @@ export default async function RootLayout({
         <SessionSplash locale={locale} />
         <LocaleScroll locale={locale} label={t("language.switching")} />
         <VisitAttribution />
+        {/* Use the visitor's marketing choice once consent controls are available. */}
+        {site.production && <MetaPixel marketingConsent={false} />}
         <StoreProvider
           products={products}
           gifts={gifts}
