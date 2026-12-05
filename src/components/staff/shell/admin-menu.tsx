@@ -66,15 +66,30 @@ export function AdminMenu({
           </div>
         ))}
       </nav>
-      <form action={signOut} className={styles.signOut}>
-        <button type="submit" className={styles.navItem}>
-          <StaffIcon name="signOut" />
-          <span className={styles.navLabel}>{staffCopy.signOut}</span>
+      <div className={styles.menuFooter}>
+        <a
+          href="https://caviar.net.ua/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${styles.navItem} ${styles.siteLink}`}
+          onClick={onNavigate}
+        >
+          <StaffIcon name="newTab" />
+          <span className={styles.navLabel}>{staffCopy.openSite}</span>
           <span className={styles.navTooltip} aria-hidden="true">
-            {staffCopy.signOut}
+            {staffCopy.openSite}
           </span>
-        </button>
-      </form>
+        </a>
+        <form action={signOut}>
+          <button type="submit" className={styles.navItem}>
+            <StaffIcon name="signOut" />
+            <span className={styles.navLabel}>{staffCopy.signOut}</span>
+            <span className={styles.navTooltip} aria-hidden="true">
+              {staffCopy.signOut}
+            </span>
+          </button>
+        </form>
+      </div>
     </>
   );
 }

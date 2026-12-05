@@ -11,6 +11,7 @@ export const staffCopy = {
   collapse: "Згорнути панель",
   openMenu: "Відкрити меню",
   closeMenu: "Закрити меню",
+  openSite: "На сайт",
   signOut: "Вийти",
   planned: "Заплановано",
   unavailable: "Дані ще не підключені.",

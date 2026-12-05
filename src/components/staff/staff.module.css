@@ -256,7 +256,15 @@
   pointer-events: none;
 }
 
-.signOut {
+.siteLink {
+  color: var(--accent-ink);
+}
+
+.siteLink:is(:hover, :focus-visible) {
+  background: var(--surface);
+}
+
+.menuFooter {
   flex-shrink: 0;
   padding-top: 9px;
   border-top: 1px solid var(--border);

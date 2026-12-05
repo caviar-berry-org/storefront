@@ -12,7 +12,7 @@ import { StaffHeading } from "@/components/staff/staff-heading";
 import { StaffHelp } from "@/components/staff/staff-help";
 import { StaffNotice } from "@/components/staff/staff-feedback";
 import { StatusBadge } from "@/components/staff/status-badge";
-import { journal } from "@/content/journal";
+import sitemap from "@/app/sitemap";
 import {
   analyticsPeriods,
   isAnalyticsPeriod,
@@ -27,7 +27,6 @@ import {
   ChannelBreakdown,
   ChannelChart,
 } from "@/components/staff/seo/channel-chart";
-import { storefrontCaviar } from "@/lib/server/catalog/storefront";
 import { requireStaffSession } from "@/lib/server/staff-session";
 
 type Props = {
@@ -66,11 +65,9 @@ function Tabs({ selected }: { selected: "moderation" | "utm" }) {
 
 async function Moderation() {
   const copy = seoStaffCopy.moderation;
-  const products = await storefrontCaviar("ua").catch(() => null);
-  // Two addresses per entry (ua and en), as the sitemap emits them.
-  const sitemapUrls = products
-    ? (products.length + journal.length + 2) * 2
-    : null;
+  const sitemapUrls = await sitemap()
+    .then((entries) => entries.length)
+    .catch(() => null);
 
   // Short state in the badge, the explanation beneath it: a sentence inside a
   // badge overflows its row and stops reading as a status at all.
@@ -109,8 +106,20 @@ async function Moderation() {
       detail: !site.production
         ? copy.details.sitemapOff
         : sitemapUrls === null
-          ? seoStaffCopy.utm.unavailable
+          ? copy.details.sitemapUnavailable
           : copy.details.sitemapCount.replace("{count}", String(sitemapUrls)),
+    },
+    {
+      label: copy.checks.robots,
+      state: site.production ? copy.ready : copy.closedToBots,
+      tone: site.production ? "done" : "closed",
+      detail: site.production ? copy.details.robotsOn : copy.details.robotsOff,
+    },
+    {
+      label: copy.checks.redirects,
+      state: copy.ready,
+      tone: "done",
+      detail: copy.details.redirects,
     },
     {
       label: copy.checks.structured,

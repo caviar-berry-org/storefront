@@ -203,19 +203,21 @@ export function OrderDetail({
                 {delivery.trackingNumber}
               </StaffFact>
             )}
-            <StaffFact label={copy.segment} weight="dim">
-              {staffCopy.customerDirectory.types[customer.type]}
-            </StaffFact>
             {delivery?.courierComment && (
               <StaffFact label={copy.courierComment} weight="normal" wide>
                 {delivery.courierComment}
               </StaffFact>
             )}
+          </StaffFacts>
+          <StaffFacts>
             {delivery?.comment && (
               <StaffFact label={copy.comment} weight="normal" wide>
                 {delivery.comment}
               </StaffFact>
             )}
+            <StaffFact label={copy.segment} weight="dim">
+              {staffCopy.customerDirectory.types[customer.type]}
+            </StaffFact>
           </StaffFacts>
           <div className={styles.jumps}>
             {label && (
