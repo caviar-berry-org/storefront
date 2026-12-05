@@ -39,16 +39,106 @@ export const settingsCopy = {
     title: "Сервіси",
     help: "Про цей розділ",
     helpText:
-      "Зовнішні сервіси, на яких працює сайт: що робить кожен і де його кабінет. Кнопка «і» на картці пояснює деталі. Ключі доступу в адмінці не зберігаються — вони в документації на Google Диску.",
+      "Тут зібрані кабінети сервісів сайту, сторінки магазину та робочі матеріали команди. Кнопка «і» біля назви підкаже, для чого потрібен сервіс.",
     documentation: {
       title: "Документація і ключі",
       summary: "Google Диск технічного акаунта",
       help: "Документація по сервісах, налаштування та ключі API — в окремих папках. Доступ обмежений: файли відкриті лише для акаунтів проєкту.",
-      link: "https://drive.google.com/drive/u/0/folders/1Vl6SkraSyahpERZW7XcB2vUewRi5R7rE",
-      linkLabel: "Відкрити Google Диск",
+      links: [
+        {
+          label: "Відкрити Google Диск",
+          href: "https://drive.google.com/drive/u/0/folders/1Vl6SkraSyahpERZW7XcB2vUewRi5R7rE",
+        },
+      ],
       warning:
         "Ключі API не дублюються в адмінці навмисно: панель відкривають кілька людей, а документацію — лише технічний акаунт.",
     },
+    board: {
+      title: "Дошка проєкту в Trello",
+      summary: "Завдання, домовленості та ідеї команди",
+      help: "Відкрийте картку завдання, щоб переглянути опис, коментарі та поточний етап роботи.",
+      links: [
+        {
+          label: "Відкрити дошку Trello",
+          href: "https://trello.com/b/9aGbf6Kz/ukrainian-caviar-berry",
+        },
+      ],
+    },
+    groups: [
+      {
+        title: "Сервіси Google",
+        widgets: [
+          {
+            id: "search-console",
+            title: "Google Search Console",
+            summary: "Індексація сторінок і переходи з пошуку",
+            help: "Перевірте, чи Google проіндексував конкретну сторінку caviar.net.ua і за якими запитами покупці знаходять сайт.",
+            links: [
+              {
+                label: "Відкрити Search Console",
+                href: "https://search.google.com/search-console?resource_id=sc-domain%3Acaviar.net.ua",
+              },
+            ],
+          },
+          {
+            id: "merchant-center",
+            title: "Google Merchant Center",
+            summary: "Товари магазину в Google",
+            help: "Перевірте статус товару. Якщо Google обмежив його показ, у кабінеті можна побачити причину.",
+            links: [
+              {
+                label: "Відкрити Merchant Center",
+                href: "https://merchants.google.com/mc/overview?a=5920723551",
+              },
+            ],
+          },
+          {
+            id: "business-profile",
+            title: "Профіль компанії в Google",
+            summary: "Картка Ukrainian Caviar Berry в Пошуку й на Картах",
+            help: "Перегляньте картку, контакти й відгуки. Щоб редагувати дані, увійдіть в акаунт Google з доступом до профілю.",
+            links: [
+              {
+                label: "Переглянути картку компанії",
+                href: "https://www.google.com/search?kgmid=/g/11f37vnm7n&q=Ukrainian+Caviar+Berry",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        title: "Маркетплейси",
+        widgets: [
+          {
+            id: "prom",
+            title: "Prom і Bigl",
+            summary: "Спільний каталог із синхронізацією з Prom на Bigl",
+            help: "Оновлюйте товари в кабінеті Prom. За двома посиланнями нижче можна перевірити, як покупці бачать магазин на кожному майданчику.",
+            links: [
+              {
+                label: "Кабінет продавця Prom",
+                href: "https://my.prom.ua/cms/",
+              },
+              {
+                label: "Магазин на Prom",
+                href: "https://prom.ua/ua/c4258728-ukrainian-caviar-berry.html",
+              },
+              {
+                label: "Магазин на Bigl",
+                href: "https://bigl.ua/s4258728-ukrainian-caviar-berry",
+              },
+            ],
+          },
+          {
+            id: "rozetka",
+            title: "Rozetka",
+            summary: "Поки не підключено",
+            help: "Підключення очікує на погодження. Після запуску тут з’явиться посилання на магазин.",
+            links: [],
+          },
+        ],
+      },
+    ],
     widgets: [
       {
         id: "account",

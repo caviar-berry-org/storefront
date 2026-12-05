@@ -15,14 +15,7 @@ export function AdminHelp({ openSection }: { openSection?: string }) {
         selected="help"
       />
       <p className={styles.introduction}>{copy.introduction}</p>
-      <nav className={styles.contents} aria-label={copy.navigation}>
-        {copy.sections.map((section) => (
-          <a key={section.id} href={`#help-${section.id}`}>
-            {section.title}
-          </a>
-        ))}
-      </nav>
-      {copy.sections.map((section, index) => (
+      {copy.sections.map((section) => (
         <div
           className={styles.section}
           id={`help-${section.id}`}
@@ -31,9 +24,7 @@ export function AdminHelp({ openSection }: { openSection?: string }) {
           <CatalogGroup
             title={section.title}
             collapsible
-            initiallyOpen={
-              openSection ? section.id === openSection : index === 0
-            }
+            initiallyOpen={section.id === openSection}
           >
             {section.links.length > 0 && (
               <nav className={styles.links} aria-label={section.title}>
