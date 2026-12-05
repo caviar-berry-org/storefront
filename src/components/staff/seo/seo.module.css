@@ -59,15 +59,37 @@
 
 .checks {
   display: grid;
-  gap: 16px 24px;
+  gap: 24px;
+  overflow: clip;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   margin: 0;
 }
 
-.checks div {
+.checks > div {
+  position: relative;
   display: grid;
-  gap: 3px;
+  align-content: start;
+  gap: 6px;
   min-width: 0;
+}
+
+.checks > div::before,
+.checks > div::after {
+  position: absolute;
+  content: "";
+  background: color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.checks > div::before {
+  inset-block: 2px;
+  inset-inline-start: -12px;
+  width: 1px;
+}
+
+.checks > div::after {
+  inset-inline: 2px;
+  inset-block-start: -12px;
+  height: 1px;
 }
 
 .checks dt {
