@@ -16,6 +16,7 @@ import {
   type TrackingResult,
 } from "@/domain/orders";
 import { OrderNotice } from "./order-notice";
+import { StaffFact, StaffFacts } from "../staff-facts";
 import { StaffConfirm } from "../staff-confirm";
 import { StaffFieldError } from "../staff-feedback";
 import { StatusBadge } from "../status-badge";
@@ -307,7 +308,7 @@ export function OrderMail({ order }: { order: Operated }) {
 
   return (
     <>
-      <dl className={styles.mailStates}>
+      <StaffFacts>
         {(
           [
             ["created", copy.mailCreated],
@@ -315,27 +316,24 @@ export function OrderMail({ order }: { order: Operated }) {
             ["shipment", copy.mailShipment],
           ] as const
         ).map(([kind, label]) => (
-          <div key={kind}>
-            <dt>{label}</dt>
-            <dd>
-              {order.mail?.[kind] &&
-              copy.mailStates[
-                order.mail[kind] as keyof typeof copy.mailStates
-              ] ? (
-                <StatusBadge kind="mail" value={order.mail[kind]!}>
-                  {
-                    copy.mailStates[
-                      order.mail[kind] as keyof typeof copy.mailStates
-                    ]
-                  }
-                </StatusBadge>
-              ) : (
-                copy.none
-              )}
-            </dd>
-          </div>
+          <StaffFact key={kind} label={label}>
+            {order.mail?.[kind] &&
+            copy.mailStates[
+              order.mail[kind] as keyof typeof copy.mailStates
+            ] ? (
+              <StatusBadge kind="mail" value={order.mail[kind]!}>
+                {
+                  copy.mailStates[
+                    order.mail[kind] as keyof typeof copy.mailStates
+                  ]
+                }
+              </StatusBadge>
+            ) : (
+              copy.none
+            )}
+          </StaffFact>
         ))}
-      </dl>
+      </StaffFacts>
       <div className={catalog.controls}>
         <button
           type="button"
