@@ -23,6 +23,29 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("a direct journal cover stays within the article above the copy", async ({
+  page,
+}) => {
+  await page.goto("/ua/journal/sturgeon-species");
+  const article = page.locator(".journal-page article");
+  const cover = article.locator("figure");
+  await expect(cover.getByRole("img")).toBeVisible();
+
+  const layout = await cover.evaluate((figure) => {
+    const coverBox = figure.getBoundingClientRect();
+    const articleBox = figure.closest("article")!.getBoundingClientRect();
+    const textBox = figure.nextElementSibling!.getBoundingClientRect();
+    return {
+      leftInset: coverBox.left - articleBox.left,
+      rightInset: articleBox.right - coverBox.right,
+      textGap: textBox.top - coverBox.bottom,
+    };
+  });
+  expect(layout.leftInset).toBeGreaterThan(0);
+  expect(layout.rightInset).toBeGreaterThan(0);
+  expect(layout.textGap).toBeGreaterThan(0);
+});
+
 test("touch menu and product dialogs keep focus away from their controls on entry", async ({
   page,
 }) => {

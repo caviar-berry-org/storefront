@@ -68,15 +68,22 @@ export default async function JournalPage({ params }: Props) {
           ]),
         ]}
       />
-      <article className="mx-auto max-w-3xl px-5 pt-36 pb-20">
+      <article className="mx-auto max-w-3xl px-5 pt-36 pb-20 max-[640px]:pt-[calc(var(--hdr-h)_+_24px)]">
         <p className={`${ui.bLabel} text-[var(--b-gold-d)]`}>
           {t("article.category")}
         </p>
         <h1 className="mt-3 text-[clamp(30px,3vw,44px)] leading-[1.12] font-normal text-balance [font-family:var(--b-cond)]">
           {title}
         </h1>
-        <figure className="ph-b ph-img mt-7 overflow-hidden">
-          <Photo src={article.image} alt={t(article.altKey)} />
+        <figure className="relative isolate mt-7 aspect-square w-full max-w-[448px]">
+          <span className="ph-b ph-img">
+            <Photo
+              src={article.image}
+              alt={t(article.altKey)}
+              loading="eager"
+              sizes="(max-width: 488px) calc(100vw - 40px), 448px"
+            />
+          </span>
         </figure>
         <div className="rd-txt mt-7 grid max-w-[62ch] gap-3.5 text-base leading-[1.65]">
           <ArticleBody blocks={article.blocks} t={t} />
