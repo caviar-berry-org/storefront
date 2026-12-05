@@ -3,11 +3,16 @@ import { ownerOrderFields } from "../mail/templates";
 import { kyivDate } from "@/domain/inquiry";
 import "server-only";
 import { FieldValue } from "firebase-admin/firestore";
-import type { MonoInvoice } from "@/domain/payment";
+import type { MonoInvoice, MonoPaymentSource } from "@/domain/payment";
 import { paymentTransition } from "@/domain/payment";
 import { consumeStock, releaseStock } from "@/domain/checkout-stock";
 import type { CatalogRecord } from "@/domain/managed-catalog";
-import type { Order } from "@/domain/orders";
+import {
+  isCheckoutOrderId,
+  type Order,
+  type OrderEvent,
+  type PaymentStatus,
+} from "@/domain/orders";
 import { catalogCollections } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { orderCollection, orderData } from "../orders/storage";
@@ -34,9 +39,45 @@ export class PaymentRejected extends Error {
       | "final-amount"
       | "invoice"
       | "invoice-state",
+    readonly orderNumber?: string,
+    readonly paymentStatus?: PaymentStatus,
   ) {
     super(`Payment rejected: ${reason}`);
   }
+}
+
+// Unambiguous merchant setup, integration or provider outages from mono's
+// payment error table. Customer and card-issuer declines stay in order history.
+// https://monobank.ua/api-docs/acquiring/dev/errors/payment
+const technicalFailureCodes = new Set([
+  "67",
+  "73",
+  "74",
+  "98",
+  "1000",
+  "1001",
+  "1005",
+  "1010",
+  "1036",
+  "1044",
+  "1053",
+  "1066",
+  "1115",
+  "1121",
+  "1420",
+  "8003",
+  "8005",
+  "8006",
+]);
+
+function orderPaymentLog(order: Order) {
+  return {
+    order: order.id,
+    number: order.number,
+    invoice: order.payment.invoiceId,
+    provider: order.payment.providerStatus,
+    status: order.payment.status,
+  };
 }
 
 export async function ensureInvoice(order: Order) {
@@ -83,7 +124,7 @@ export async function ensureInvoice(order: Order) {
     } catch (error) {
       // A timeout may have created an invoice: never blindly create a second debit.
       logCommerce("error", "invoice.unknown", {
-        order: order.id,
+        ...orderPaymentLog(order),
         cause: errorLabel(error),
       });
       await ref.update({ "payment.invoiceState": "unknown" }).catch(() => {});
@@ -91,21 +132,33 @@ export async function ensureInvoice(order: Order) {
   }
   return orderData(await ref.get())!;
 }
-export async function applyPayment(invoice: MonoInvoice) {
-  const applied = await applyPaymentTransaction(invoice);
+export async function applyPayment(
+  invoice: MonoInvoice,
+  source: MonoPaymentSource,
+) {
+  const failureCode =
+    invoice.status === "failure" &&
+    typeof invoice.errCode === "string" &&
+    /^\d{1,6}$/.test(invoice.errCode)
+      ? invoice.errCode
+      : undefined;
+  const applied = await applyPaymentTransaction(invoice, source, failureCode);
+  const technicalFailure =
+    failureCode && technicalFailureCodes.has(failureCode);
   // Logged outside the transaction, because Firestore retries the callback on
   // contention; a replayed webhook that changes nothing must stay silent.
   if (applied.changed)
     logCommerce(
-      applied.order.status === "dispute" ? "error" : "warn",
+      applied.order.status === "dispute" || technicalFailure ? "error" : "warn",
       applied.order.status === "dispute"
         ? "payment.disputed"
-        : "payment.applied",
+        : technicalFailure
+          ? "payment.provider_failure"
+          : "payment.applied",
       {
-        order: applied.order.id,
-        invoice: applied.order.payment.invoiceId,
-        provider: applied.order.payment.providerStatus,
-        status: applied.order.payment.status,
+        ...orderPaymentLog(applied.order),
+        source,
+        failureCode,
         amountMinor: applied.order.totalMinor,
         inventory: applied.order.inventoryState,
       },
@@ -120,8 +173,12 @@ export async function applyPayment(invoice: MonoInvoice) {
   return applied.order;
 }
 
-async function applyPaymentTransaction(invoice: MonoInvoice) {
-  if (!invoice.reference || !/^[a-f\d]{40}$/.test(invoice.reference))
+async function applyPaymentTransaction(
+  invoice: MonoInvoice,
+  source: MonoPaymentSource,
+  failureCode: string | undefined,
+) {
+  if (!isCheckoutOrderId(invoice.reference))
     throw new PaymentRejected("reference");
   const db = firebaseAdminDatabase();
   const ref = orderCollection(db).doc(invoice.reference);
@@ -130,26 +187,27 @@ async function applyPaymentTransaction(invoice: MonoInvoice) {
     // A missing order is treated as transient, never rejected: the provider must
     // keep redelivering rather than drop a payment we failed to read.
     if (!order) throw new Error("Order unavailable.");
-    if (order.payment.method !== "online") throw new PaymentRejected("method");
-    if (invoice.ccy !== 980) throw new PaymentRejected("currency");
-    if (order.totalMinor !== invoice.amount)
-      throw new PaymentRejected("amount");
+    const reject = (reason: PaymentRejected["reason"]) =>
+      new PaymentRejected(reason, order.number, order.payment.status);
+    if (order.payment.method !== "online") throw reject("method");
+    if (invoice.ccy !== 980) throw reject("currency");
+    if (order.totalMinor !== invoice.amount) throw reject("amount");
     if (
       order.payment.invoiceId &&
       order.payment.invoiceId !== invoice.invoiceId
     )
-      throw new PaymentRejected("invoice");
+      throw reject("invoice");
     if (
       !order.payment.invoiceId &&
       !["creating", "unknown"].includes(order.payment.invoiceState ?? "")
     )
-      throw new PaymentRejected("invoice-state");
+      throw reject("invoice-state");
     if (
       invoice.status === "success" &&
       invoice.finalAmount !== undefined &&
       invoice.finalAmount !== order.totalMinor
     )
-      throw new PaymentRejected("final-amount");
+      throw reject("final-amount");
     const next = paymentTransition(
       order.payment.status,
       order.payment.modifiedAt ?? 0,
@@ -296,11 +354,16 @@ async function applyPaymentTransaction(invoice: MonoInvoice) {
       );
     tx.create(eventRef, {
       at: now,
-      actor: { uid: "mono-webhook" },
+      actor: { uid: "mono" },
       action: "payment",
       from: order.status,
       to: updated.status,
-    });
+      mono: {
+        status: invoice.status,
+        source,
+        ...(failureCode && { failureCode }),
+      },
+    } satisfies Omit<OrderEvent, "id">);
     if (next === "paid" && !paidMail?.exists)
       tx.create(ref.collection("notifications").doc("paid"), {
         state: "pending",
@@ -314,15 +377,27 @@ async function applyPaymentTransaction(invoice: MonoInvoice) {
     };
   });
 }
-export async function reconcileOrder(order: Order) {
+export async function reconcileOrder(
+  order: Order,
+  source: Exclude<MonoPaymentSource, "webhook" | "cancellation">,
+) {
   if (
     order.payment.method !== "online" ||
     !order.payment.invoiceId ||
     order.payment.status === "refunded"
   )
     return order;
-  const invoice = await monoInvoiceStatus(order.payment.invoiceId);
-  if (invoice.reference !== order.id)
-    throw new Error("Invoice reference mismatch.");
-  return applyPayment(invoice);
+  try {
+    const invoice = await monoInvoiceStatus(order.payment.invoiceId);
+    if (invoice.reference !== order.id) throw new PaymentRejected("reference");
+    return await applyPayment(invoice, source);
+  } catch (error) {
+    logCommerce("warn", "reconcile.unavailable", {
+      ...orderPaymentLog(order),
+      source,
+      cause:
+        error instanceof PaymentRejected ? error.reason : errorLabel(error),
+    });
+    throw error;
+  }
 }

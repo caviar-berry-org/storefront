@@ -1,26 +1,42 @@
 .facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
-  gap: 12px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  overflow: clip;
+  overflow-clip-margin: 5px;
   margin: 0;
   min-width: 0;
 }
 
 .fact {
   display: grid;
+  position: relative;
+  flex: 1 1 max-content;
   align-content: start;
-  gap: 2px;
-  min-width: 0;
+  gap: 4px;
+  min-width: min(100%, 7rem);
+  max-width: 100%;
 }
 
 .fact[data-wide] {
-  grid-column: 1 / -1;
+  flex: 2 1 20rem;
+}
+
+/* The list clips the separator before the first field on each wrapped row. */
+.fact::before {
+  content: "";
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-start: -12px;
+  border-inline-start: 1px solid
+    color-mix(in srgb, var(--border) 65%, transparent);
 }
 
 .fact dt {
+  min-height: 24px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   color: var(--muted);
   font-size: 0.72rem;
   font-weight: 600;
@@ -59,16 +75,15 @@
   font-size: 0.82rem;
 }
 
-.fact dd :is(span, a) {
-  display: block;
-}
-
 .copy {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   gap: 3px;
   padding: 2px 5px;
-  color: var(--accent-ink);
+  color: var(--muted);
   border: 1px solid transparent;
   border-radius: 6px;
   background: none;
@@ -86,6 +101,7 @@
 
 .copy:hover,
 .copy:focus-visible {
+  color: var(--accent-ink);
   border-color: var(--border);
   background: var(--surface);
 }
@@ -94,32 +110,11 @@
   color: #4b6b3f;
 }
 
-@media (hover: hover) {
-  /* Out of the way until the value is being worked with. */
-  .copy {
-    opacity: 0;
-    transition: opacity 0.12s ease-out;
-  }
-
-  .fact:hover .copy,
-  .copy:focus-visible,
-  .copy[data-done] {
-    opacity: 1;
-  }
-}
-
-/* A standalone copy action keeps its label and never fades out. */
 .copyAction {
   composes: copy;
   padding: 6px 12px;
   border-color: var(--border);
   font-size: 0.85rem;
-}
-
-@media (hover: hover) {
-  .copyAction {
-    opacity: 1;
-  }
 }
 
 .copyAction svg {

@@ -39,25 +39,22 @@ export function StaffCopyButton({
     }
   }
 
+  const feedback = failed
+    ? staffCopy.facts.copyFailed
+    : done
+      ? staffCopy.facts.copied
+      : undefined;
   return (
     <button
       type="button"
       className={variant === "action" ? styles.copyAction : styles.copy}
       onClick={copy}
       data-done={done || undefined}
-      title={`${staffCopy.facts.copy} · ${label}`}
-      aria-label={`${staffCopy.facts.copy} · ${label}`}
+      title={feedback ?? staffCopy.facts.copy}
+      aria-label={`${feedback ?? staffCopy.facts.copy} · ${label}`}
     >
       <StaffIcon name={done ? "check" : "copy"} />
-      <span>
-        {done
-          ? staffCopy.facts.copied
-          : failed
-            ? staffCopy.facts.copyFailed
-            : variant === "action"
-              ? label
-              : staffCopy.facts.copy}
-      </span>
+      {(variant === "action" || failed) && <span>{feedback ?? label}</span>}
     </button>
   );
 }

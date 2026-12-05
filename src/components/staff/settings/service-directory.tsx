@@ -6,13 +6,15 @@ import { StaffHelp } from "../staff-help";
 import styles from "./settings.module.css";
 
 const copy = settingsCopy.services;
-const docs = copy.documentation;
-
-function ServiceLinks({
-  links,
-}: {
+type Service = {
+  title: string;
+  summary: string;
+  help: string;
   links: readonly { label: string; href: string }[];
-}) {
+  warning?: string;
+};
+
+function ServiceLinks({ links }: { links: Service["links"] }) {
   return (
     <div className={styles.serviceLinks}>
       {links.map((link) => (
@@ -31,6 +33,36 @@ function ServiceLinks({
   );
 }
 
+function ServiceCard({ service }: { service: Service }) {
+  return (
+    <section className={styles.service}>
+      <header>
+        <h3>{service.title}</h3>
+        <StaffHelp label={service.title} text={service.help} compact />
+      </header>
+      <p>{service.summary}</p>
+      {service.warning && (
+        <p className={styles.keyWarning}>{service.warning}</p>
+      )}
+      {service.links.length > 0 && <ServiceLinks links={service.links} />}
+    </section>
+  );
+}
+
+function ServiceGrid({
+  widgets,
+}: {
+  widgets: readonly (Service & { id: string })[];
+}) {
+  return (
+    <div className={styles.services}>
+      {widgets.map((widget) => (
+        <ServiceCard key={widget.id} service={widget} />
+      ))}
+    </div>
+  );
+}
+
 export function ServiceDirectory() {
   return (
     <>
@@ -43,27 +75,15 @@ export function ServiceDirectory() {
         selected="services"
       />
       <div className={styles.page}>
-        <div className={styles.services}>
-          {copy.widgets.map((widget) => (
-            <section className={styles.service} key={widget.id}>
-              <header>
-                <h3>{widget.title}</h3>
-                <StaffHelp label={widget.title} text={widget.help} compact />
-              </header>
-              <p>{widget.summary}</p>
-              <ServiceLinks links={widget.links} />
-            </section>
-          ))}
-        </div>
-        <section className={styles.service} data-wide>
-          <header>
-            <h3>{docs.title}</h3>
-            <StaffHelp label={docs.title} text={docs.help} compact />
-          </header>
-          <p>{docs.summary}</p>
-          <p className={styles.keyWarning}>{docs.warning}</p>
-          <ServiceLinks links={[{ label: docs.linkLabel, href: docs.link }]} />
-        </section>
+        <ServiceGrid widgets={copy.widgets} />
+        {copy.groups.map((group) => (
+          <section key={group.title} className={styles.serviceGroup}>
+            <h2 className={styles.membersTitle}>{group.title}</h2>
+            <ServiceGrid widgets={group.widgets} />
+          </section>
+        ))}
+        <ServiceCard service={copy.documentation} />
+        <ServiceCard service={copy.board} />
       </div>
     </>
   );

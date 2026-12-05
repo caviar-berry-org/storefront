@@ -30,8 +30,9 @@
   overflow-wrap: anywhere;
 }
 
-.service[data-wide] {
-  margin-top: 2px;
+.serviceGroup {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 14px;
 }
 
 /* The help button stays level with the title, never pushing it aside. */

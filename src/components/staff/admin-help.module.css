@@ -7,19 +7,14 @@
   color: var(--muted);
   max-width: 85ch;
 }
-.contents,
 .links {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 20px;
 }
-.contents a,
 .links a {
   color: var(--accent-ink);
   text-underline-offset: 3px;
-}
-.contents a {
-  padding-block: 6px;
 }
 .section {
   scroll-margin-top: 24px;

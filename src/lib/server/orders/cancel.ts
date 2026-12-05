@@ -36,7 +36,7 @@ export async function cancelOrder(
     if (!before.payment.invoiceId) return { error: "unavailable" };
     const status = await invalidateMonoInvoice(before.payment.invoiceId);
     if (status.reference !== id) return { error: "technical" };
-    await applyPayment(status);
+    await applyPayment(status, "cancellation");
     if (!["failure", "expired", "reversed"].includes(status.status))
       return { error: "conflict" };
   }

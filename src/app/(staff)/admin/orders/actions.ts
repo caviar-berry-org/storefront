@@ -128,7 +128,7 @@ export async function reconcileStaffOrder(id: string) {
   try {
     const order = orderData(await orderCollection().doc(id).get());
     if (!order) return { error: "missing" } as const;
-    await reconcileOrder(order);
+    await reconcileOrder(order, "staff");
     after(() => deliverOrderNotifications(id));
     revalidatePath(`/admin/orders/${id}`);
     return { changed: true };
@@ -150,7 +150,7 @@ export async function recoverStaffInvoice(id: string, invoiceId: string) {
   try {
     const status = await monoInvoiceStatus(invoiceId);
     if (status.reference !== id) return { error: "invalid" } as const;
-    await applyPayment(status);
+    await applyPayment(status, "staff");
     after(() => deliverOrderNotifications(id));
     revalidatePath(`/admin/orders/${id}`);
     return { changed: true };
