@@ -40,14 +40,10 @@ export async function GET(request: Request) {
       const order = orderData(doc)!;
       if (!order.payment.invoiceId) continue;
       try {
-        await reconcileOrder(order);
+        await reconcileOrder(order, "scheduled");
         checked++;
-      } catch (error) {
+      } catch {
         unavailable++;
-        logCommerce("warn", "reconcile.unavailable", {
-          order: order.id,
-          cause: errorLabel(error),
-        });
       }
     }
     // Retried by mail state, not by recency: a shipment letter queued for an

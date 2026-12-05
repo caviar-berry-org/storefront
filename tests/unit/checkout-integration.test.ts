@@ -13,6 +13,7 @@ import {
   releaseStock,
 } from "../../src/domain/checkout-stock.ts";
 import {
+  monoActivityStatus,
   paymentTransition,
   verifyMonoSignature,
   type MonoInvoice,
@@ -227,10 +228,11 @@ test("paid webhook consumes stock and coupon once; replays, stale events and wro
   );
   await f.payment.ensureInvoice(order);
   const invoice = success(order);
-  await f.payment.applyPayment(invoice);
-  await f.payment.applyPayment(invoice);
+  await f.payment.applyPayment(invoice, "webhook");
+  await f.payment.applyPayment(invoice, "webhook");
   await f.payment.applyPayment(
     success(order, "processing", "2026-11-11T19:00:00Z"),
+    "webhook",
   );
   const stored = f.rows.get(
     `orderBooks/development/orders/${order.id}`,
@@ -248,9 +250,11 @@ test("paid webhook consumes stock and coupon once; replays, stale events and wro
     f.rows.get("promotionBooks/development/codes/UCB-TEST")?.consumedBy,
     order.id,
   );
-  await assert.rejects(f.payment.applyPayment({ ...invoice, amount: 1 }));
   await assert.rejects(
-    f.payment.applyPayment({ ...invoice, invoiceId: "another" }),
+    f.payment.applyPayment({ ...invoice, amount: 1 }, "webhook"),
+  );
+  await assert.rejects(
+    f.payment.applyPayment({ ...invoice, invoiceId: "another" }, "webhook"),
   );
   assert.equal(
     f.rows.get(`orderBooks/development/orders/${order.id}/notifications/paid`)
@@ -262,13 +266,88 @@ test("failed payment releases reservations and coupon; subsequent late payment i
   const f = fixture();
   const order = await f.creation.createOrder(f.input, randomUUID(), "test");
   await f.payment.ensureInvoice(order);
-  const failed = await f.payment.applyPayment(success(order, "expired"));
+  const failed = await f.payment.applyPayment(
+    success(order, "expired"),
+    "scheduled",
+  );
   assert.equal(failed.inventoryState, "released");
   const late = await f.payment.applyPayment(
     success(order, "success", "2026-11-11T20:01:00Z"),
+    "webhook",
   );
   assert.equal(late.payment.status, "paid");
   assert.equal(late.status, "dispute");
+});
+test("mono activity records the real status, first source and safe decline code", async () => {
+  const f = fixture();
+  const order = await f.creation.createOrder(f.input, randomUUID(), "test");
+  await f.payment.ensureInvoice(order);
+  await f.payment.applyPayment(success(order, "created"), "webhook");
+  const failure = { ...success(order, "failure"), errCode: "59" };
+  await f.payment.applyPayment(failure, "staff");
+  await f.payment.applyPayment(failure, "scheduled");
+  await f.payment.applyPayment(
+    {
+      ...success(order, "failure", "2026-11-11T20:01:00Z"),
+      errCode: "customer@example.com",
+    },
+    "webhook",
+  );
+
+  const events = [...f.rows.entries()].filter(([path]) =>
+    path.includes(`/orders/${order.id}/activity/mono-`),
+  );
+  assert.equal(events.length, 3);
+  const recorded = events.map(([path, data]) => ({
+    legacyStatus: monoActivityStatus(path.split("/").at(-1)!),
+    payment: data.mono,
+  }));
+  assert.deepEqual(recorded, [
+    {
+      legacyStatus: "created",
+      payment: { status: "created", source: "webhook" },
+    },
+    {
+      legacyStatus: "failure",
+      payment: { status: "failure", source: "staff", failureCode: "59" },
+    },
+    {
+      legacyStatus: "failure",
+      payment: { status: "failure", source: "webhook" },
+    },
+  ]);
+  assert.equal(
+    monoActivityStatus("mono-invoice_1-1795961948000-expired"),
+    "expired",
+  );
+  assert.equal(monoActivityStatus("manual-payment-id"), undefined);
+  assert.equal(f.rows.has(`mailJobs/${order.id}-paid`), false);
+});
+test("mono infrastructure failures alert once while a card decline stays in the history", async (t) => {
+  const f = fixture();
+  const order = await f.creation.createOrder(f.input, randomUUID(), "test");
+  await f.payment.ensureInvoice(order);
+  const errors = t.mock.method(console, "error", () => {});
+  const declined = { ...success(order, "failure"), errCode: "59" };
+  await f.payment.applyPayment(declined, "webhook");
+  assert.equal(errors.mock.callCount(), 0);
+
+  const technical = {
+    ...success(order, "failure", "2026-11-11T20:01:00Z"),
+    errCode: "8003",
+  };
+  await f.payment.applyPayment(technical, "scheduled");
+  await f.payment.applyPayment(technical, "webhook");
+  const lines = errors.mock.calls.map((call) => call.arguments[0] as string);
+  assert.equal(lines.length, 1);
+  const alert = JSON.parse(lines[0]!.slice("[commerce] ".length));
+  assert.equal(alert.event, "payment.provider_failure");
+  assert.equal(alert.number, order.number);
+  assert.equal(alert.provider, "failure");
+  assert.equal(alert.status, "failed");
+  assert.equal(alert.failureCode, "8003");
+  assert.equal(alert.source, "scheduled");
+  assert.equal(f.rows.has(`mailJobs/${order.id}-paid`), false);
 });
 test("offline acceptance consumes coupon immediately and never invents paid status", async () => {
   const f = fixture();
@@ -396,7 +475,7 @@ test("past batch dates do not interrupt verified payment or stock consumption", 
     `${catalogCollections.caviar.records}/premium`,
   )! as unknown as typeof f.record;
   record.data.stock[f.pack.id]!.batches[0]!.expiresOn = "2000-01-01";
-  const result = await f.payment.applyPayment(success(order));
+  const result = await f.payment.applyPayment(success(order), "webhook");
   assert.equal(result.payment.status, "paid");
   assert.notEqual(result.status, "dispute");
   assert.equal(result.inventoryState, "consumed");
@@ -447,7 +526,7 @@ test("cancelling a paid order keeps the stock consumed and asks staff to return 
   const f = fixture();
   const order = await f.creation.createOrder(f.input, randomUUID(), "test");
   await f.payment.ensureInvoice(order);
-  const paid = await f.payment.applyPayment(success(order));
+  const paid = await f.payment.applyPayment(success(order), "webhook");
   assert.equal(paid.payment.status, "paid");
   assert.equal(paid.inventoryState, "consumed");
   const path = `orderBooks/development/orders/${order.id}`;
@@ -491,7 +570,7 @@ test("manual TTN is free-form, never gates fulfilment and mails only on request"
   const f = fixture();
   const order = await f.creation.createOrder(f.input, randomUUID(), "test");
   await f.payment.ensureInvoice(order);
-  await f.payment.applyPayment(success(order));
+  await f.payment.applyPayment(success(order), "webhook");
   const path = `orderBooks/development/orders/${order.id}`;
   const stored = f.rows.get(path)! as unknown as Order;
   let verified = 0;
@@ -721,8 +800,8 @@ test("online checkout stays silent until verified payment, then queues one paid 
     await deliverOrderNotifications(order.id);
     assert.equal(sent, 0);
     await f.payment.ensureInvoice(order);
-    await f.payment.applyPayment(success(order));
-    await f.payment.applyPayment(success(order));
+    await f.payment.applyPayment(success(order), "webhook");
+    await f.payment.applyPayment(success(order), "webhook");
     const jobs = [...f.rows.entries()].filter(([k]) =>
       k.startsWith("mailJobs/"),
     );

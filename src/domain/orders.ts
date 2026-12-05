@@ -1,4 +1,5 @@
 import { customerSearchTerm, type CustomerType } from "./customer-directory.ts";
+import type { MonoPaymentSource, MonoStatus } from "./payment.ts";
 
 export const orderTypes = ["online", "iban", "corporate"] as const;
 export const orderStatuses = [
@@ -128,6 +129,11 @@ export type OrderEvent = {
   action: "viewed" | "status" | "payment" | "tracking";
   from: OrderStatus;
   to: OrderStatus;
+  mono?: {
+    status: MonoStatus;
+    source: MonoPaymentSource;
+    failureCode?: string;
+  };
 };
 
 export type OrderFilters = {
@@ -189,6 +195,9 @@ export type OrderError =
 
 export const isOrderId = (value: unknown): value is string =>
   typeof value === "string" && /^[\w-]{1,120}$/.test(value);
+
+export const isCheckoutOrderId = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-f\d]{40}$/.test(value);
 
 export const trackingNumberLimit = 40;
 // Letters, digits, spaces and dashes only: the number becomes part of a

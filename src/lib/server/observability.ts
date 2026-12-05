@@ -1,6 +1,7 @@
 import "server-only";
 
 import { after } from "next/server";
+import { isCheckoutOrderId } from "@/domain/orders";
 import { notify } from "./notify/telegram";
 
 /**
@@ -15,6 +16,7 @@ export type CommerceEvent =
   | "cancel.stock_held"
   | "invoice.unknown"
   | "payment.applied"
+  | "payment.provider_failure"
   | "payment.rejected"
   | "payment.unavailable"
   | "payment.disputed"
@@ -41,12 +43,12 @@ export function logSafeValue(value: unknown): string | number | boolean | null {
   return text;
 }
 
-/**
- * Warnings worth waking a human for. Everything at `error` level already is;
- * these mean someone is probing the shop rather than buying from it. A contact
- * over its own daily allowance is routine and stays quiet.
- */
-const alertedWarnings = new Set<CommerceEvent>(["checkout.limited"]);
+/** Provider or infrastructure failures need attention. Invoice expiry is routine. */
+const alertedWarnings = new Set<CommerceEvent>([
+  "checkout.limited",
+  "payment.unavailable",
+  "reconcile.unavailable",
+]);
 
 /**
  * Hands the alert to `after` so it runs once the response is out. Nesting is
@@ -55,7 +57,16 @@ const alertedWarnings = new Set<CommerceEvent>(["checkout.limited"]);
  * an unconfigured sink returns before touching the network.
  */
 function alertOperator(event: CommerceEvent, fields: Record<string, unknown>) {
-  const work = () => notify("error", event, fields);
+  const orderLink = isCheckoutOrderId(fields.order)
+    ? URL.parse(`/admin/orders/${fields.order}`, process.env.SITE_URL ?? "")
+    : null;
+  const work = () =>
+    notify("error", event, {
+      ...fields,
+      ...(orderLink?.protocol === "https:" &&
+        !orderLink.username &&
+        !orderLink.password && { admin: orderLink.href }),
+    });
   try {
     after(work);
   } catch {

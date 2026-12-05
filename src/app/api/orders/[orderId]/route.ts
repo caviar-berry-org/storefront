@@ -45,7 +45,7 @@ async function handle(request: Request, context: Context, sync: boolean) {
       if (claim) {
         try {
           order = await ensureInvoice(order);
-          order = await reconcileOrder(order);
+          order = await reconcileOrder(order, "order-page");
         } catch {
           syncUnavailable = true;
         }

@@ -1,4 +1,5 @@
 import { isOrderId, type Order, type OrderEvent } from "@/domain/orders";
+import { monoActivityStatus } from "@/domain/payment";
 import { refundHelpSection } from "@/i18n/admin-help-uk";
 import { ordersCopy as copy } from "@/i18n/orders-staff-uk";
 import { staffCopy } from "@/i18n/staff-uk";
@@ -267,19 +268,42 @@ export function OrderDetail({
         <CatalogGroup title={copy.history} help={copy.historyHelp} collapsible>
           {events.length ? (
             <ul className={styles.events}>
-              {events.map((event) => (
-                // Every cell is rendered so the four columns stay aligned.
-                <li key={event.id}>
-                  <strong>{copy.actions[event.action]}</strong>
-                  <span>
-                    {event.from !== event.to
-                      ? `${copy.statuses[event.from]} → ${copy.statuses[event.to]}`
-                      : ""}
-                  </span>
-                  <span>{event.actor.name || event.actor.uid}</span>
-                  <CustomerDate value={event.at} />
-                </li>
-              ))}
+              {events.map((event) => {
+                const monoStatus =
+                  event.action === "payment"
+                    ? (event.mono?.status ?? monoActivityStatus(event.id))
+                    : undefined;
+                const legacyMono =
+                  event.action === "payment" &&
+                  event.actor.uid === "mono-webhook";
+                const label = monoStatus
+                  ? copy.monoHistory[monoStatus]
+                  : legacyMono
+                    ? copy.monoHistoryUnknown
+                    : copy.actions[event.action];
+                const source = event.mono
+                  ? copy.monoSources[event.mono.source]
+                  : legacyMono || monoStatus
+                    ? copy.monoSourceUnknown
+                    : event.actor.name || event.actor.uid;
+                const transition =
+                  event.from !== event.to
+                    ? `${copy.statuses[event.from]} → ${copy.statuses[event.to]}`
+                    : undefined;
+                const code = event.mono?.failureCode;
+                return (
+                  <li key={event.id}>
+                    <strong>{label}</strong>
+                    <span>
+                      {[transition, code && `${copy.monoFailureCode} ${code}`]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    <span>{source}</span>
+                    <CustomerDate value={event.at} />
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className={styles.muted}>{copy.historyEmpty}</p>

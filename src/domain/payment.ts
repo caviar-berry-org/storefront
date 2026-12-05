@@ -1,13 +1,27 @@
 import { createVerify } from "node:crypto";
 
-export type MonoStatus =
-  | "created"
-  | "processing"
-  | "hold"
-  | "success"
-  | "failure"
-  | "reversed"
-  | "expired";
+const monoStatuses = [
+  "created",
+  "processing",
+  "hold",
+  "success",
+  "failure",
+  "reversed",
+  "expired",
+] as const;
+
+export type MonoStatus = (typeof monoStatuses)[number];
+export type MonoPaymentSource =
+  "webhook" | "order-page" | "staff" | "scheduled" | "cancellation";
+
+function isMonoStatus(value: unknown): value is MonoStatus {
+  return monoStatuses.some((status) => status === value);
+}
+
+export function monoActivityStatus(id: string) {
+  const status = /^mono-[\w-]+-\d+-([a-z]+)$/.exec(id)?.[1];
+  return isMonoStatus(status) ? status : undefined;
+}
 export type MonoInvoice = {
   invoiceId: string;
   status: MonoStatus;
@@ -16,6 +30,7 @@ export type MonoInvoice = {
   reference?: string;
   modifiedDate: string;
   finalAmount?: number;
+  errCode?: unknown;
 };
 export function validMonoInvoice(value: unknown): value is MonoInvoice {
   if (!value || typeof value !== "object") return false;
@@ -23,15 +38,7 @@ export function validMonoInvoice(value: unknown): value is MonoInvoice {
   return (
     typeof v.invoiceId === "string" &&
     /^[\w-]{1,120}$/.test(v.invoiceId) &&
-    [
-      "created",
-      "processing",
-      "hold",
-      "success",
-      "failure",
-      "reversed",
-      "expired",
-    ].includes(v.status) &&
+    isMonoStatus(v.status) &&
     Number.isSafeInteger(v.amount) &&
     v.amount > 0 &&
     v.ccy === 980 &&

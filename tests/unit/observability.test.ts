@@ -68,6 +68,69 @@ test("commerce events are emitted as one greppable line", () => {
   });
 });
 
+test("technical payment failures reach Telegram with staff context and routine status updates stay quiet", async () => {
+  const alerts: {
+    category: string;
+    event: string;
+    fields: Record<string, unknown>;
+  }[] = [];
+  const { logCommerce } = serverModule<
+    typeof import("../../src/lib/server/observability.ts")
+  >("src/lib/server/observability.ts", {
+    "next/server": { after: (work: () => Promise<unknown>) => work() },
+    [resolve("src/lib/server/notify/telegram.ts")]: {
+      notify: async (
+        category: string,
+        event: string,
+        fields: Record<string, unknown>,
+      ) => alerts.push({ category, event, fields }),
+    },
+  });
+
+  const originalUrl = process.env.SITE_URL;
+  const originalWarn = console.warn;
+  const order = "a".repeat(40);
+  const fields = {
+    order,
+    number: "CB-20261129-AAAAAAAA",
+    provider: "expired",
+    status: "failed",
+  };
+  process.env.SITE_URL = "https://shop.example.com";
+  console.warn = () => {};
+  try {
+    logCommerce("warn", "payment.applied", fields);
+    logCommerce("warn", "reconcile.unavailable", {
+      ...fields,
+      cause: "unavailable",
+    });
+    logCommerce("warn", "payment.unavailable", {
+      order: "invalid",
+      cause: "Error",
+    });
+  } finally {
+    console.warn = originalWarn;
+    if (originalUrl === undefined) delete process.env.SITE_URL;
+    else process.env.SITE_URL = originalUrl;
+  }
+  assert.deepEqual(alerts, [
+    {
+      category: "error",
+      event: "reconcile.unavailable",
+      fields: {
+        ...fields,
+        cause: "unavailable",
+        admin: `https://shop.example.com/admin/orders/${order}`,
+      },
+    },
+    {
+      category: "error",
+      event: "payment.unavailable",
+      fields: { order: "invalid", cause: "Error" },
+    },
+  ]);
+});
+
 test("a payment that can never match is rejected, a missing order is not", async () => {
   process.env.APP_ENV = "development";
   const rows = new Map<string, Record<string, unknown>>();
@@ -118,7 +181,7 @@ test("a payment that can never match is rejected, a missing order is not", async
 
   const rejected = async (patch: Partial<typeof invoice>, reason: string) => {
     await assert.rejects(
-      () => applyPayment({ ...invoice, ...patch }),
+      () => applyPayment({ ...invoice, ...patch }, "webhook"),
       (error: unknown) => {
         assert.ok(error instanceof PaymentRejected, `${reason}: wrong type`);
         assert.equal(error.reason, reason);
@@ -134,7 +197,7 @@ test("a payment that can never match is rejected, a missing order is not", async
   // A payment we failed to read must keep being redelivered, never acknowledged.
   rows.clear();
   await assert.rejects(
-    () => applyPayment(invoice),
+    () => applyPayment(invoice, "webhook"),
     (error: unknown) => {
       assert.ok(!(error instanceof PaymentRejected));
       return true;
