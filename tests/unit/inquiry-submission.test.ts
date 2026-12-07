@@ -25,7 +25,7 @@ function fixture() {
   });
   const db = {
     collection,
-    runTransaction: async (run: (tx: unknown) => Promise<void>) => {
+    runTransaction: async <T>(run: (tx: unknown) => Promise<T>) => {
       const writes: (() => void)[] = [];
       const tx = {
         get: async (
@@ -73,9 +73,10 @@ function fixture() {
             }),
           ),
       };
-      await run(tx);
+      const result = await run(tx);
       if (fail) throw new Error("service unavailable");
       writes.forEach((write) => write());
+      return result;
     },
   };
   const mocks = {
@@ -106,8 +107,11 @@ test("inquiry and customer activity commit once; retries preserve identity and c
   const service = serverModule<
     typeof import("../../src/lib/server/inquiry-submission.ts")
   >("src/lib/server/inquiry-submission.ts", f.mocks);
-  await service.saveInquiry(request, "request-1", "127.0.0.1");
-  await service.saveInquiry(request, "request-1", "127.0.0.1");
+  const first = await service.saveInquiry(request, "request-1", "127.0.0.1");
+  const repeat = await service.saveInquiry(request, "request-1", "127.0.0.1");
+  assert.equal(first.replayed, false);
+  assert.equal(repeat.replayed, true);
+  assert.equal(repeat.fields.name, request.name);
   assert.equal(
     [...f.rows.keys()].filter((key) => key.startsWith("inquiries/")).length,
     1,
@@ -192,6 +196,7 @@ test("public inquiry route rejects bots and invalid fields; only persisted reque
         // No cookie on this visit, so no channel is recorded.
         assert.equal(attribution, undefined);
         saved++;
+        return { fields: {}, replayed: false };
       },
     },
     [resolve("src/lib/server/catalog/storefront.ts")]: {

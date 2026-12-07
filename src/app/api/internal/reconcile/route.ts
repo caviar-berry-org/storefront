@@ -1,7 +1,6 @@
 import { queueRestockMail, deliverMailJobs } from "@/lib/server/mail/jobs";
-import { timingSafeEqual } from "node:crypto";
-import { orderCollection, orderData } from "@/lib/server/orders/storage";
-import { reconcileOrder } from "@/lib/server/checkout/payment";
+import { reconcilePendingInvoices } from "@/lib/server/checkout/unpaid";
+import { cronAuthorized } from "@/lib/server/cron-auth";
 import { deliverCustomerNotifications } from "@/lib/server/orders/notifications";
 import { firebaseAdminDatabase } from "@/lib/server/firestore";
 import { errorLabel, logCommerce } from "@/lib/server/observability";
@@ -9,43 +8,10 @@ import { smtpTransport, type MailTransport } from "@/lib/server/mail/smtp";
 import { sendScheduledDigests } from "@/lib/server/notify/digest";
 export const maxDuration = 60;
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  const authorization = request.headers.get("authorization");
-  if (
-    !secret ||
-    secret.length < 32 ||
-    !authorization ||
-    authorization.length !== secret.length + 7 ||
-    !timingSafeEqual(
-      Buffer.from(authorization),
-      Buffer.from(`Bearer ${secret}`),
-    )
-  )
-    return new Response(null, { status: 401 });
-  let checked = 0,
-    unavailable = 0,
-    mailed = 0;
+  if (!cronAuthorized(request)) return new Response(null, { status: 401 });
+  let mailed = 0;
   try {
-    // "unknown" is included deliberately: asking the provider for an invoice
-    // status is a read, so it resolves the ambiguous case without ever creating
-    // a second debit. Orders with no invoice id at all still need a human, and
-    // the admin has a form for exactly that.
-    const pending = await orderCollection()
-      .where("payment.method", "==", "online")
-      .where("payment.status", "==", "pending")
-      .where("payment.invoiceState", "in", ["ready", "unknown"])
-      .limit(10)
-      .get();
-    for (const doc of pending.docs) {
-      const order = orderData(doc)!;
-      if (!order.payment.invoiceId) continue;
-      try {
-        await reconcileOrder(order, "scheduled");
-        checked++;
-      } catch {
-        unavailable++;
-      }
-    }
+    const { checked, unavailable } = await reconcilePendingInvoices();
     // Retried by mail state, not by recency: a shipment letter queued for an
     // order placed weeks ago must still go out if the request-time attempt died.
     // "sending" is excluded on purpose — that outcome is ambiguous and must not

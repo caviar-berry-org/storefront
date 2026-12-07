@@ -26,7 +26,7 @@ import {
 import { ensureInvoice } from "@/lib/server/checkout/payment";
 import { errorLabel, logCommerce } from "@/lib/server/observability";
 import { notify } from "@/lib/server/notify/telegram";
-import { ownerTicket } from "@/lib/server/notify/ticket";
+import { ownerTicket, repeatLead } from "@/lib/server/notify/ticket";
 import { ownerOrderFields } from "@/lib/server/mail/templates";
 import { deliverOrderNotifications } from "@/lib/server/orders/notifications";
 import {
@@ -132,6 +132,7 @@ export async function POST(request: Request) {
     (await cookies()).get(attributionCookie)?.value,
   );
   try {
+    const started = Date.now();
     const order = await createOrder(
       {
         contact: normalized,
@@ -152,6 +153,8 @@ export async function POST(request: Request) {
       path: "/",
       maxAge: 90 * 86400,
     });
+    // An earlier request created it: same idempotency key, same cart.
+    const replayed = order.createdAt < started;
     after(async () => {
       await Promise.allSettled([
         deliverOrderNotifications(order.id),
@@ -168,6 +171,7 @@ export async function POST(request: Request) {
                 // Every order is its own news, so nothing is throttled away.
                 throttleKey: order.id,
                 disclose: true,
+                ...(replayed && { lead: repeatLead.order }),
               },
             ),
       ]);

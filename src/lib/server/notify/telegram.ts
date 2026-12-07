@@ -18,11 +18,13 @@ import "server-only";
  * own forum topic is a config change, never a code change.
  */
 export type NotifyCategory =
-  "crash" | "error" | "order" | "submission" | "daily";
+  "crash" | "error" | "order" | "submission" | "daily" | "unpaid";
 
 const topicVariable: Record<NotifyCategory, string> = {
   crash: "TELEGRAM_TOPIC_CRASH",
   error: "TELEGRAM_TOPIC_ERROR",
+  // A lost sale, not an order: Errors, never Orders.
+  unpaid: "TELEGRAM_TOPIC_ERROR",
   order: "TELEGRAM_TOPIC_ORDER",
   submission: "TELEGRAM_TOPIC_SUBMISSION",
   daily: "TELEGRAM_TOPIC_DAILY",
@@ -34,6 +36,7 @@ const heading: Record<NotifyCategory, string> = {
   order: "🧾 Замовлення",
   submission: "✉️ Заявка",
   daily: "📊 Зведення",
+  unpaid: "⚠️ НЕ ОПЛАЧЕНО",
 };
 
 /** Telegram rejects anything longer; leave room for the heading and fields. */
@@ -96,6 +99,11 @@ export function telegramConfigured() {
   );
 }
 
+// Only production speaks: the client reads this chat.
+export function telegramEnabled() {
+  return process.env.APP_ENV === "production" && telegramConfigured();
+}
+
 export type NotifyFields = Record<string, unknown>;
 
 /**
@@ -106,16 +114,11 @@ export async function notify(
   category: NotifyCategory,
   title: string,
   fields: NotifyFields = {},
-  options: { throttleKey?: string; disclose?: boolean } = {},
+  options: { throttleKey?: string; disclose?: boolean; lead?: string } = {},
 ): Promise<boolean> {
-  // Only production speaks. The client reads this chat, so a test order, a
-  // scanner probe or a local experiment must never appear in it. A separate
-  // DEV chat, if one is ever wanted, is its own chat id plus this gate.
-  if (process.env.APP_ENV !== "production") return false;
-
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const chat = process.env.TELEGRAM_CHAT_ID?.trim();
-  if (!token || !chat) return false;
+  if (!telegramEnabled()) return false;
+  const token = process.env.TELEGRAM_BOT_TOKEN!.trim();
+  const chat = process.env.TELEGRAM_CHAT_ID!.trim();
 
   const key = `${category}:${options.throttleKey ?? title}`;
   if (throttled(key, Date.now())) return false;
@@ -133,7 +136,11 @@ export async function notify(
       const text = show(value);
       return `<b>${escapeHtml(name)}:</b>${text.includes("\n") ? "\n" : " "}${text}`;
     });
-  const text = [`${heading[category]} · ${show(title)}`, ...lines]
+  const text = [
+    `${heading[category]} · ${show(title)}`,
+    ...(options.lead ? [escapeHtml(options.lead)] : []),
+    ...lines,
+  ]
     .join("\n")
     .slice(0, messageLimit);
 

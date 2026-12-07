@@ -201,6 +201,18 @@
   color: var(--muted);
 }
 
+.eventReason {
+  display: block;
+  font-size: 0.78rem;
+  color: color-mix(in srgb, var(--muted) 88%, #fff);
+}
+
+@media (prefers-contrast: more) {
+  .eventReason {
+    color: var(--muted);
+  }
+}
+
 @container (max-width: 640px) {
   .events li {
     grid-template-columns: minmax(0, 1fr) minmax(0, 9.5rem);
@@ -352,6 +364,10 @@
 .payMark[data-paid="true"] {
   color: #2f6b36;
   background: #e2f0e0;
+}
+
+.paymentIssue {
+  margin-top: 5px;
 }
 
 .payMark svg {
