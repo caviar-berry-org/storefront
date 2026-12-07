@@ -8,7 +8,11 @@ import type { CartLine } from "@/domain/cart";
 import { cartSummary, quantityLimit } from "@/domain/cart";
 import { findVariant, type Product } from "@/domain/catalog";
 import { productView, type CatalogRecord } from "@/domain/managed-catalog";
-import { reserveStock, consumeStock } from "@/domain/checkout-stock";
+import {
+  availabilityChanged,
+  reserveStock,
+  consumeStock,
+} from "@/domain/checkout-stock";
 import {
   contactIdentity,
   unpaidCapacity,
@@ -36,6 +40,7 @@ import { firebaseAdminDatabase } from "../firestore";
 import { orderCollection, orderData } from "../orders/storage";
 import { freshCaviar } from "../catalog/storefront";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
+import { markCatalogStale } from "../catalog/stale";
 import { resolveDelivery } from "../delivery/nova-poshta";
 import { promotionBook, campaign } from "../promotions/storage";
 
@@ -150,7 +155,9 @@ export async function createOrder(
             .collection("checkoutLimits")
             .doc(digest(`unpaid:${contact}:${kyivDate()}`)),
       );
-  return db.runTransaction(async (tx) => {
+  let stockFlipped = false;
+  const created = await db.runTransaction(async (tx) => {
+    stockFlipped = false;
     const existing = orderData(await tx.get(ref));
     if (existing) {
       if (existing.fingerprint !== fingerprint)
@@ -342,6 +349,7 @@ export async function createOrder(
               ? [{ ...batch, quantity: batch.quantity - left }]
               : [];
           });
+        if (availabilityChanged(stock, after)) stockFlipped = true;
         record.data.stock[line.variantId] = after;
         tx.set(
           db
@@ -430,4 +438,6 @@ export async function createOrder(
       });
     return order;
   });
+  if (stockFlipped) markCatalogStale("caviar");
+  return created;
 }
