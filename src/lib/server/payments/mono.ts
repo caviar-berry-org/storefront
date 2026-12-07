@@ -2,6 +2,7 @@ import { getTranslator } from "@/i18n/index";
 import "server-only";
 import type { Order } from "@/domain/orders";
 import { invoiceBasket, validMonoInvoice } from "@/domain/payment";
+import { monoInvoiceLifetimeMs } from "@/domain/unpaid-orders";
 
 export function commerceOrigin() {
   const url = new URL(process.env.SITE_URL ?? "");
@@ -71,7 +72,7 @@ export async function createMonoInvoice(order: Order, returnPath: string) {
     amount: order.totalMinor,
     ccy: 980,
     paymentType: "debit",
-    validity: 900,
+    validity: monoInvoiceLifetimeMs / 1000,
     withAppUrl: true,
     merchantPaymInfo: {
       reference: order.id,

@@ -5,6 +5,7 @@ import "server-only";
 import { FieldValue } from "firebase-admin/firestore";
 import type { MonoInvoice, MonoPaymentSource } from "@/domain/payment";
 import { paymentTransition } from "@/domain/payment";
+import { technicalFailureCodes } from "@/domain/unpaid-orders";
 import { consumeStock, releaseStock } from "@/domain/checkout-stock";
 import type { CatalogRecord } from "@/domain/managed-catalog";
 import {
@@ -45,30 +46,6 @@ export class PaymentRejected extends Error {
     super(`Payment rejected: ${reason}`);
   }
 }
-
-// Unambiguous merchant setup, integration or provider outages from mono's
-// payment error table. Customer and card-issuer declines stay in order history.
-// https://monobank.ua/api-docs/acquiring/dev/errors/payment
-const technicalFailureCodes = new Set([
-  "67",
-  "73",
-  "74",
-  "98",
-  "1000",
-  "1001",
-  "1005",
-  "1010",
-  "1036",
-  "1044",
-  "1053",
-  "1066",
-  "1115",
-  "1121",
-  "1420",
-  "8003",
-  "8005",
-  "8006",
-]);
 
 function orderPaymentLog(order: Order) {
   return {

@@ -4,6 +4,7 @@ import { refundHelpSection } from "@/i18n/admin-help-uk";
 import { ordersCopy as copy } from "@/i18n/orders-staff-uk";
 import { staffCopy } from "@/i18n/staff-uk";
 import { formatMoney } from "@/lib/format-money";
+import { paymentFailureText } from "@/lib/payment-failure";
 import { AdminLink } from "../admin-link";
 import { CatalogGroup } from "../catalog/catalog-group";
 import { CustomerDate } from "../customers/customer-fields";
@@ -293,6 +294,14 @@ export function OrderDetail({
                     ? `${copy.statuses[event.from]} → ${copy.statuses[event.to]}`
                     : undefined;
                 const code = event.mono?.failureCode;
+                // Expiry after a staff cancellation is not the buyer's doing.
+                const reason =
+                  event.mono &&
+                  (monoStatus === "failure" ||
+                    (monoStatus === "expired" &&
+                      event.mono.source !== "cancellation"))
+                    ? paymentFailureText(monoStatus, code)
+                    : undefined;
                 return (
                   <li key={event.id}>
                     <strong>{label}</strong>
@@ -300,6 +309,9 @@ export function OrderDetail({
                       {[transition, code && `${copy.monoFailureCode} ${code}`]
                         .filter(Boolean)
                         .join(" · ")}
+                      {reason && (
+                        <small className={styles.eventReason}>{reason}</small>
+                      )}
                     </span>
                     <span>{source}</span>
                     <CustomerDate value={event.at} />

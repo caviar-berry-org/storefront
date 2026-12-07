@@ -108,6 +108,7 @@ function fixture() {
   };
   return {
     ...memory,
+    mocks,
     record,
     pack,
     product,
@@ -1118,4 +1119,174 @@ test("a cancellation that cannot restore the stock writes nothing to the catalog
     revisionBefore,
     "a half-restored catalogue write would bump the revision",
   );
+});
+
+// The chat speaks only in production; Telegram is recorded, the rest is real.
+function unpaidFollowUp(
+  f: ReturnType<typeof fixture>,
+  status: () => MonoInvoice,
+) {
+  for (const [key, value] of [...f.rows])
+    if (key.startsWith("orderBooks/development/"))
+      f.rows.set(key.replace("/development/", "/production/"), value);
+  const monoPath = resolve("src/lib/server/payments/mono.ts");
+  const mocks = {
+    ...f.mocks,
+    [monoPath]: {
+      ...f.mocks[monoPath],
+      monoInvoiceStatus: async () => status(),
+    },
+  };
+  const environment = { ...process.env };
+  Object.assign(process.env, {
+    APP_ENV: "production",
+    SITE_URL: "https://caviar.net.ua",
+    CRON_SECRET: "s".repeat(40),
+    TELEGRAM_BOT_TOKEN: "test-token",
+    TELEGRAM_CHAT_ID: "-100123",
+    TELEGRAM_TOPIC_ERROR: "3",
+  });
+  const sent: { text: string; topic?: number }[] = [];
+  const guard = globalThis.fetch;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    sent.push({ text: body.text, topic: body.message_thread_id });
+    return { ok: true } as Response;
+  }) as unknown as typeof fetch;
+  return {
+    sent,
+    row: (id: string) => f.rows.get(`orderBooks/production/orders/${id}`)!,
+    route: serverModule<
+      typeof import("../../src/app/api/internal/payments/route.ts")
+    >("src/app/api/internal/payments/route.ts", mocks),
+    unpaid: serverModule<
+      typeof import("../../src/lib/server/checkout/unpaid.ts")
+    >("src/lib/server/checkout/unpaid.ts", mocks),
+    restore: () => {
+      globalThis.fetch = guard;
+      for (const key of Object.keys(process.env))
+        if (!(key in environment)) delete process.env[key];
+      Object.assign(process.env, environment);
+    },
+  };
+}
+
+test("an abandoned card order frees its stock, then reaches Errors once, an hour after checkout", async () => {
+  const f = fixture();
+  const order = await f.creation.createOrder(f.input, randomUUID(), "test");
+  await f.payment.ensureInvoice(order);
+  let invoice = success(order, "created");
+  const run = unpaidFollowUp(f, () => invoice);
+  const call = (authorization?: string) =>
+    run.route.GET(
+      new Request("https://caviar.net.ua/api/internal/payments", {
+        ...(authorization && { headers: { authorization } }),
+      }),
+    );
+  const scheduled = async () =>
+    (await call(`Bearer ${process.env.CRON_SECRET}`)).json();
+  try {
+    assert.equal((await call()).status, 401);
+    assert.deepEqual(await scheduled(), {
+      checked: 0,
+      unavailable: 0,
+      announced: 0,
+    });
+
+    run.row(order.id).createdAt = Date.now() - 20 * 60_000;
+    invoice = success(order, "expired");
+    assert.deepEqual(await scheduled(), {
+      checked: 1,
+      unavailable: 0,
+      announced: 0,
+    });
+    assert.equal(run.row(order.id).inventoryState, "released");
+    assert.equal(
+      (run.row(order.id).payment as Order["payment"]).status,
+      "failed",
+    );
+    assert.equal(run.sent.length, 0);
+
+    run.row(order.id).createdAt = Date.now() - 61 * 60_000;
+    assert.equal((await scheduled()).announced, 1);
+    assert.equal((await scheduled()).announced, 0);
+    assert.equal(run.sent.length, 1);
+
+    const [{ text, topic }] = run.sent as [{ text: string; topic?: number }];
+    assert.equal(topic, 3);
+    assert.ok(text.startsWith(`⚠️ НЕ ОПЛАЧЕНО · ${order.number}\n`), text);
+    assert.match(text, /гроші не надходили/);
+    assert.match(
+      text,
+      /<b>Спосіб оплати:<\/b> КАРТКОЮ ОНЛАЙН — ОПЛАТА НЕ ПРОЙШЛА/,
+    );
+    assert.match(text, /рахунок mono діє 15 хв і сплив/);
+    assert.match(text, /\+380991234567/);
+    assert.match(text, /test@example\.com/);
+    assert.match(text, /<b>Товари:<\/b> .+ × 1: 100 грн/);
+    assert.ok(
+      text.includes(`https://caviar.net.ua/admin/orders/${order.id}`),
+      text,
+    );
+    assert.doesNotMatch(text, /Стан оплати|Карткою онлайн/);
+  } finally {
+    run.restore();
+  }
+});
+
+test("a declined card names the bank's reason and points to the buyer's later paid order", async () => {
+  const f = fixture();
+  const declined = await f.creation.createOrder(f.input, randomUUID(), "test");
+  await f.payment.ensureInvoice(declined);
+  await f.payment.applyPayment(
+    { ...success(declined, "failure"), errCode: "59" },
+    "webhook",
+  );
+  const retried = await f.creation.createOrder(f.input, randomUUID(), "test");
+  await f.payment.ensureInvoice(retried);
+  await f.payment.applyPayment(success(retried), "webhook");
+  const run = unpaidFollowUp(f, () => success(declined, "failure"));
+  try {
+    run.row(declined.id).createdAt = Date.now() - 2 * 3_600_000;
+    run.sent.length = 0;
+    assert.equal(await run.unpaid.announceUnpaidOrders(), 1);
+    assert.equal(run.sent.length, 1);
+    const { text } = run.sent[0]!;
+    assert.match(text, /Недостатньо коштів на картці \(код 59\)/);
+    assert.match(
+      text,
+      new RegExp(
+        `<b>Наступне замовлення покупця:</b> ${retried.number} · Карткою онлайн, оплачено`,
+      ),
+    );
+    run.row(retried.id).createdAt = Date.now() - 2 * 3_600_000;
+    assert.equal(await run.unpaid.announceUnpaidOrders(), 0);
+  } finally {
+    run.restore();
+  }
+});
+
+test("a cancelled order and an unconfigured chat stay silent", async () => {
+  const f = fixture();
+  const order = await f.creation.createOrder(f.input, randomUUID(), "test");
+  await f.payment.ensureInvoice(order);
+  await f.payment.applyPayment(success(order, "expired"), "scheduled");
+  const run = unpaidFollowUp(f, () => success(order, "expired"));
+  try {
+    run.row(order.id).createdAt = Date.now() - 2 * 3_600_000;
+    run.row(order.id).status = "cancelled";
+    assert.equal(await run.unpaid.announceUnpaidOrders(), 0);
+    run.row(order.id).status = "processing";
+    delete process.env.TELEGRAM_BOT_TOKEN;
+    assert.equal(await run.unpaid.announceUnpaidOrders(), 0);
+    assert.equal(
+      f.rows.has(`orderBooks/production/orders/${order.id}/alerts/unpaid`),
+      false,
+    );
+    process.env.TELEGRAM_BOT_TOKEN = "test-token";
+    assert.equal(await run.unpaid.announceUnpaidOrders(), 1);
+    assert.equal(run.sent.length, 1);
+  } finally {
+    run.restore();
+  }
 });

@@ -37,6 +37,8 @@ export function memoryFirestore() {
     const actual = value(data, filter.field);
     if (filter.op === "array-contains")
       return (actual as unknown[] | undefined)?.includes(filter.expected);
+    if (filter.op === "in")
+      return (filter.expected as unknown[]).includes(actual);
     // Range filters: the digest counts records newer than a cut-off.
     if ([">=", ">", "<=", "<"].includes(filter.op)) {
       const left = Number(actual);

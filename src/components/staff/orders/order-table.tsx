@@ -35,7 +35,11 @@ function PaymentMark({
   status?: NonNullable<OrderSummary["payment"]>["status"];
 }) {
   const paid = status === "paid";
-  const label = paid ? copy.paid : copy.awaitingPayment;
+  const label = paid
+    ? copy.paid
+    : status === "failed"
+      ? copy.paymentFailed
+      : copy.awaitingPayment;
   return (
     <span
       className={styles.payMark}
@@ -76,6 +80,14 @@ function PaymentMark({
         )}
       </svg>
     </span>
+  );
+}
+
+function failedPayment(order: OrderSummary) {
+  return (
+    order.type === "online" &&
+    order.payment?.status === "failed" &&
+    order.status !== "cancelled"
   );
 }
 
@@ -134,6 +146,13 @@ export function OrderTable({ rows }: { rows: OrderSummary[] }) {
                   <PaymentMark status={order.payment?.status} />
                   <strong>{formatMoney(order.totalMinor, "ua")}</strong>
                 </span>
+                {failedPayment(order) && (
+                  <div className={styles.paymentIssue}>
+                    <StatusBadge kind="payment" value="failed">
+                      {copy.paymentFailed}
+                    </StatusBadge>
+                  </div>
+                )}
               </td>
               <td className={styles.hideMedium}>
                 {order.promotion ? (
