@@ -4,6 +4,12 @@ import {
   type Stock,
 } from "./managed-catalog.ts";
 
+// The storefront only shows in or out of stock, so only a flip needs a refresh.
+export function availabilityChanged(before: Stock, after: Stock) {
+  const open = (stock: Stock) => (sellableQuantity(stock, "") ?? 1) > 0;
+  return open(before) !== open(after);
+}
+
 export function reserveStock(
   stock: Stock,
   quantity: number,
