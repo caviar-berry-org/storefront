@@ -17,8 +17,7 @@ const cachedSettings = unstable_cache(
     return readPromotionSettings(doc.data());
   },
   [promotionSettingsTag, process.env.APP_ENV ?? "unknown"],
-  // Staff saves call updateTag; the layout regenerates on the shortest timer it reads.
-  { revalidate: 6 * 3600, tags: [promotionSettingsTag] },
+  { revalidate: 60, tags: [promotionSettingsTag] },
 );
 
 export async function storefrontPromotionSettings() {

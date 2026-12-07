@@ -7,14 +7,13 @@ import {
   cancellationReleasesStock,
 } from "@/domain/orders";
 import type { CatalogRecord } from "@/domain/managed-catalog";
-import { availabilityChanged, releaseStock } from "@/domain/checkout-stock";
+import { releaseStock } from "@/domain/checkout-stock";
 import { catalogCollections } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { orderCollection, orderData } from "./storage";
 import { invalidateMonoInvoice } from "../payments/mono";
 import { applyPayment } from "../checkout/payment";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
-import { markCatalogStale } from "../catalog/stale";
 import { promotionBook } from "../promotions/storage";
 import { logCommerce } from "../observability";
 export async function cancelOrder(
@@ -41,7 +40,6 @@ export async function cancelOrder(
     if (!["failure", "expired", "reversed"].includes(status.status))
       return { error: "conflict" };
   }
-  let stockFlipped = false;
   const outcome = await db.runTransaction(
     async (
       tx,
@@ -49,7 +47,6 @@ export async function cancelOrder(
       | { changed: boolean; activeChanged: boolean; stockHeld: boolean }
       | { error: OrderError }
     > => {
-      stockFlipped = false;
       const order = orderData(await tx.get(ref));
       if (!order || !availableOrderStatuses(order).includes("cancelled"))
         return { error: "conflict" };
@@ -94,9 +91,6 @@ export async function cancelOrder(
                 );
               }),
         );
-      const before = new Map(
-        records.flatMap((record) => Object.entries(record?.data.stock ?? {})),
-      );
       if (restorable)
         for (const record of records) {
           if (!record) continue;
@@ -125,15 +119,6 @@ export async function cancelOrder(
               };
             }
           }
-          for (const line of order.lines)
-            if (
-              line.productId === record.id &&
-              availabilityChanged(
-                before.get(line.variantId)!,
-                record.data.stock[line.variantId]!,
-              )
-            )
-              stockFlipped = true;
           record.revision++;
           writeCatalogRecord(tx, db, "caviar", record);
           writeInventory(tx, db, record);
@@ -177,6 +162,5 @@ export async function cancelOrder(
   // someone opens the order.
   if ("stockHeld" in outcome && outcome.stockHeld)
     logCommerce("error", "cancel.stock_held", { order: id });
-  if (stockFlipped) markCatalogStale("caviar");
   return outcome;
 }
