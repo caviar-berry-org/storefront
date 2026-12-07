@@ -6,11 +6,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import type { MonoInvoice, MonoPaymentSource } from "@/domain/payment";
 import { paymentTransition } from "@/domain/payment";
 import { technicalFailureCodes } from "@/domain/unpaid-orders";
-import {
-  availabilityChanged,
-  consumeStock,
-  releaseStock,
-} from "@/domain/checkout-stock";
+import { consumeStock, releaseStock } from "@/domain/checkout-stock";
 import type { CatalogRecord } from "@/domain/managed-catalog";
 import {
   isCheckoutOrderId,
@@ -22,7 +18,6 @@ import { catalogCollections } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { orderCollection, orderData } from "../orders/storage";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
-import { markCatalogStale } from "../catalog/stale";
 import { promotionBook } from "../promotions/storage";
 import { createMonoInvoice, monoInvoiceStatus } from "../payments/mono";
 import { errorLabel, logCommerce } from "../observability";
@@ -145,7 +140,6 @@ export async function applyPayment(
         inventory: applied.order.inventoryState,
       },
     );
-  if (applied.stockFlipped) markCatalogStale("caviar");
   if (applied.announced)
     void notify(
       "order",
@@ -196,8 +190,7 @@ async function applyPaymentTransaction(
       order.payment.modifiedAt ?? 0,
       invoice,
     );
-    if (!next)
-      return { order, changed: false, announced: false, stockFlipped: false };
+    if (!next) return { order, changed: false, announced: false };
     const changesInventory =
       order.inventoryState === "reserved" &&
       (next === "paid" || next === "failed" || next === "refunded");
@@ -218,13 +211,12 @@ async function applyPaymentTransaction(
     const eventId = `mono-${invoice.invoiceId}-${Date.parse(invoice.modifiedDate)}-${invoice.status}`;
     const eventRef = ref.collection("activity").doc(eventId);
     if ((await tx.get(eventRef)).exists)
-      return { order, changed: false, announced: false, stockFlipped: false };
+      return { order, changed: false, announced: false };
     const paidMail =
       next === "paid"
         ? await tx.get(ref.collection("notifications").doc("paid"))
         : null;
     let inventoryIssue = false;
-    let stockFlipped = false;
     const nextLines = structuredClone(order.lines);
     if (changesInventory) {
       try {
@@ -250,7 +242,6 @@ async function applyPaymentTransaction(
                   ? [{ ...batch, quantity: batch.quantity - left }]
                   : [];
               });
-            if (availabilityChanged(stock, nextStock)) stockFlipped = true;
             record.data.stock[line.variantId] = nextStock;
           }
         }
@@ -360,7 +351,6 @@ async function applyPaymentTransaction(
       order: updated,
       changed: true,
       announced: next === "paid" && !paidMail?.exists,
-      stockFlipped: stockFlipped && !inventoryIssue,
     };
   });
 }
