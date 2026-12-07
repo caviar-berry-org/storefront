@@ -22,6 +22,7 @@ const copy = ordersCopy.unpaidAlert;
 export async function reconcilePendingInvoices({
   olderThanMs = 0,
   now = Date.now(),
+  alert = true,
 } = {}) {
   const pending = await orderCollection()
     .where("payment.method", "==", "online")
@@ -37,7 +38,7 @@ export async function reconcilePendingInvoices({
     if (!order.payment.invoiceId || order.createdAt > now - olderThanMs)
       continue;
     try {
-      const settled = await reconcileOrder(order, "scheduled");
+      const settled = await reconcileOrder(order, "scheduled", { alert });
       checked++;
       if (settled?.payment.status === "paid") paid.push(settled.id);
     } catch {
@@ -120,15 +121,16 @@ async function unpaidTicket(order: Order, recent: readonly Order[]) {
   return {
     [copy.method]: copy.methodValue,
     [copy.reason]: reason,
+    // Above the ticket: Telegram cuts long messages from the end.
+    [copy.admin]: new URL(
+      `/admin/orders/${order.id}`,
+      process.env.SITE_URL ?? "https://caviar.net.ua",
+    ).href,
     ...(later &&
       laterFields && {
         [copy.laterOrder]: `${later.number} · ${laterFields.payment}, ${laterFields.paymentStatus?.toLowerCase()}`,
       }),
     ...ownerTicket(fields),
-    [copy.admin]: new URL(
-      `/admin/orders/${order.id}`,
-      process.env.SITE_URL ?? "https://caviar.net.ua",
-    ).href,
   };
 }
 

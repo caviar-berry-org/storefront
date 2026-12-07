@@ -1,6 +1,10 @@
 import { after } from "next/server";
 import { notify } from "@/lib/server/notify/telegram";
-import { inquiryTypeLabel, ownerTicket } from "@/lib/server/notify/ticket";
+import {
+  inquiryTypeLabel,
+  ownerTicket,
+  repeatLead,
+} from "@/lib/server/notify/ticket";
 import { cookies } from "next/headers";
 import { attributionCookie, readAttribution } from "@/domain/attribution";
 import { deliverMailJobs } from "@/lib/server/mail/jobs";
@@ -108,7 +112,7 @@ export async function POST(request: Request) {
         );
     }
     const fields = input.data as unknown as InquiryInput;
-    const ticket = await saveInquiry(
+    const { fields: ticket, replayed } = await saveInquiry(
       {
         kind,
         locale:
@@ -144,7 +148,11 @@ export async function POST(request: Request) {
                 ),
                 ...ownerTicket(ticket),
               },
-              { throttleKey: requestId, disclose: true },
+              {
+                throttleKey: requestId,
+                disclose: true,
+                ...(replayed && { lead: repeatLead.submission }),
+              },
             ),
       ]);
     });

@@ -1224,10 +1224,8 @@ test("an abandoned card order frees its stock, then reaches Errors once, an hour
     assert.match(text, /\+380991234567/);
     assert.match(text, /test@example\.com/);
     assert.match(text, /<b>Товари:<\/b> .+ × 1: 100 грн/);
-    assert.ok(
-      text.includes(`https://caviar.net.ua/admin/orders/${order.id}`),
-      text,
-    );
+    const link = text.indexOf(`https://caviar.net.ua/admin/orders/${order.id}`);
+    assert.ok(link > 0 && link < text.indexOf("<b>Товари:"), text);
     assert.doesNotMatch(text, /Стан оплати|Карткою онлайн/);
   } finally {
     run.restore();
@@ -1289,4 +1287,50 @@ test("a cancelled order and an unconfigured chat stay silent", async () => {
   } finally {
     run.restore();
   }
+});
+
+test("a stuck invoice between nightly runs stays in the log, not the chat", async (t) => {
+  const f = fixture();
+  const order = await f.creation.createOrder(f.input, randomUUID(), "test");
+  await f.payment.ensureInvoice(order);
+  const run = unpaidFollowUp(f, () => {
+    throw new Error("mono unavailable");
+  });
+  const warnings = t.mock.method(console, "warn", () => {});
+  try {
+    run.row(order.id).createdAt = Date.now() - 20 * 60_000;
+    const response = await run.route.GET(
+      new Request("https://caviar.net.ua/api/internal/payments", {
+        headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+      }),
+    );
+    assert.deepEqual(await response.json(), {
+      checked: 0,
+      unavailable: 1,
+      announced: 0,
+    });
+    assert.ok(
+      warnings.mock.calls.some((call) =>
+        String(call.arguments[0]).includes("reconcile.unavailable"),
+      ),
+    );
+    await new Promise((settle) => setTimeout(settle, 10));
+    assert.equal(run.sent.length, 0);
+  } finally {
+    run.restore();
+  }
+});
+
+test("a repeated checkout returns the first order, dated before the repeat began", async () => {
+  const f = fixture();
+  const key = randomUUID();
+  const order = await f.creation.createOrder(f.input, key, "test");
+  await new Promise((settle) => setTimeout(settle, 5));
+  const started = Date.now();
+  const repeat = await f.creation.createOrder(f.input, key, "test");
+  assert.equal(repeat.id, order.id);
+  assert.ok(repeat.createdAt < started);
+  const fresh = Date.now();
+  const another = await f.creation.createOrder(f.input, randomUUID(), "test");
+  assert.ok(another.createdAt >= fresh);
 });

@@ -16,6 +16,8 @@ export async function GET(request: Request) {
     const { checked, unavailable, paid } = await reconcilePendingInvoices({
       olderThanMs: monoInvoiceLifetimeMs,
       now,
+      // A stuck invoice is reported once a day, by the nightly reconcile.
+      alert: false,
     });
     await Promise.allSettled(paid.map((id) => deliverOrderNotifications(id)));
     const announced = await announceUnpaidOrders(now);

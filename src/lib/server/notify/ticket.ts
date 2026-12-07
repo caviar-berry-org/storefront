@@ -29,6 +29,14 @@ export function ownerTicket(fields: Record<string, string>): NotifyFields {
   );
 }
 
+// A repeated request with the same idempotency key: the record already exists.
+export const repeatLead = {
+  order:
+    "🔁 Повторне сповіщення: покупець ще раз надіслав ту саму форму. Нового замовлення не створено.",
+  submission:
+    "🔁 Повторне сповіщення: ту саму форму надіслано ще раз. Нової заявки не створено.",
+};
+
 /** Only the kinds that are announced: a restock request writes to nobody. */
 export function inquiryTypeLabel(
   kind: Exclude<InquiryKind, "notify">,

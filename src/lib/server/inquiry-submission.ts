@@ -61,12 +61,12 @@ export async function saveInquiry(
     comment: input.comment,
     locale: input.locale ?? "ua",
   };
-  await db.runTransaction(async (tx) => {
+  const replayed = await db.runTransaction(async (tx) => {
     const existing = await tx.get(inquiry);
     if (existing.exists) {
       if (existing.get("fingerprint") !== fingerprint)
         throw new InquiryConflict();
-      return;
+      return true;
     }
     const budget = await tx.get(limit);
     if (Number(budget.get("count") ?? 0) >= 20) throw new InquiryLimit();
@@ -142,6 +142,7 @@ export async function saveInquiry(
       count: Number(budget.get("count") ?? 0) + 1,
       expiresAt: now + 7200000,
     });
+    return false;
   });
-  return ownerFields;
+  return { fields: ownerFields, replayed };
 }

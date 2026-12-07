@@ -357,6 +357,7 @@ async function applyPaymentTransaction(
 export async function reconcileOrder(
   order: Order,
   source: Exclude<MonoPaymentSource, "webhook" | "cancellation">,
+  { alert = true }: { alert?: boolean } = {},
 ) {
   if (
     order.payment.method !== "online" ||
@@ -369,12 +370,17 @@ export async function reconcileOrder(
     if (invoice.reference !== order.id) throw new PaymentRejected("reference");
     return await applyPayment(invoice, source);
   } catch (error) {
-    logCommerce("warn", "reconcile.unavailable", {
-      ...orderPaymentLog(order),
-      source,
-      cause:
-        error instanceof PaymentRejected ? error.reason : errorLabel(error),
-    });
+    logCommerce(
+      "warn",
+      "reconcile.unavailable",
+      {
+        ...orderPaymentLog(order),
+        source,
+        cause:
+          error instanceof PaymentRejected ? error.reason : errorLabel(error),
+      },
+      { alert },
+    );
     throw error;
   }
 }

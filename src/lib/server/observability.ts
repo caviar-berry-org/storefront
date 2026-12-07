@@ -78,6 +78,7 @@ export function logCommerce(
   level: "error" | "warn",
   event: CommerceEvent,
   fields: Record<string, unknown> = {},
+  { alert = true }: { alert?: boolean } = {},
 ) {
   const safe = Object.fromEntries(
     Object.entries(fields).map(([key, value]) => [key, logSafeValue(value)]),
@@ -86,7 +87,7 @@ export function logCommerce(
   if (level === "error") console.error(line);
   else console.warn(line);
   // The log is the record; the chat is only the nudge to come and read it.
-  if (level === "error" || alertedWarnings.has(event))
+  if (alert && (level === "error" || alertedWarnings.has(event)))
     alertOperator(event, safe);
 }
 
