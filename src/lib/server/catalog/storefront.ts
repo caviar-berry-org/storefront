@@ -15,10 +15,13 @@ import { kyivDate } from "@/domain/inquiry";
 import { sortCatalog } from "@/domain/catalog";
 import type { Locale } from "@/i18n/routing";
 import { firebaseAdminDatabase as catalogDatabase } from "../firestore";
+import { catalogTag as tag } from "./stale";
 
 export const managedCatalogEnabled = () =>
   process.env.CATALOG_SOURCE === "firestore";
-const tag = (kind: CatalogKind) => `store-catalog-${kind}`;
+// A safety net only: staff saves and stock flips mark the tag stale. Every
+// regeneration is a billed ISR write, even when the page did not change.
+const storefrontRevalidate = 6 * 3600;
 
 type PublicRecord<K extends CatalogKind> = {
   id: string;
@@ -47,7 +50,7 @@ const publicCaviar = unstable_cache(
   [tag("caviar"), "catalog/main"],
   {
     tags: [tag("caviar")],
-    revalidate: 300,
+    revalidate: storefrontRevalidate,
   },
 );
 const publicGifts = unstable_cache(
@@ -55,7 +58,7 @@ const publicGifts = unstable_cache(
   [tag("gift-sets"), "catalog/main"],
   {
     tags: [tag("gift-sets")],
-    revalidate: 300,
+    revalidate: storefrontRevalidate,
   },
 );
 

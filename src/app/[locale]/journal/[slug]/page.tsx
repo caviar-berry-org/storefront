@@ -13,6 +13,8 @@ import { identityGraph } from "@/lib/seo-graph";
 import { postsFor } from "@/lib/storefront-copy";
 import { articleSchema, breadcrumbSchema } from "@/domain/structured-data";
 
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return locales.flatMap((locale) =>
     journal.map((article) => ({ locale, slug: article.slug })),

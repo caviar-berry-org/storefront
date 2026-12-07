@@ -21,6 +21,9 @@ import { homeGraph } from "@/lib/seo-graph";
 import { JsonLd } from "@/components/seo/json-ld";
 import { storefrontGifts } from "@/lib/server/catalog/storefront";
 import type { ReactNode } from "react";
+
+// Only generated paths exist: a scanner's junk URL gets a plain 404, not a cached page.
+export const dynamicParams = false;
 export async function generateMetadata({ params }: PageProps<"/[locale]">) {
   const { locale } = await params;
   if (!isLocale(locale)) return {};

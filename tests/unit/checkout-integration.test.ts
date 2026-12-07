@@ -8,6 +8,7 @@ import { initialCaviar } from "../../src/lib/catalog-fixtures.ts";
 import { productView } from "../../src/domain/managed-catalog.ts";
 import { catalogCollections } from "../../src/lib/catalog-collections.ts";
 import {
+  availabilityChanged,
   reserveStock,
   consumeStock,
   releaseStock,
@@ -52,7 +53,13 @@ function fixture() {
   const product = productView(record.data, "ua", "2026-11-11", true);
   let invoices = 0;
   let failInvoice = false;
+  const stale: [string, unknown][] = [];
   const mocks = {
+    "next/cache": {
+      revalidateTag: (tag: string, profile: unknown) => {
+        stale.push([tag, profile]);
+      },
+    },
     [resolve("src/lib/server/firestore.ts")]: {
       firebaseAdminDatabase: () => memory.db,
     },
@@ -109,6 +116,7 @@ function fixture() {
   return {
     ...memory,
     mocks,
+    stale,
     record,
     pack,
     product,
@@ -1333,4 +1341,30 @@ test("a repeated checkout returns the first order, dated before the repeat began
   const fresh = Date.now();
   const another = await f.creation.createOrder(f.input, randomUUID(), "test");
   assert.ok(another.createdAt >= fresh);
+});
+
+test("the storefront is refreshed only when a pack sells out or comes back", async () => {
+  const f = fixture();
+  const first = await f.creation.createOrder(f.input, randomUUID(), "test");
+  assert.deepEqual(f.stale, []);
+  const last = await f.creation.createOrder(f.input, randomUUID(), "test");
+  assert.deepEqual(f.stale, [["store-catalog-caviar", "max"]]);
+  await f.payment.ensureInvoice(first);
+  await f.payment.applyPayment(success(first), "webhook");
+  assert.equal(f.stale.length, 1);
+  await f.payment.ensureInvoice(last);
+  await f.payment.applyPayment(success(last, "expired"), "scheduled");
+  assert.equal(f.stale.length, 2);
+});
+
+test("only the step between in stock and sold out counts as an availability change", () => {
+  const stock = (quantity: number | null, reserved: number) => ({
+    quantity,
+    reserved,
+    batches: [],
+  });
+  assert.equal(availabilityChanged(stock(5, 0), stock(5, 4)), false);
+  assert.equal(availabilityChanged(stock(5, 4), stock(5, 5)), true);
+  assert.equal(availabilityChanged(stock(5, 5), stock(5, 4)), true);
+  assert.equal(availabilityChanged(stock(null, 0), stock(null, 3)), false);
 });

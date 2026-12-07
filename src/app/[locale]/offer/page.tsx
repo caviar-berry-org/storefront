@@ -4,6 +4,8 @@ import { isLocale } from "@/i18n/routing";
 import { pageMetadata } from "@/lib/metadata";
 import { notFound } from "next/navigation";
 
+export const dynamicParams = false;
+
 export async function generateMetadata({
   params,
 }: PageProps<"/[locale]/offer">) {
