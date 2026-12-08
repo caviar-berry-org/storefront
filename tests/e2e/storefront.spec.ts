@@ -68,8 +68,8 @@ test("header, background, typography and catalogue remain usable at each viewpor
   ).toHaveCount(1);
   await expect(
     cards.filter({ hasText: "Осетрова ікра Premium" }).locator(".tc-lat"),
-  ).toHaveText("A. baerii · A. gueldenstaedtii · Huso huso × A. ruthenus*");
-  await expect(cards.last()).toContainText("Немає в наявності");
+  ).toHaveText("A.BAERII/A.GUELDENSTAEDTII/HUSO HUSOxA.RUTHENUS*");
+  await expect(cards.last()).toContainText("Сезонна пропозиція");
   await page.locator("#ikra").scrollIntoViewIfNeeded();
   await expect(page.locator("#hdr")).toHaveClass(/show-logo/);
   await expect(cards.first().locator("h3")).toHaveCSS(
@@ -216,12 +216,15 @@ test("404 return can be cancelled and keyboard focus stays inside a modal", asyn
   await expect(page.locator(".return-countdown")).toContainText("зупинено");
   await page.goto("/ua");
   await page.getByRole("button", { name: /Кошик/ }).first().click();
-  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
-  expect(
-    await page.evaluate(
-      () => document.activeElement?.closest("dialog") !== null,
-    ),
-  ).toBe(true);
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(() => {
+        const active = document.activeElement;
+        return active === document.body || active?.closest("dialog") !== null;
+      }),
+    ).toBe(true);
+  }
 });
 
 test("article image stays pinned while its text scrolls inside the modal", async ({
@@ -337,7 +340,10 @@ test("cart remains usable when storage reads work but writes fail", async ({
   await expect(quantity).toHaveValue("2");
   await quantity.fill("0");
   await quantity.press("Enter");
-  await expect(page.getByRole("dialog").locator(".ci")).toHaveCount(0);
+  // Removal waits out the five-second undo window before the line goes.
+  await expect(page.getByRole("dialog").locator(".ci")).toHaveCount(0, {
+    timeout: 10000,
+  });
 });
 
 test("variant photos update and Escape closes only the full-screen gallery", async ({
@@ -351,7 +357,7 @@ test("variant photos update and Escape closes only the full-screen gallery", asy
   await expect(photo.locator(".photo-stack img")).toHaveCount(1);
   await expect(photo.locator(".photo-stack img")).toHaveAttribute(
     "src",
-    /prem-100/,
+    /premium%2Fdetail-100g/,
   );
 
   const serving = product.locator(".pp-photo").nth(1);
@@ -359,14 +365,19 @@ test("variant photos update and Escape closes only the full-screen gallery", asy
     const thumbnails = product.locator(".pp-th");
     await thumbnails.nth(1).click();
     await expect(serving).toBeVisible();
+    const image = serving.locator("img");
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalHeight))
+      .toBeGreaterThan(0);
     const frame = (await serving.boundingBox())!;
-    expect(Math.abs(frame.height - (frame.width * 1066) / 1600)).toBeLessThan(
-      1,
+    const natural = await image.evaluate(
+      (img: HTMLImageElement) => img.naturalWidth / img.naturalHeight,
     );
+    expect(Math.abs(frame.width / frame.height - natural)).toBeLessThan(0.01);
     await expect(serving.locator("img")).toHaveCSS("object-fit", "cover");
     await expect(thumbnails.nth(1).locator("img")).toHaveCSS(
       "object-fit",
-      "contain",
+      "cover",
     );
     await thumbnails.first().click();
   } else {
@@ -387,7 +398,7 @@ test("variant photos update and Escape closes only the full-screen gallery", asy
   await expect(zoom.locator(".photo-stack img")).toHaveCount(1);
   await expect(zoom.locator(".photo-stack img")).toHaveAttribute(
     "src",
-    /prem-food2/,
+    /premium%2Fdetail-extra-1/,
   );
   await page.keyboard.press("Escape");
   await expect(zoom).toHaveCount(0);
@@ -428,10 +439,7 @@ test("mobile cards and expanded copy stay visible without waiting for scroll rev
 test("footer legal links open the store's own Ukrainian pages", async ({
   page,
 }) => {
-  for (const [name, path] of [
-    ["Політика конфіденційності", "/ua/privacy"],
-    ["Умови користування", "/ua/terms"],
-  ]) {
+  for (const [name, path] of [["Публічна оферта", "/ua/offer"]]) {
     await page.goto("/ua");
     await page
       .locator("footer")

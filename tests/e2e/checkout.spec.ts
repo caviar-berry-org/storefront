@@ -1,7 +1,9 @@
 import { chooseBranch, mockDelivery } from "./delivery-fixture";
+import { isolateRequestBudget } from "./client-identity";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
+  await isolateRequestBudget(page);
   await mockDelivery(page);
   await page.route("**/api/promotions/validate", (route) =>
     route.fulfill({
@@ -35,7 +37,7 @@ test("applies and removes a verified promotion across cart, checkout and reload"
   await expect(status).toHaveText("Введіть промокод.");
   await code.fill(" ucb10 ");
   await apply.click();
-  await expect(status).toContainText("UCB10 застосовано: −10%");
+  await expect(status).toContainText("Промокод успішно застосовано: −10%.");
   await expect(cart.locator(".grand")).toContainText(/1\s980/);
 
   await expect(code).toHaveAttribute("readonly", "");
@@ -50,7 +52,7 @@ test("applies and removes a verified promotion across cart, checkout and reload"
   await expect(cart.locator(".grand")).toContainText(/3\s960/);
   await page.reload();
   await cartButton.click();
-  await expect(status).toContainText("UCB10 застосовано");
+  await expect(status).toContainText("Промокод успішно застосовано");
   await expect(cart.locator(".grand")).toContainText(/3\s960/);
   await page.keyboard.press("Escape");
   await expect(cart).toHaveCount(0);
@@ -61,7 +63,7 @@ test("applies and removes a verified promotion across cart, checkout and reload"
     .getByRole("link", { name: "EN" })
     .click();
   await page.locator("#hdr").getByRole("button", { name: /Cart/ }).click();
-  await expect(status).toContainText("UCB10 applied");
+  await expect(status).toContainText("Promo code successfully applied");
   await expect(cart.locator(".grand")).toContainText("3,960");
   await cart.getByRole("button", { name: "Clear promotion code" }).click();
   await expect(cart.locator(".grand")).toContainText("4,400");
@@ -100,8 +102,8 @@ test("English checkout validates delivery, preserves the draft, and handles API 
   await checkout.getByRole("radio", { name: "Branch", exact: true }).check();
   await expect(checkout.locator("#checkout-address")).toHaveValue("Branch 1");
   await expect(
-    checkout.getByRole("link", { name: "Privacy Policy" }),
-  ).toHaveAttribute("href", "/en/privacy");
+    checkout.getByRole("link", { name: "Personal data processing" }),
+  ).toHaveAttribute("href", "/en/offer#privacy");
   await checkout.getByRole("checkbox").check();
   await expect(
     checkout.getByRole("radio", { name: "Pay online by card" }),

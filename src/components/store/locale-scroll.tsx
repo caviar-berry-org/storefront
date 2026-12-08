@@ -157,8 +157,13 @@ export function LocaleScroll({
     if (!position) return;
     const { index, offset, scrollY, product } = position;
 
+    const resize = new ResizeObserver(scheduleRestore);
+
     function restore() {
       const panel = product ? productPanel() : null;
+      // A dialog panel scrolls its own content, so body size never reports it
+      // growing; it opens after this effect, hence observing it here.
+      for (const child of panel?.children ?? []) resize.observe(child);
       const scroll = panel?.scrollTop ?? storefrontScrollY();
       const landmark = landmarks(panel, product)[index];
       const top = landmark
@@ -174,7 +179,6 @@ export function LocaleScroll({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(restore);
     }
-    const resize = new ResizeObserver(scheduleRestore);
     resize.observe(document.body);
     const landmark = landmarks(product ? productPanel() : null, product)[index];
     if (landmark) resize.observe(landmark);

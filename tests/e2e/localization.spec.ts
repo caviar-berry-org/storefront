@@ -1,4 +1,13 @@
+import { isolateRequestBudget, requestBudgetHeaders } from "./client-identity";
 import { expect, test } from "@playwright/test";
+
+const origin = new URL(
+  process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3100",
+).origin;
+
+test.beforeEach(async ({ page }) => {
+  await isolateRequestBudget(page);
+});
 
 test("the contact form uses its own translated copy and validation", async ({
   page,
@@ -12,7 +21,7 @@ test("the contact form uses its own translated copy and validation", async ({
       "Надіслати",
       "Вкажіть ім’я.",
     ],
-    ["en", "Write to us", "Name", "Message", "Send", "Please enter your name."],
+    ["en", "Message us", "Name", "Message", "Send", "Please enter your name."],
   ] as const) {
     await page.goto(`/${locale}?static=1#contacts`);
     await page
@@ -63,13 +72,14 @@ test("Premium keeps its Latin footnote and the full delivery copy in both langua
       fish: "Fish species in the category",
       delivery: "Delivery & payment",
       labels: ["Delivery", "Payment", "Dispatch"],
-      branch: "Delivery to a branch or by Nova Poshta courier.",
+      branch: "either to a Nova Poshta branch or by courier",
       payments: [
-        "bank card (Visa, Mastercard)",
-        "Apple Pay / Google Pay",
-        "bank transfer to the sole proprietor’s account (invoice for companies)",
+        "Bank card (Visa or Mastercard)",
+        "Apple Pay or Google Pay",
+        "Bank transfer to the sole proprietor’s account (invoices available for companies)",
       ],
-      dispatch: "Dispatch — on the day payment is confirmed or the next day.",
+      dispatch:
+        "Orders are dispatched on the day payment is confirmed or the following day.",
     },
   ]) {
     await page.goto(`/${copy.locale}/products/premium`);
@@ -78,7 +88,7 @@ test("Premium keeps its Latin footnote and the full delivery copy in both langua
       product.getByRole("heading", { name: copy.name, exact: true }),
     ).toBeVisible();
     await expect(product.locator(".pp-sticky > p").first()).toHaveText(
-      "UA · A. baerii · A. gueldenstaedtii · Huso huso × A. ruthenus*",
+      "A.BAERII/A.GUELDENSTAEDTII/HUSO HUSOxA.RUTHENUS*",
     );
     await expect(product.locator(".pp-latin-note")).toHaveText(/^\* /);
     await product.getByRole("button", { name: copy.ingredients }).click();
@@ -95,7 +105,7 @@ test("Premium keeps its Latin footnote and the full delivery copy in both langua
     ).toBeVisible();
     await page.goto(`/${copy.locale}/products/trout`);
     await expect(product.locator(".pp-sticky > p").first()).toHaveText(
-      copy.locale === "ua" ? "UA · Ікра форелі" : "UA · Trout caviar",
+      "Oncorhynchus mykiss",
     );
     await expect(product.locator(".pp-latin-note")).toHaveCount(0);
   }
@@ -117,7 +127,12 @@ test("the root negotiates language and an explicit language URL takes precedence
   );
   expect((await request.get("/en/missing-page")).status()).toBe(404);
   const error = await request.post("/api/checkout", {
-    headers: { "X-Storefront-Locale": "en" },
+    headers: {
+      ...requestBudgetHeaders(),
+      "X-Storefront-Locale": "en",
+      Origin: origin,
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000021",
+    },
     data: { contact: {}, items: [] },
   });
   expect(error.status()).toBe(422);
@@ -191,9 +206,8 @@ test("changing language stays with the visible content and each quality step loa
     .getByRole("group", { name: "Мова" })
     .getByRole("link", { name: "EN" })
     .click();
-  await expect(page).toHaveURL(/\/en\?ref=test$/);
-  await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(heading).toContainText("Quality you");
+  // Shift the layout while the restore is still settling: it realigns to the
+  // landmark rather than to a remembered pixel offset.
   await trace.evaluate((section) => {
     section.style.marginTop = "32px";
   });
@@ -205,6 +219,9 @@ test("changing language stays with the visible content and each quality step loa
       return Math.abs(currentTop - originalTop);
     })
     .toBeLessThan(8);
+  await expect(page).toHaveURL(/\/en\?ref=test$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(heading).toContainText("Quality you");
 
   const names = ["step-01", "step-02", "step-03", "step-04", "step-05"];
   const buttons = trace.locator(".tr-acc").getByRole("button");
@@ -236,6 +253,20 @@ test("language switching keeps the position inside product details", async ({
   const narrow = (page.viewportSize()?.width ?? 0) <= 640;
   const mobileNav = (page.viewportSize()?.width ?? 0) <= 1180;
   const selector = narrow ? "h1" : ".pp-photo:nth-child(2)";
+  // Capture only once the panel has stopped growing: a measurement taken while
+  // its photos still arrive records an offset the restore cannot reproduce.
+  await expect
+    .poll(async () => {
+      const heights = await product.locator(".panel").evaluate(
+        (panel) =>
+          new Promise<number[]>((resolve) => {
+            const first = panel.scrollHeight;
+            setTimeout(() => resolve([first, panel.scrollHeight]), 150);
+          }),
+      );
+      return heights[0] === heights[1];
+    })
+    .toBe(true);
   const originalTop = await product.locator(selector).evaluate(async (el) => {
     await document.fonts.ready;
     const panel = el.closest(".panel")!;
@@ -250,14 +281,7 @@ test("language switching keeps the position inside product details", async ({
     ? page.locator("dialog.mobile-menu")
     : product;
   await languageGroup.getByRole("link", { name: "EN", exact: true }).click();
-  await expect(page).toHaveURL(/\/en\/products\/hybrid$/);
-  await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(product.getByRole("button", { name: "Close" })).toBeVisible();
-  await expect(page.locator(".product-back")).toHaveCount(0);
   const content = product.locator(".panel");
-  await expect(
-    content.getByRole("heading", { name: "Beluga hybrid caviar" }),
-  ).toBeVisible();
   await expect
     .poll(async () =>
       Math.abs(
@@ -267,8 +291,15 @@ test("language switching keeps the position inside product details", async ({
       ),
     )
     .toBeLessThan(12);
+  await expect(page).toHaveURL(/\/en\/products\/hybrid$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(product.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(page.locator(".product-back")).toHaveCount(0);
+  await expect(
+    content.getByRole("heading", { name: "Beluga hybrid caviar" }),
+  ).toBeVisible();
 
-  await expect(content.locator("dl")).toContainText("fish and fish products.");
+  await expect(content.locator("dl")).toContainText("Fish and fish products.");
   if (mobileNav) await product.getByRole("button", { name: "Menu" }).click();
   await languageGroup.getByRole("link", { name: "UA", exact: true }).click();
   await expect(page).toHaveURL(/\/ua\/products\/hybrid$/);

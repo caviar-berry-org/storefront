@@ -2,6 +2,7 @@ import {
   formError,
   formTranslator,
   readFormRequest,
+  sameOrigin,
 } from "@/lib/server/form-request";
 import { normalizePromotionCode } from "@/domain/promotion";
 import { validatePromotion } from "@/lib/server/promotions/validate";
@@ -12,7 +13,7 @@ export async function POST(request: Request) {
   if ("status" in input)
     return formError(t, input.status, "INVALID_REQUEST", input.message);
 
-  if (request.headers.get("origin") !== new URL(request.url).origin)
+  if (!sameOrigin(request))
     return formError(t, 403, "INVALID_REQUEST", "forms.invalidRequest");
   const code = normalizePromotionCode(input.data.code);
   if (!code) return formError(t, 422, "INVALID_PROMO", "cart.invalidPromo");

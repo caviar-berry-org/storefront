@@ -7,6 +7,7 @@ import { digest } from "@/lib/server/checkout/create-order";
 import { reconcileOrder, ensureInvoice } from "@/lib/server/checkout/payment";
 import { deliverOrderNotifications } from "@/lib/server/orders/notifications";
 import { firebaseAdminDatabase } from "@/lib/server/firestore";
+import { sameOrigin } from "@/lib/server/form-request";
 
 type Context = { params: Promise<{ orderId: string }> };
 async function handle(request: Request, context: Context, sync: boolean) {
@@ -17,8 +18,7 @@ async function handle(request: Request, context: Context, sync: boolean) {
       { status, headers: { "Cache-Control": "no-store" } },
     );
   if (!/^[a-f\d]{40}$/.test(orderId)) return failure(404);
-  if (sync && request.headers.get("origin") !== new URL(request.url).origin)
-    return failure(403);
+  if (sync && !sameOrigin(request)) return failure(403);
   const key = (await cookies()).get(`ucb-order-${orderId}`)?.value;
   if (!key || key.length > 100) return failure(404);
   try {
