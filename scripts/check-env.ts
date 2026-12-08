@@ -157,9 +157,11 @@ function checkEnvironment(
       "Online checkout is blocked on local HTTP; deploy a public HTTPS callback before live payment checks.",
     );
   console.log(
-    (pixel ?? "1") === "1"
+    pixel === "1"
       ? "Meta Pixel is off (NEXT_PUBLIC_META_PIXEL_DISABLED)."
-      : "Meta Pixel is allowed; it still waits for marketing consent.",
+      : production
+        ? "Meta Pixel is allowed after marketing consent."
+        : "Meta Pixel only runs on the production storefront.",
   );
   console.log("Provider connections still require npm run providers:verify.");
 }

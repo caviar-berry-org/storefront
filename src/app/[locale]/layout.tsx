@@ -21,7 +21,6 @@ import { LocaleScroll } from "@/components/store/locale-scroll";
 import { VisitAttribution } from "@/components/store/visit-attribution";
 import { MetaPixel } from "@/components/store/meta-pixel";
 import { ConsentProvider } from "@/components/store/consent/consent-provider";
-import { metaPixelDisabled } from "@/content/tracking";
 import { site } from "@/lib/metadata";
 import { PromotionOfferProvider } from "@/components/store/promotion-offer";
 import { storefrontPromotionSettings } from "@/lib/server/promotions/settings";
@@ -97,7 +96,7 @@ export default async function RootLayout({
         <LocaleScroll locale={locale} label={t("language.switching")} />
         <ConsentProvider>
           <VisitAttribution />
-          {site.production && !metaPixelDisabled && <MetaPixel />}
+          {site.production && <MetaPixel />}
           <StoreProvider
             products={products}
             gifts={gifts}
