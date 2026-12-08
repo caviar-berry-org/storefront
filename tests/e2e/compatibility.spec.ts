@@ -104,12 +104,6 @@ test("touch menu and product dialogs keep focus away from their controls on entr
 test("wide layout and active dialogs survive phone and tablet orientation changes", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "ucb-cart-v1",
-      JSON.stringify([{ variantId: "hybrid-50", quantity: 1 }]),
-    ),
-  );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 3840, height: 1200 });
   await page.goto("/en");
