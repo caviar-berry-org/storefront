@@ -2,8 +2,10 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { tracking } from "@/content/tracking";
+import { useConsent } from "./consent/consent-provider";
 
-const pixelId = "1117376064456436";
+const pixelId = tracking.meta.pixelId;
 const publicPath =
   /^\/(ua|en)(?:\/(?:offer|(?:journal|products)\/[a-z0-9-]+))?$/;
 
@@ -51,14 +53,15 @@ function loadPixel(browser: Window & { fbq?: Pixel; _fbq?: Pixel }) {
   return pixelReady;
 }
 
-export function MetaPixel({ marketingConsent }: { marketingConsent: boolean }) {
+export function MetaPixel() {
+  const { marketing } = useConsent();
   const pathname = usePathname();
   const lastPage = useRef<string | null>(null);
 
   useEffect(() => {
     const browser: Window & { fbq?: Pixel } = window;
     if (
-      !marketingConsent ||
+      !marketing ||
       !publicPath.test(pathname) ||
       pathname.endsWith("/products/checkout-test")
     ) {
@@ -89,7 +92,7 @@ export function MetaPixel({ marketingConsent }: { marketingConsent: boolean }) {
     return () => {
       active = false;
     };
-  }, [marketingConsent, pathname]);
+  }, [marketing, pathname]);
 
   return null;
 }
