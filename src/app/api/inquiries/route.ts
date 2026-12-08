@@ -7,6 +7,8 @@ import {
 } from "@/lib/server/notify/ticket";
 import { cookies } from "next/headers";
 import { attributionCookie, readAttribution } from "@/domain/attribution";
+import { consentCookie, consentedTo } from "@/domain/consent";
+import { tracking } from "@/content/tracking";
 import { deliverMailJobs } from "@/lib/server/mail/jobs";
 import {
   saveInquiry,
@@ -112,6 +114,15 @@ export async function POST(request: Request) {
         );
     }
     const fields = input.data as unknown as InquiryInput;
+    const jar = await cookies();
+    // Analytics data: a marker without consent is ignored, however it got there.
+    const attribution = consentedTo(
+      jar.get(consentCookie)?.value,
+      tracking.consentVersion,
+      "analytics",
+    )
+      ? readAttribution(jar.get(attributionCookie)?.value)
+      : null;
     const { fields: ticket, replayed } = await saveInquiry(
       {
         kind,
@@ -128,8 +139,7 @@ export async function POST(request: Request) {
       },
       requestId,
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local",
-      readAttribution((await cookies()).get(attributionCookie)?.value) ??
-        undefined,
+      attribution ?? undefined,
     );
     after(async () => {
       await Promise.allSettled([

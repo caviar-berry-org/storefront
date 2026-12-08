@@ -2,7 +2,7 @@
 
 import { useTranslator } from "@/i18n/client";
 import { useEffect, useId, useRef, useState } from "react";
-import { primaryPhone } from "@/content/contacts";
+import { contacts, primaryPhone } from "@/content/contacts";
 
 const phone = primaryPhone.tel;
 
@@ -70,7 +70,7 @@ export function FloatingContact() {
         className="floating-contact-menu absolute right-0 bottom-[calc(100%+10px)] w-max"
       >
         <a
-          href="https://t.me/ukrainian_caviar"
+          href={contacts.social.telegram}
           target="_blank"
           rel="noopener noreferrer"
           onClick={close}

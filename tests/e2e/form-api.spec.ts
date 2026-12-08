@@ -1,14 +1,16 @@
+import { requestBudgetHeaders } from "./client-identity";
 import { expect, test } from "@playwright/test";
 const origin = new URL(
   process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3100",
 ).origin;
-const headers = {
-  Origin: origin,
-  "Idempotency-Key": "00000000-0000-4000-8000-000000000001",
-};
 test("public APIs reject forged fields and fail closed with integrations disabled", async ({
   request,
 }) => {
+  const headers = {
+    Origin: origin,
+    "Idempotency-Key": "00000000-0000-4000-8000-000000000001",
+    ...requestBudgetHeaders(),
+  };
   const contact = {
     name: "Test Customer",
     phone: "+44 20 7946 0958",
@@ -88,19 +90,27 @@ test("public APIs reject forged fields and fail closed with integrations disable
   expect(
     (
       await request.post("/api/newsletter", {
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          ...requestBudgetHeaders(),
+        },
         data: "{",
       })
     ).status(),
   ).toBe(400);
   expect(
     (
-      await request.post("/api/newsletter", { data: "email=test@example.com" })
+      await request.post("/api/newsletter", {
+        headers: { Origin: origin, ...requestBudgetHeaders() },
+        data: "email=test@example.com",
+      })
     ).status(),
   ).toBe(415);
   expect(
     (
       await request.post("/api/newsletter", {
+        headers: { Origin: origin, ...requestBudgetHeaders() },
         data: { email: "x".repeat(32768) },
       })
     ).status(),

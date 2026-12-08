@@ -1,9 +1,11 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import { metaPixelDisabled, tracking } from "@/content/tracking";
+import { useConsent } from "./consent/consent-provider";
 
-const pixelId = "1117376064456436";
+const pixelId = tracking.meta.pixelId;
 const publicPath =
   /^\/(ua|en)(?:\/(?:offer|(?:journal|products)\/[a-z0-9-]+))?$/;
 
@@ -19,6 +21,23 @@ type Pixel = ((...command: PixelCommand) => void) & {
 
 let pixelReady: Promise<Pixel | null> | undefined;
 let initialized = false;
+let lastPage: string | null = null;
+
+function clearPixelCookies() {
+  const { hostname, protocol } = location;
+  const sharedDomain =
+    hostname === "caviar.net.ua" || hostname.endsWith(".caviar.net.ua");
+  const attributes = `Max-Age=0; Path=/${protocol === "https:" ? "; Secure" : ""}`;
+  try {
+    for (const name of ["_fbp", "_fbc"]) {
+      document.cookie = `${name}=; ${attributes}`;
+      if (sharedDomain)
+        document.cookie = `${name}=; ${attributes}; Domain=caviar.net.ua`;
+    }
+  } catch {
+    // Cookie access may be blocked by the browser.
+  }
+}
 
 function loadPixel(browser: Window & { fbq?: Pixel; _fbq?: Pixel }) {
   if (pixelReady) return pixelReady;
@@ -51,19 +70,21 @@ function loadPixel(browser: Window & { fbq?: Pixel; _fbq?: Pixel }) {
   return pixelReady;
 }
 
-export function MetaPixel({ marketingConsent }: { marketingConsent: boolean }) {
+export function MetaPixel() {
+  const { decided, marketing } = useConsent();
   const pathname = usePathname();
-  const lastPage = useRef<string | null>(null);
 
   useEffect(() => {
     const browser: Window & { fbq?: Pixel } = window;
     if (
-      !marketingConsent ||
+      metaPixelDisabled ||
+      !marketing ||
       !publicPath.test(pathname) ||
       pathname.endsWith("/products/checkout-test")
     ) {
-      if (lastPage.current !== null) browser.fbq?.("consent", "revoke");
-      lastPage.current = null;
+      if (lastPage !== null) browser.fbq?.("consent", "revoke");
+      lastPage = null;
+      if (decided && !marketing) clearPixelCookies();
       return;
     }
 
@@ -74,22 +95,22 @@ export function MetaPixel({ marketingConsent }: { marketingConsent: boolean }) {
         !active ||
         !pixel ||
         browser.location.pathname !== pathname ||
-        lastPage.current === pathname
+        lastPage === pathname
       )
         return;
-      if (lastPage.current === null) pixel("consent", "grant");
+      if (lastPage === null) pixel("consent", "grant");
       if (!initialized) {
         pixel("set", "autoConfig", false, pixelId);
         pixel("init", pixelId);
         initialized = true;
       }
       pixel("trackSingle", pixelId, "PageView");
-      lastPage.current = pathname;
+      lastPage = pathname;
     });
     return () => {
       active = false;
     };
-  }, [marketingConsent, pathname]);
+  }, [decided, marketing, pathname]);
 
   return null;
 }

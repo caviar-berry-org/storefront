@@ -152,3 +152,12 @@ export function utmLink(
   if (options.campaign) url.searchParams.set("utm_campaign", options.campaign);
   return url.href;
 }
+
+/** The buffered landing channel wins, keeping its own timestamp. */
+export function firstTouch(
+  pending: string | undefined | null,
+  search: string,
+  now: number,
+): Attribution | null {
+  return readAttribution(pending) ?? parseAttribution(search, now);
+}

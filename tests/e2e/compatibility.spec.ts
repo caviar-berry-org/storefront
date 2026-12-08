@@ -1,5 +1,10 @@
 import { chooseBranch, mockDelivery } from "./delivery-fixture";
+import { isolateRequestBudget } from "./client-identity";
 import { expect, test, type Locator } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await isolateRequestBudget(page);
+});
 
 async function expectPanelFits(panel: Locator) {
   await expect(panel).toBeVisible();
@@ -138,8 +143,8 @@ test("wide layout and active dialogs survive phone and tablet orientation change
     expect(actions!.y + actions!.height).toBeLessThanOrEqual(content!.y + 1);
     await expect(checkout.getByLabel("Full name")).toHaveValue("Test Shopper");
     await expect(
-      checkout.getByRole("button", { name: "Place order" }),
-    ).toBeEnabled();
+      checkout.getByRole("button", { name: "Continue to payment" }),
+    ).toBeVisible();
   }
   await checkout.getByRole("button", { name: "Close", exact: true }).click();
   await expect(checkout).toHaveCount(0);
@@ -211,10 +216,11 @@ for (const mode of ["data saving", "in-app browser"] as const) {
     if (mode === "data saving")
       await expect(page.locator(".hb-media")).toHaveCSS("position", "absolute");
     await page.locator("#history video").scrollIntoViewIfNeeded();
-    await expect(page.locator("#history video")).toHaveAttribute(
-      "poster",
-      /farm-aerial-poster/,
+    await expect(page.locator("#history img")).toHaveAttribute(
+      "src",
+      /history-video-poster/,
     );
+    await expect(page.locator("#history img")).toBeVisible();
     await expect(page.locator("#history video")).toHaveAttribute(
       "playsinline",
       "",
@@ -233,7 +239,9 @@ for (const mode of ["data saving", "in-app browser"] as const) {
 test("lightbox remains usable when the next image fails and closes before product details", async ({
   page,
 }) => {
-  await page.route(/\/_next\/image\?.*bel-3\.jpg/, (route) => route.abort());
+  await page.route(/\/_next\/image\?.*detail-extra-1/, (route) =>
+    route.abort(),
+  );
   await page.goto("/en#ikra");
   await page.locator('#ikra .cc-foot a[href="/en/products/hybrid"]').click();
   const product = page.locator("#pmodal");

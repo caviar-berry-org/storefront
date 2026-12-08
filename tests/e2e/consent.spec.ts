@@ -1,0 +1,214 @@
+import { expect, test } from "@playwright/test";
+import { parseConsent, consentCookie } from "../../src/domain/consent";
+import { isolateRequestBudget } from "./client-identity";
+import { tracking } from "../../src/content/tracking";
+
+test.use({
+  storageState: { cookies: [], origins: [] },
+  reducedMotion: "reduce",
+});
+
+test.beforeEach(async ({ context, page }) => {
+  await isolateRequestBudget(page);
+  await context.route(
+    /^https?:\/\/(?:[^/]+\.)?facebook\.(?:net|com)\//,
+    (route) => route.abort(),
+  );
+});
+
+for (const accepted of [true, false]) {
+  test(`${accepted ? "accept" : "decline"} survives reload and language change and can be reversed`, async ({
+    page,
+    context,
+  }) => {
+    const banner = page.getByRole("region", {
+      name: /^(Cookies|Файли cookie)$/,
+    });
+    const readChoice = async () => {
+      const cookie = (await context.cookies()).find(
+        (c) => c.name === consentCookie,
+      );
+      return parseConsent(
+        decodeURIComponent(cookie?.value ?? ""),
+        tracking.consentVersion,
+      );
+    };
+    await page.goto("/ua/offer");
+    await expect(banner).toBeVisible();
+    expect(await readChoice()).toBeNull();
+    await banner
+      .getByRole("button", { name: accepted ? "Прийняти" : "Відхилити" })
+      .click();
+    await expect(banner).toHaveCount(0);
+    await page.reload();
+    expect(await readChoice()).toMatchObject({
+      analytics: accepted,
+      marketing: accepted,
+    });
+    await page.goto("/en");
+    await expect(page.locator(".cookie-launcher")).toBeHidden();
+    const settings = page
+      .locator(".fb nav")
+      .getByRole("button", { name: "Cookie settings" });
+    await settings.scrollIntoViewIfNeeded();
+    await expect(page.locator(".cookie-launcher")).toHaveAttribute(
+      "data-tone",
+      "dark",
+    );
+    await settings.click();
+    await expect(banner).toContainText(
+      accepted ? "Currently: allowed" : "Currently: declined",
+    );
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeFocused();
+    await page.locator(".cookie-launcher").click();
+    await banner
+      .getByRole("button", {
+        name: accepted ? "Decline" : "Accept",
+        exact: true,
+      })
+      .click();
+    expect(await readChoice()).toMatchObject({
+      analytics: !accepted,
+      marketing: !accepted,
+    });
+  });
+}
+
+test("scroll collapses an ignored notice for this session without granting consent", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/en");
+  const banner = page.locator("#cookie-banner");
+  await expect(banner).toBeVisible({ timeout: 10000 });
+  await banner.getByRole("link").focus();
+  await page.evaluate(() =>
+    window.scrollTo({ top: innerHeight * 1.5, behavior: "instant" }),
+  );
+  await expect(banner).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.mouse.move(0, 0);
+  await page.evaluate(() =>
+    window.scrollTo({ top: innerHeight * 2, behavior: "instant" }),
+  );
+  const launcher = page.locator(".cookie-launcher");
+  await expect(launcher).toBeVisible();
+  await page.reload();
+  await expect(launcher).toBeVisible();
+  expect((await context.cookies()).some((c) => c.name === consentCookie)).toBe(
+    false,
+  );
+  await launcher.click();
+  await expect(banner).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(launcher).toBeFocused();
+});
+
+test("the details link lands on the cookie clause and settings reopen the notice", async ({
+  page,
+}) => {
+  await page.goto("/ua");
+  const banner = page.locator(".cookie-banner");
+  await banner
+    .getByRole("link", { name: "Детальніше" })
+    .click({ timeout: 10000 });
+  await expect(page).toHaveURL(/\/ua\/offer#cookies$/);
+  await expect(page.locator(".cookie-launcher")).toBeVisible();
+  await expect(banner).toBeHidden();
+
+  const clause = page.locator("#cookies");
+  await expect(clause.locator("p").first()).toHaveText(/^12\.11\./);
+  await expect
+    .poll(async () =>
+      clause.evaluate(
+        (element) =>
+          element.getBoundingClientRect().top >=
+            document.querySelector("#hdr")!.getBoundingClientRect().bottom -
+              1 && element.getBoundingClientRect().top < innerHeight,
+      ),
+    )
+    .toBe(true);
+  const settings = clause.getByRole("button", { name: "Налаштування cookie" });
+  await settings.click();
+  await expect(banner).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
+});
+
+test("cart stays above consent and the promotion waits for the notice", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/en");
+  await expect(page.locator("#cookie-banner")).toBeVisible({ timeout: 10000 });
+  await page.locator("#hdr").getByRole("button", { name: /Cart/ }).click();
+  await expect(page.locator("dialog#cart")).toBeVisible();
+  expect(
+    await page.locator("#cookie-banner").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return !!document
+        .elementFromPoint(r.left + 8, r.top + 8)
+        ?.closest("dialog");
+    }),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog#cart")).toHaveCount(0);
+  await page.clock.fastForward(26000);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page
+    .locator("#cookie-banner")
+    .getByRole("button", { name: "Decline" })
+    .click();
+  await page.clock.fastForward(1200);
+  await expect(
+    page.getByRole("dialog", { name: /on your first order/ }),
+  ).toBeVisible();
+});
+
+test("static pages omit consent controls and blocked storage still permits a choice", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "cookie", { get: () => "", set: () => {} });
+    Object.defineProperty(window, "sessionStorage", {
+      get: () => {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/en/offer?static=1");
+  await expect(page.locator("html")).toHaveClass(/static/);
+  await expect(page.locator(".cookie-launcher, .cookie-banner")).toHaveCount(0);
+  await page.goto("/en/offer");
+  const banner = page.locator("#cookie-banner");
+  await banner.getByRole("button", { name: "Decline" }).click();
+  const launcher = page.locator(".cookie-launcher");
+  await page.evaluate(() =>
+    scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await launcher.click();
+  await expect(banner).toContainText("Currently: declined");
+});
+
+test("button order follows the row or column when the viewport changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto("/ua/offer");
+  const actions = page.locator(".cookie-actions .btn");
+  await expect(actions).toHaveText(["Відхилити", "Прийняти"]);
+  const first = await actions.first().boundingBox();
+  const second = await actions.last().boundingBox();
+  expect(second!.y).toBe(first!.y);
+  expect(second!.x).toBeGreaterThan(first!.x);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(actions).toHaveText(["Прийняти", "Відхилити"]);
+  const top = await actions.first().boundingBox();
+  const bottom = await actions.last().boundingBox();
+  expect(bottom!.x).toBe(top!.x);
+  expect(bottom!.y).toBeGreaterThanOrEqual(top!.y + top!.height);
+  await actions.first().focus();
+  await page.keyboard.press("Tab");
+  await expect(actions.last()).toBeFocused();
+});

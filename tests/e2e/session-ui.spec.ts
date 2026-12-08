@@ -418,7 +418,10 @@ test("the floating contact opens Telegram and phone choices", async ({
   await expect(contact).toHaveAttribute("aria-expanded", "false");
   await contact.click();
   await expect(contact).toHaveAttribute("aria-expanded", "true");
-  await expect(telegram).toHaveAttribute("href", "https://t.me/+380981944248");
+  await expect(telegram).toHaveAttribute(
+    "href",
+    "https://t.me/ukrainian_caviar",
+  );
   await expect(phone).toHaveAttribute("href", "tel:+380981944248");
   await expect(widget.locator(".floating-contact-menu")).toHaveCSS(
     "border-right",
@@ -442,15 +445,13 @@ test("the floating contact opens Telegram and phone choices", async ({
 test("English legal review pages stay on the English storefront", async ({
   page,
 }) => {
-  for (const [path, title] of [
-    ["/en/privacy", "Privacy Policy"],
-    ["/en/terms", "Terms of Use"],
-  ]) {
-    await page.goto(path!);
+  for (const path of ["/en/privacy", "/en/terms", "/en/offer"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/en\/offer(?:#privacy)?$/);
     const main = page.locator("main");
     await expect(main).toHaveAttribute("lang", "en");
     await expect(
-      main.getByRole("heading", { name: title, level: 1 }),
+      main.getByRole("heading", { name: "Public Offer", level: 1 }),
     ).toBeVisible();
     await expect(
       main.getByRole("link", { name: "Back to the storefront" }),
@@ -469,27 +470,27 @@ test("the 404 countdown can return to an English legal page", async ({
   await page.goto("/en/terms");
   await expect
     .poll(() => page.evaluate(() => sessionStorage.getItem("ucb-last-page")))
-    .toBe("/en/terms");
+    .toBe("/en/offer");
 
   await page.clock.install();
   await page.goto("/en/missing-page");
   await expect(page.locator("html")).toHaveClass(/\bjs\b/);
   await page.clock.runFor(13000);
-  await expect(page).toHaveURL(/\/en\/terms$/);
+  await expect(page).toHaveURL(/\/en\/offer$/);
 });
 
 test("an unknown locale returns a 404 with a pausable countdown to the homepage", async ({
   page,
 }) => {
   await page.clock.install();
-  const response = await page.goto("/uk/");
+  const response = await page.goto("/de/");
   expect(response?.status()).toBe(404);
   await expect(
     page.getByRole("heading", { name: "Ця сторінка загубилася" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Залишитися тут" }).click();
   await page.clock.runFor(13000);
-  await expect(page).toHaveURL(/\/uk$/);
+  await expect(page).toHaveURL(/\/de$/);
   await page.getByRole("button", { name: "Продовжити відлік" }).click();
   await page.clock.runFor(13000);
   await expect(page).toHaveURL(/\/ua$/);

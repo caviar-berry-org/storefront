@@ -5,6 +5,7 @@ import {
   formError,
   formTranslator,
   readFormRequest,
+  sameOrigin,
 } from "@/lib/server/form-request";
 
 export async function POST(request: Request) {
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
 
   // Same origin rule as the neighbouring public routes. The values here are
   // public, but the route must not become an uncapped way to spend our quota.
-  if (request.headers.get("origin") !== new URL(request.url).origin)
+  if (!sameOrigin(request))
     return formError(t, 403, "INVALID_REQUEST", "forms.invalidRequest");
 
   const { productId, variantId } = input.data;

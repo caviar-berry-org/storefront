@@ -39,7 +39,10 @@ test("staff access fails closed without a valid server session", async ({
       },
     });
     expect(download.status(), path).toBe(401);
-    expect(download.headers()["content-type"]).not.toContain("spreadsheet");
+    // A refusal carries no body, so an absent type is the pass.
+    expect(download.headers()["content-type"] ?? "").not.toContain(
+      "spreadsheet",
+    );
   }
 
   const signIn = await request.get("/sign-in");

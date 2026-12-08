@@ -53,6 +53,20 @@ export async function readFormRequest(
   }
 }
 
+/** `request.url` carries the host the server was started with, not the one the client reached. */
+export function sameOrigin(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-host");
+  const host = (forwarded ?? request.headers.get("host"))
+    ?.split(",")[0]
+    ?.trim();
+  const url = new URL(request.url);
+  if (!host) return request.headers.get("origin") === url.origin;
+  const protocol =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ??
+    url.protocol.replace(":", "");
+  return request.headers.get("origin") === `${protocol}://${host}`;
+}
+
 export function formError(
   t: Translator,
   status: number,
@@ -82,7 +96,7 @@ export function formGuard(
   scope: string,
   budget: { limit: number; windowMs: number },
 ) {
-  if (request.headers.get("origin") !== new URL(request.url).origin)
+  if (!sameOrigin(request))
     return formError(t, 400, "INVALID_REQUEST", "forms.invalidRequest");
   const retryAfter = spendRequest(`${scope}:${clientAddress(request)}`, budget);
   if (retryAfter === null) return null;

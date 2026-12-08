@@ -17,6 +17,8 @@ import {
 } from "@/domain/checkout";
 import { findVariant } from "@/domain/catalog";
 import { attributionCookie, readAttribution } from "@/domain/attribution";
+import { consentCookie, consentedTo } from "@/domain/consent";
+import { tracking } from "@/content/tracking";
 import { normalizePromotionCode } from "@/domain/promotion";
 import { freshCaviar } from "@/lib/server/catalog/storefront";
 import {
@@ -128,9 +130,15 @@ export async function POST(request: Request) {
       courierComment: selected.courierComment ?? "",
     }),
   };
-  const attribution = readAttribution(
-    (await cookies()).get(attributionCookie)?.value,
-  );
+  const jar = await cookies();
+  // Analytics data: a marker without consent is ignored, however it got there.
+  const attribution = consentedTo(
+    jar.get(consentCookie)?.value,
+    tracking.consentVersion,
+    "analytics",
+  )
+    ? readAttribution(jar.get(attributionCookie)?.value)
+    : null;
   try {
     const started = Date.now();
     const order = await createOrder(

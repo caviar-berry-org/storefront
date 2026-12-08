@@ -111,6 +111,10 @@ function checkEnvironment(
     if (has(key) && !/^-?\d+$/.test(env[key]!.trim()))
       issues.push(`${key} must be a numeric Telegram id.`);
 
+  const pixel = env.NEXT_PUBLIC_META_PIXEL_DISABLED?.trim();
+  if (pixel !== undefined && pixel !== "0" && pixel !== "1")
+    issues.push("NEXT_PUBLIC_META_PIXEL_DISABLED must be 0 or 1.");
+
   if (
     has("MAIL_REPLY_TO") &&
     !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(env.MAIL_REPLY_TO!.trim())
@@ -152,6 +156,13 @@ function checkEnvironment(
     console.log(
       "Online checkout is blocked on local HTTP; deploy a public HTTPS callback before live payment checks.",
     );
+  console.log(
+    pixel === "1"
+      ? "Meta Pixel is off (NEXT_PUBLIC_META_PIXEL_DISABLED)."
+      : production
+        ? "Meta Pixel is allowed after marketing consent."
+        : "Meta Pixel only runs on the production storefront.",
+  );
   console.log("Provider connections still require npm run providers:verify.");
 }
 

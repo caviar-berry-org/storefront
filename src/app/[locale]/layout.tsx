@@ -20,6 +20,7 @@ import {
 import { LocaleScroll } from "@/components/store/locale-scroll";
 import { VisitAttribution } from "@/components/store/visit-attribution";
 import { MetaPixel } from "@/components/store/meta-pixel";
+import { ConsentProvider } from "@/components/store/consent/consent-provider";
 import { site } from "@/lib/metadata";
 import { PromotionOfferProvider } from "@/components/store/promotion-offer";
 import { storefrontPromotionSettings } from "@/lib/server/promotions/settings";
@@ -93,27 +94,28 @@ export default async function RootLayout({
       <body>
         <SessionSplash locale={locale} />
         <LocaleScroll locale={locale} label={t("language.switching")} />
-        <VisitAttribution />
-        {/* Use the visitor's marketing choice once consent controls are available. */}
-        {site.production && <MetaPixel marketingConsent={false} />}
-        <StoreProvider
-          products={products}
-          gifts={gifts}
-          preserveUnknown={managedCatalogEnabled()}
-        >
-          <PromotionOfferProvider value={offer}>
-            <a className="skip-link" href="#main-content">
-              {t("layout.link1")}
-            </a>
-            <Header />
-            {children}
-            {modal}
-            <StoreOverlays />
-            <FloatingContact />
-            <NewsletterPrompt />
-            <Motion outsideStorefront />
-          </PromotionOfferProvider>
-        </StoreProvider>
+        <ConsentProvider>
+          <VisitAttribution />
+          {site.production && <MetaPixel />}
+          <StoreProvider
+            products={products}
+            gifts={gifts}
+            preserveUnknown={managedCatalogEnabled()}
+          >
+            <PromotionOfferProvider value={offer}>
+              <a className="skip-link" href="#main-content">
+                {t("layout.link1")}
+              </a>
+              <Header />
+              {children}
+              {modal}
+              <StoreOverlays />
+              <FloatingContact />
+              <NewsletterPrompt />
+              <Motion outsideStorefront />
+            </PromotionOfferProvider>
+          </StoreProvider>
+        </ConsentProvider>
       </body>
     </html>
   );

@@ -19,6 +19,7 @@ export const contacts = {
   social: {
     instagram: "https://www.instagram.com/caviar.berry/",
     facebook: "https://www.facebook.com/ukrainian.caviar.berry/",
+    telegram: "https://t.me/ukrainian_caviar",
   },
 } as const;
 

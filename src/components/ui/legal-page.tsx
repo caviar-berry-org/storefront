@@ -1,13 +1,13 @@
+import { ConsentLink } from "@/components/store/consent/consent-link";
+import type { LegalContent } from "@/content/legal";
 import { contacts } from "@/content/contacts";
 import { ui } from "@/components/ui/styles";
 import { getTranslator } from "@/i18n";
 import { documentLanguage, localizedPath, type Locale } from "@/i18n/routing";
 import Link from "next/link";
 import { PageVisit } from "./page-visit";
-interface LegalContent {
-  title: string;
-  sections: { id?: string; title: string; paragraphs: string[] }[];
-}
+const anchorOffset = { scrollMarginTop: "calc(var(--hdr-h) + 24px)" };
+const body = `b-p ${ui.bP}`;
 const heading = "mb-3 [font-family:var(--b-cond)] text-[27px]";
 
 export function LegalPage({
@@ -18,6 +18,13 @@ export function LegalPage({
   locale: Locale;
 }) {
   const label = getTranslator(locale);
+  const revision = new Intl.DateTimeFormat(
+    locale === "ua" ? "uk-UA" : "en-GB",
+    {
+      dateStyle: "long",
+      timeZone: "UTC",
+    },
+  ).format(new Date(content.revision));
   return (
     <main
       id="main-content"
@@ -33,16 +40,36 @@ export function LegalPage({
       {content.sections.map((section) => (
         <section
           id={section.id}
-          style={{ scrollMarginTop: "calc(var(--hdr-h) + 24px)" }}
+          style={anchorOffset}
           className="mt-7 space-y-3"
           key={section.title}
         >
           {section.title && <h2 className={heading}>{section.title}</h2>}
-          {section.paragraphs.map((paragraph) => (
-            <p className={`b-p ${ui.bP}`} key={paragraph}>
-              {paragraph}
-            </p>
-          ))}
+          {section.paragraphs.map((paragraph) =>
+            typeof paragraph === "string" ? (
+              <p className={body} key={paragraph}>
+                {paragraph}
+              </p>
+            ) : (
+              <div
+                key={paragraph.id}
+                id={paragraph.id}
+                style={anchorOffset}
+                className="space-y-3"
+              >
+                <p className={body}>{paragraph.text}</p>
+                <ul className={`${body} list-disc space-y-2 ps-5`}>
+                  {paragraph.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+                <p className={body}>{paragraph.conclusion}</p>
+                {paragraph.id === "cookies" && (
+                  <ConsentLink className={`b-link ${ui.bLink}`} />
+                )}
+              </div>
+            ),
+          )}
         </section>
       ))}
       <section className="mt-7">
@@ -57,6 +84,11 @@ export function LegalPage({
       <Link className={`b-link ${ui.bLink} mt-8`} href={localizedPath(locale)}>
         {label("common.home")}
       </Link>
+      <p className="mt-5 text-sm text-[var(--muted)]">
+        <time dateTime={content.revision}>
+          {label("legal.revision", { date: revision })}
+        </time>
+      </p>
     </main>
   );
 }

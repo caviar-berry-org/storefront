@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  firstTouch,
   parseAttribution,
   readAttribution,
   serializeAttribution,
@@ -105,4 +106,37 @@ test("copied links carry the channel and nothing else", () => {
   assert.equal(campaign.searchParams.get("utm_medium"), "social");
   // Round trip: a link we generate is a link we can read back.
   assert.equal(parseAttribution(campaign.search, at)?.campaign, "autumn-2026");
+});
+
+test("a buffered first touch outlives the page the visitor consents on", () => {
+  const pending = serializeAttribution({
+    source: "instagram",
+    medium: "social",
+    campaign: "autumn-2026",
+    firstSeenAt: at,
+  });
+  const later = at + 60_000;
+  // Agreeing three pages on keeps the landing channel and its own timestamp.
+  assert.deepEqual(firstTouch(pending, "", later), {
+    source: "instagram",
+    medium: "social",
+    campaign: "autumn-2026",
+    firstSeenAt: at,
+  });
+  // The buffer wins over a query picked up mid-session.
+  assert.equal(
+    firstTouch(pending, "?utm_source=google", later)?.source,
+    "instagram",
+  );
+  // Nothing buffered: the current landing query still counts.
+  assert.deepEqual(firstTouch(null, "?utm_source=google", later), {
+    source: "google",
+    firstSeenAt: later,
+  });
+  // An edited buffer is discarded, not trusted.
+  assert.deepEqual(firstTouch("s=<script>&t=1", "?ref=telegram", later), {
+    source: "telegram",
+    firstSeenAt: later,
+  });
+  assert.equal(firstTouch(null, "", later), null);
 });
