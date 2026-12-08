@@ -2,10 +2,14 @@ import type { Locale } from "@/i18n/routing";
 
 type LegalDocument = "offer";
 
-interface LegalContent {
+type LegalParagraph =
+  string | { id: string; text: string; items: string[]; conclusion: string };
+
+export interface LegalContent {
   title: string;
   description: string;
-  sections: { id?: string; title: string; paragraphs: string[] }[];
+  revision: string;
+  sections: { id?: string; title: string; paragraphs: LegalParagraph[] }[];
 }
 
 const documents = {

@@ -105,17 +105,35 @@ test("scroll collapses an ignored notice for this session without granting conse
   await expect(launcher).toBeFocused();
 });
 
-test("following the details link collapses the notice across navigation", async ({
+test("the details link lands on the cookie clause and settings reopen the notice", async ({
   page,
 }) => {
   await page.goto("/ua");
-  await page
-    .locator("#cookie-banner")
+  const banner = page.locator(".cookie-banner");
+  await banner
     .getByRole("link", { name: "Детальніше" })
     .click({ timeout: 10000 });
   await expect(page).toHaveURL(/\/ua\/offer#cookies$/);
   await expect(page.locator(".cookie-launcher")).toBeVisible();
-  await expect(page.locator("#cookie-banner")).toBeHidden();
+  await expect(banner).toBeHidden();
+
+  const clause = page.locator("#cookies");
+  await expect(clause.locator("p").first()).toHaveText(/^12\.11\./);
+  await expect
+    .poll(async () =>
+      clause.evaluate(
+        (element) =>
+          element.getBoundingClientRect().top >=
+            document.querySelector("#hdr")!.getBoundingClientRect().bottom -
+              1 && element.getBoundingClientRect().top < innerHeight,
+      ),
+    )
+    .toBe(true);
+  const settings = clause.getByRole("button", { name: "Налаштування cookie" });
+  await settings.click();
+  await expect(banner).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
 });
 
 test("cart stays above consent and the promotion waits for the notice", async ({
