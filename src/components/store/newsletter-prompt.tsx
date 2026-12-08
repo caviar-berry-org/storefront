@@ -38,7 +38,9 @@ export function NewsletterPrompt() {
       if (wasShown()) return;
       if (
         document.hidden ||
-        document.querySelector("dialog[open]") ||
+        document.querySelector(
+          "dialog[open], .cookie-banner, [data-consent-expanded]",
+        ) ||
         document.querySelector(
           '.floating-contact button[aria-expanded="true"]',
         ) ||

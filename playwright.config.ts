@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { decidedStorage } from "./tests/e2e/consent-fixture";
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3100";
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -6,7 +7,12 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
-  use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },
+  use: {
+    baseURL,
+    storageState: decidedStorage(baseURL),
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
   projects: [
     {
       name: "desktop",
@@ -30,7 +36,7 @@ export default defineConfig({
     },
     {
       name: "webkit",
-      testMatch: "**/compatibility.spec.ts",
+      testMatch: ["**/compatibility.spec.ts", "**/consent.spec.ts"],
       use: { ...devices["Desktop Safari"] },
     },
   ],

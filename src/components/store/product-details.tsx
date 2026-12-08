@@ -67,15 +67,20 @@ export function ProductDetails({
   useEffect(() => {
     const panel = purchase.current;
     if (!panel || !article.current) return;
-    const measure = () =>
-      article.current?.style.setProperty(
-        "--purchase-height",
-        `${panel.getBoundingClientRect().height}px`,
-      );
+    const product = article.current;
+    const page = product.closest(".product-page") ? document.body : null;
+    const measure = () => {
+      const height = `${panel.getBoundingClientRect().height}px`;
+      product.style.setProperty("--purchase-height", height);
+      page?.style.setProperty("--purchase-height", height);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      page?.style.removeProperty("--purchase-height");
+    };
   }, []);
   const [checkingAdd, setCheckingAdd] = useState(false);
   const [addedUntil, setAddedUntil] = useState<number | null>(null);

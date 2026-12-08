@@ -1,6 +1,11 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import { CookieNotice } from "./cookie-notice";
 import {
+  Suspense,
+  useCallback,
+  useState,
   createContext,
   useContext,
   useMemo,
@@ -78,6 +83,7 @@ type ConsentValue = {
   decided: boolean;
   analytics: boolean;
   marketing: boolean;
+  open: (trigger?: HTMLElement) => void;
   accept: () => void;
   reject: () => void;
 };
@@ -90,19 +96,46 @@ export function ConsentProvider({ children }: { children: ReactNode }) {
     () => parseConsent(raw, tracking.consentVersion),
     [raw],
   );
+  const path = usePathname();
+  const [request, setRequest] = useState<{
+    path: string;
+    raw: string;
+    trigger: HTMLElement;
+  } | null>(null);
+  if (request && (request.path !== path || request.raw !== raw))
+    setRequest(null);
+  const open = useCallback(
+    (trigger?: HTMLElement) => {
+      setRequest({ path, raw, trigger: trigger ?? document.body });
+    },
+    [path, raw],
+  );
+  const close = useCallback(() => setRequest(null), []);
   const value = useMemo(
     () => ({
       consent,
       decided: consent !== null,
       analytics: consent?.analytics === true,
       marketing: consent?.marketing === true,
-      accept,
-      reject,
+      open,
+      accept: () => {
+        close();
+        accept();
+      },
+      reject: () => {
+        close();
+        reject();
+      },
     }),
-    [consent],
+    [consent, open, close],
   );
   return (
-    <ConsentContext.Provider value={value}>{children}</ConsentContext.Provider>
+    <ConsentContext.Provider value={value}>
+      {children}
+      <Suspense fallback={null}>
+        <CookieNotice trigger={request?.trigger ?? null} close={close} />
+      </Suspense>
+    </ConsentContext.Provider>
   );
 }
 
