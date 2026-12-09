@@ -215,16 +215,36 @@ test("404 return can be cancelled and keyboard focus stays inside a modal", asyn
   await page.locator(".return-countdown button").click();
   await expect(page.locator(".return-countdown")).toContainText("зупинено");
   await page.goto("/ua");
+
+  // Once per cycle the browser steps out to its own UI, and only then may the
+  // page report body.
+  const walk = async (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      await page.keyboard.press("Tab");
+      expect(
+        await page.evaluate(() => {
+          const active = document.activeElement;
+          const top = [...document.querySelectorAll("dialog[open]")].pop();
+          if (!document.hasFocus()) return "left the page";
+          if (active?.closest("dialog") === top) return "in the modal";
+          return `${active === document.body ? "body" : (active?.tagName ?? "nothing")} while the page has focus`;
+        }),
+      ).toMatch(/^(in the modal|left the page)$/);
+    }
+  };
+
   await page.getByRole("button", { name: /Кошик/ }).first().click();
-  for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("Tab");
-    expect(
-      await page.evaluate(() => {
-        const active = document.activeElement;
-        return active === document.body || active?.closest("dialog") !== null;
-      }),
-    ).toBe(true);
-  }
+  await expect(page.locator("#cart")).toBeVisible();
+  await walk(8);
+  await page.keyboard.press("Escape");
+
+  await page.locator('#ikra .cc-foot a[href="/ua/products/hybrid"]').click();
+  await expect(page.locator("#pmodal")).toBeVisible();
+  await walk(34);
+
+  await page.locator("#pmodal button.pp-photo").first().click();
+  await expect(page.locator("dialog.layer--full")).toBeVisible();
+  await walk(12);
 });
 
 test("article image stays pinned while its text scrolls inside the modal", async ({
