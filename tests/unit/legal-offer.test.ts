@@ -57,11 +57,13 @@ for (const locale of ["ua", "en"]) {
   });
 }
 
-// Import from PDF once tore sentences in half, leaving a paragraph that ended
-// mid-clause and a next one that opened in lower case. A continuation is only
-// legitimate after a colon or semicolon, which introduce an enumerated item.
 const continuation = /^[a-zа-яіїєґ]/;
+// A lower-case paragraph is legitimate only after a colon or semicolon.
 const introduces = /[:;]$/;
+const terminated = /[.!?:;»”)]$/;
+const foreignCyrillic = /[ыэёъЫЭЁЪ]/;
+// The offer is declarative throughout, so a question mark is a draft note.
+const askingOrShouting = /[?!]/;
 
 for (const locale of ["ua", "en"]) {
   const doc = JSON.parse(
@@ -85,6 +87,43 @@ for (const locale of ["ua", "en"]) {
           `torn sentence in ${section.title}: «…${previous.slice(-60)}» + «${head.slice(0, 60)}…»`,
         );
       });
+    }
+  });
+
+  test(`every sentence of the ${locale} offer is punctuated to its end`, () => {
+    // Section 15 is the seller's details: label/value lines, not prose.
+    for (const section of doc.sections.slice(0, 15))
+      for (const paragraph of section.paragraphs) {
+        const parts =
+          typeof paragraph === "string"
+            ? [paragraph]
+            : [paragraph.text, ...paragraph.items, paragraph.conclusion];
+        for (const part of parts)
+          assert.match(part, terminated, `unfinished in ${section.title}`);
+      }
+  });
+
+  test(`the ${locale} offer carries no draft note in another language`, () => {
+    for (const section of doc.sections) {
+      assert.doesNotMatch(section.title, foreignCyrillic);
+      for (const paragraph of section.paragraphs) {
+        const parts =
+          typeof paragraph === "string"
+            ? [paragraph]
+            : [paragraph.text, ...paragraph.items, paragraph.conclusion];
+        for (const part of parts) {
+          assert.doesNotMatch(
+            part,
+            foreignCyrillic,
+            `foreign Cyrillic in ${section.title}: ${part.slice(0, 80)}`,
+          );
+          assert.doesNotMatch(
+            part,
+            askingOrShouting,
+            `a question or an exclamation in ${section.title}: ${part.slice(0, 80)}`,
+          );
+        }
+      }
     }
   });
 }
