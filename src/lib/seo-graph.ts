@@ -18,24 +18,31 @@ import { site } from "./metadata";
 /** Questions and answers as the FAQ section renders them: text{n+1} answers paragraph{n}. */
 const faqCount = 8;
 
-export function identityGraph(locale: Locale, path = ""): Schema[] {
+export const brandName = "Ukrainian Caviar Berry";
+
+export function identityGraph(locale: Locale): Schema[] {
   const t = getTranslator(locale);
   const origin = site.url.origin;
   return [
     organizationSchema({
       origin,
-      name: "Ukrainian Caviar Berry",
+      name: brandName,
       description: t("layout.description1"),
-      logo: "/assets/img/social/preview-ua.jpg",
+      logo: "/assets/img/social/logo-mark.png",
       email: contacts.email,
       phones: contacts.phones.map((phone) => phone.tel),
       social: Object.values(contacts.social),
+      address: {
+        street: contacts.address.street[locale],
+        locality: contacts.address.locality[locale],
+        country: contacts.address.country,
+      },
     }),
     websiteSchema({
       origin,
       locale,
-      path: localizedPath(locale, path),
-      name: "Ukrainian Caviar Berry",
+      path: localizedPath(locale, ""),
+      name: brandName,
       description: t("layout.description1"),
     }),
   ];
@@ -73,20 +80,15 @@ export function homeGraph(
 }
 
 export function productGraph(locale: Locale, product: Product): Schema[] {
-  const t = getTranslator(locale);
   const origin = site.url.origin;
   const path = localizedPath(locale, `/products/${product.slug}`);
   return [
-    ...identityGraph(locale, `/products/${product.slug}`),
+    ...identityGraph(locale),
     ...(!isTestProduct(product)
       ? [productSchema({ origin, locale, product, path })]
       : []),
     breadcrumbSchema(origin, [
-      { name: t("layout.default1"), path: localizedPath(locale, "") },
-      {
-        name: t("header.text1"),
-        path: `${localizedPath(locale, "")}#ikra`,
-      },
+      { name: brandName, path: localizedPath(locale, "") },
       { name: product.name, path },
     ]),
   ];

@@ -17,6 +17,10 @@ export type JournalArticle = {
   titleKey: MessageKey;
   summaryKey: MessageKey;
   image: string;
+  /** 1200x630 link preview; see scripts/build-social-preview.ts. */
+  cover: string;
+  published: string;
+  updated: string;
   altKey: MessageKey;
   blocks: JournalBlock[];
 };
@@ -31,6 +35,9 @@ export const journal: JournalArticle[] = [
     titleKey: "blog.text2",
     summaryKey: "article-0.paragraph1",
     image: "/assets/img/editorial/journal/caviar-serving-card.webp",
+    cover: "/assets/img/social/journal-serving-caviar.jpg",
+    published: "2026-11-15",
+    updated: "2026-11-15",
     altKey: "blog.alt1",
     blocks: paragraphs([
       "article-0.paragraph1",
@@ -45,6 +52,9 @@ export const journal: JournalArticle[] = [
     titleKey: "blog.text4",
     summaryKey: "article-1.paragraph1",
     image: "/assets/img/editorial/journal/blog-jar.jpg",
+    cover: "/assets/img/social/journal-packing-and-delivery.jpg",
+    published: "2026-11-15",
+    updated: "2026-11-15",
     altKey: "blog.alt2",
     blocks: paragraphs([
       "article-1.paragraph1",
@@ -58,6 +68,9 @@ export const journal: JournalArticle[] = [
     titleKey: "blog.text6",
     summaryKey: "article-2.summary",
     image: "/assets/img/editorial/journal/sturgeon-species.webp",
+    cover: "/assets/img/social/journal-sturgeon-species.jpg",
+    published: "2026-11-15",
+    updated: "2026-11-29",
     altKey: "blog.alt3",
     blocks: [
       { kind: "h", key: "article-2.heading1" },

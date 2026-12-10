@@ -12,6 +12,12 @@
  */
 export const contacts = {
   email: "sale@caviar.net.ua",
+  /** The production facility, as `contacts.text5` shows it. */
+  address: {
+    street: { ua: "вул. Наконечного, 173", en: "173 Nakonechnoho St" },
+    locality: { ua: "м. Ладижин", en: "Ladyzhyn" },
+    country: "UA",
+  },
   phones: [
     { tel: "+380981944248", display: "+38 098 194 4248" },
     { tel: "+380677772638", display: "+38 067 777 2638" },

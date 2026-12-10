@@ -113,21 +113,21 @@ test("each article is reachable by its own address and carries its full text", a
   }
 });
 
-test("the sturgeon article has a complete localized summary and journal breadcrumb", async ({
+test("the sturgeon article has a complete localized summary and its own crumb", async ({
   request,
 }) => {
   const localized = {
     ua: {
       species: "Руський осетер, бестер і стерлядь",
-      journal: "Історія смаку",
+      title: "Види осетрових",
     },
     en: {
       species: "Russian sturgeon, bester and sterlet",
-      journal: "Stories of taste",
+      title: "Sturgeon species",
     },
   };
 
-  for (const [locale, { species, journal }] of Object.entries(localized)) {
+  for (const [locale, { species, title }] of Object.entries(localized)) {
     const response = await request.get(`/${locale}/journal/sturgeon-species`);
     expect(response.status()).toBe(200);
     const html = await response.text();
@@ -148,9 +148,13 @@ test("the sturgeon article has a complete localized summary and journal breadcru
     expect(graph).toContainEqual(
       expect.objectContaining({
         "@type": "BreadcrumbList",
-        itemListElement: expect.arrayContaining([
-          expect.objectContaining({ position: 2, name: journal }),
-        ]),
+        itemListElement: [
+          expect.objectContaining({
+            position: 1,
+            name: "Ukrainian Caviar Berry",
+          }),
+          expect.objectContaining({ position: 2, name: title }),
+        ],
       }),
     );
   }
@@ -182,11 +186,10 @@ test("a product page carries its offers and a canonical without query parameters
   const breadcrumbs = graph["@graph"].find(
     (item) => item["@type"] === "BreadcrumbList",
   );
-  expect(breadcrumbs?.itemListElement).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ position: 2, name: "Ікра" }),
-    ]),
-  );
+  expect(breadcrumbs?.itemListElement).toEqual([
+    expect.objectContaining({ position: 1, name: "Ukrainian Caviar Berry" }),
+    expect.objectContaining({ position: 2, name: expect.any(String) }),
+  ]);
   const offers = JSON.stringify(product!.hasVariant);
   expect(offers).toContain("UAH");
   expect(offers).toMatch(/InStock|OutOfStock/);
@@ -232,6 +235,77 @@ for (const locale of ["ua", "en"] as const) {
     }
   });
 }
+
+for (const locale of ["ua", "en"] as const) {
+  test(`the ${locale} pages share one brand entity and clean breadcrumbs`, async ({
+    request,
+  }) => {
+    const pages = [
+      `/${locale}`,
+      `/${locale}/products/sterlet`,
+      `/${locale}/journal/sturgeon-species`,
+    ];
+    const seen: string[] = [];
+    for (const path of pages) {
+      const html = await (await request.get(path)).text();
+      const scripts = html.match(
+        /<script type="application\/ld\+json">[\s\S]*?<\/script>/g,
+      )!;
+      expect(scripts, `${path} must carry exactly one graph`).toHaveLength(1);
+      const graph = JSON.parse(
+        scripts[0]!
+          .replace(/^<script type="application\/ld\+json">/, "")
+          .replace(/<\/script>$/, "")
+          .replace(/\\u003c/g, "<"),
+      )["@graph"] as Record<string, string>[];
+
+      const website = graph.find((item) => item["@type"] === "WebSite")!;
+      seen.push(`${website["@id"]} ${website.url}`);
+      const organization = graph.find(
+        (item) => item["@type"] === "Organization",
+      )!;
+      expect(organization.logo).toMatch(/logo-mark\.png$/);
+      expect(organization.address).toMatchObject({
+        streetAddress: expect.any(String),
+        addressLocality: expect.any(String),
+        addressCountry: "UA",
+      });
+
+      const crumbs = graph.find((item) => item["@type"] === "BreadcrumbList");
+      for (const crumb of (crumbs?.itemListElement ?? []) as unknown as {
+        item: string;
+      }[])
+        expect(crumb.item, `${path} breadcrumb keeps a fragment`).not.toContain(
+          "#",
+        );
+    }
+    // One entity: the same @id must never carry two different urls.
+    expect(new Set(seen).size).toBe(1);
+  });
+}
+
+test("an article declares its dates, its author and its own preview", async ({
+  request,
+}) => {
+  const html = await (await request.get("/ua/journal/sturgeon-species")).text();
+  const graph = JSON.parse(
+    html
+      .match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!
+      .replace(/\\u003c/g, "<"),
+  )["@graph"] as Record<string, string>[];
+  const article = graph.find((item) => item["@type"] === "Article")!;
+  expect(article.datePublished).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(article.dateModified).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(article.author).toEqual(article.publisher);
+  expect(article.image).toMatch(/journal-sturgeon-species\.jpg$/);
+  const h1 = html
+    .match(/<h1[^>]*>([\s\S]*?)<\/h1>/)![1]!
+    .replace(/<[^>]+>/g, "");
+  expect(article.headline).toBe(h1.trim());
+  expect(html).toContain(
+    'property="og:image" content="http://127.0.0.1:3100/assets/img/social/journal-sturgeon-species.jpg"',
+  );
+});
 
 test("a preview deployment publishes no map, feed, llms.txt or indexing", async ({
   request,

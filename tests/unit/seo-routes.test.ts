@@ -17,6 +17,7 @@ const catalogue = [
     slug: "sterlet",
     name: "Ікра стерляді",
     description: "Ніжна ікра стерляді.",
+    latin: "A. RUTHENUS",
     servingImage: "/assets/img/serve-premium.jpg",
     variants: [
       { id: "s-50", weightGrams: 50, priceMinor: 150000, available: true },
@@ -232,6 +233,47 @@ test("every journal article has a complete localized summary", () => {
         `${article.slug} (${locale}) description carries an unreplaced placeholder`,
       );
     }
+  }
+});
+
+test("one brand entity carries the same url, a square logo and the real address", () => {
+  const { identityGraph, productGraph } = serverModule<
+    typeof import("../../src/lib/seo-graph.ts")
+  >("src/lib/seo-graph.ts", {
+    [resolve("src/lib/metadata.ts")]: productionSite,
+  });
+  for (const locale of ["ua", "en"] as const) {
+    const home = identityGraph(locale);
+    const organization = home.find((item) => item["@type"] === "Organization")!;
+    const website = home.find((item) => item["@type"] === "WebSite")!;
+    assert.equal(organization["@id"], `${origin}/#organization`);
+    assert.equal(
+      organization.logo,
+      `${origin}/assets/img/social/logo-mark.png`,
+    );
+    assert.deepEqual(organization.address, {
+      "@type": "PostalAddress",
+      streetAddress:
+        locale === "ua" ? "вул. Наконечного, 173" : "173 Nakonechnoho St",
+      addressLocality: locale === "ua" ? "м. Ладижин" : "Ladyzhyn",
+      addressCountry: "UA",
+    });
+    assert.equal(website["@id"], `${origin}/#website-${locale}`);
+    assert.equal(website.url, `${origin}/${locale}`);
+
+    const onProduct = productGraph(locale, catalogue[0]!).find(
+      (item) => item["@type"] === "WebSite",
+    )!;
+    assert.equal(onProduct.url, website.url);
+
+    const crumbs = productGraph(locale, catalogue[0]!).find(
+      (item) => item["@type"] === "BreadcrumbList",
+    )!.itemListElement as { name: string; item: string }[];
+    assert.deepEqual(
+      crumbs.map((item) => item.item),
+      [`${origin}/${locale}`, `${origin}/${locale}/products/sterlet`],
+    );
+    assert.equal(crumbs[0]!.name, "Ukrainian Caviar Berry");
   }
 });
 

@@ -88,7 +88,7 @@ test("Premium keeps its Latin footnote and the full delivery copy in both langua
       product.getByRole("heading", { name: copy.name, exact: true }),
     ).toBeVisible();
     await expect(product.locator(".pp-sticky > p").first()).toHaveText(
-      "A.BAERII/A.GUELDENSTAEDTII/HUSO HUSOxA.RUTHENUS*",
+      "A. BAERII / A. GUELDENSTAEDTII / HUSO HUSO \u00d7 A. RUTHENUS*",
     );
     await expect(product.locator(".pp-latin-note")).toHaveText(/^\* /);
     await product.getByRole("button", { name: copy.ingredients }).click();
@@ -105,7 +105,7 @@ test("Premium keeps its Latin footnote and the full delivery copy in both langua
     ).toBeVisible();
     await page.goto(`/${copy.locale}/products/trout`);
     await expect(product.locator(".pp-sticky > p").first()).toHaveText(
-      "Oncorhynchus mykiss",
+      "ONCORHYNCHUS MYKISS",
     );
     await expect(product.locator(".pp-latin-note")).toHaveCount(0);
   }

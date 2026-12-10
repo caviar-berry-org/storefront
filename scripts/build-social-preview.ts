@@ -69,6 +69,24 @@ const previews = [
   { locale: "en", lines: ["Savour life.", "Start with caviar."] },
 ];
 
+/** Nothing is cropped: the whole frame is fitted, the sides filled with itself. */
+const covers = [
+  {
+    slug: "serving-caviar",
+    source: "public/assets/img/editorial/journal/caviar-serving-card.webp",
+  },
+  {
+    slug: "packing-and-delivery",
+    source: "public/assets/img/editorial/journal/blog-jar.jpg",
+  },
+  {
+    slug: "sturgeon-species",
+    source: "public/assets/img/editorial/journal/sturgeon-species.webp",
+  },
+];
+
+const logoSize = 512;
+
 async function main() {
   await mkdir(outputDir, { recursive: true });
   // One decode of the master, reused for both locales.
@@ -121,6 +139,54 @@ async function main() {
     );
     if (!dryRun) await writeFile(file, image);
   }
+
+  for (const { slug, source: file } of covers) {
+    const master = await sharp(path.join(root, file)).toBuffer();
+    const backdrop = await sharp(master)
+      .resize(width, height, { fit: "cover" })
+      .blur(30)
+      .modulate({ brightness: 0.84 })
+      .toBuffer();
+    const subject = await sharp(master)
+      .resize(width, height, { fit: "inside" })
+      .toBuffer();
+    const fitted = await sharp(subject).metadata();
+    const cover = await sharp(backdrop)
+      .composite([
+        {
+          input: subject,
+          top: Math.round((height - fitted.height!) / 2),
+          left: Math.round((width - fitted.width!) / 2),
+        },
+      ])
+      .jpeg({ quality: 82, chromaSubsampling: "4:4:4", mozjpeg: true })
+      .toBuffer();
+    console.log(
+      `journal-${slug}.jpg  ${width}×${height}  ${Math.round(cover.length / 1024)} KB`,
+    );
+    if (!dryRun)
+      await writeFile(path.join(outputDir, `journal-${slug}.jpg`), cover);
+  }
+
+  const mark = await sharp(path.join(root, "src/app/icon.png"))
+    .resize(logoSize - 96, logoSize - 96, {
+      fit: "contain",
+      background: "#fbfaf7",
+    })
+    .extend({
+      top: 48,
+      bottom: 48,
+      left: 48,
+      right: 48,
+      background: "#fbfaf7",
+    })
+    .flatten({ background: "#fbfaf7" })
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+  console.log(
+    `logo-mark.png  ${logoSize}×${logoSize}  ${Math.round(mark.length / 1024)} KB`,
+  );
+  if (!dryRun) await writeFile(path.join(outputDir, "logo-mark.png"), mark);
 
   const apple = await sharp(path.join(root, "src/app/icon.png"))
     .resize(180, 180, { fit: "contain", background: "#fbfaf7" })

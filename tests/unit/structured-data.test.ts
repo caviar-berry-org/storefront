@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  articleSchema,
   breadcrumbSchema,
   faqSchema,
   giftListSchema,
@@ -237,6 +238,29 @@ test("questions, crumbs and gifts describe only what the page really offers", ()
   assert.ok(!serialized.includes("Product"), serialized);
   const first = (gifts.itemListElement as Record<string, unknown>[])[0]!;
   assert.equal(first.name, "Дегустаційний набір");
+});
+
+test("an article states when it was published, when it changed and who wrote it", () => {
+  const schema = articleSchema({
+    origin,
+    locale: "ua",
+    path: "/ua/journal/sturgeon-species",
+    headline: "Види осетрових",
+    description: "Осетер, бестер і стерлядь.",
+    image: "/assets/img/social/journal-sturgeon-species.jpg",
+    published: "2026-11-15",
+    modified: "2026-11-29",
+  });
+  assert.equal(schema["@type"], "Article");
+  assert.equal(schema.headline, "Види осетрових");
+  assert.equal(schema.datePublished, "2026-11-15");
+  assert.equal(schema.dateModified, "2026-11-29");
+  assert.deepEqual(schema.author, { "@id": `${origin}/#organization` });
+  assert.deepEqual(schema.publisher, { "@id": `${origin}/#organization` });
+  assert.equal(
+    schema.image,
+    `${origin}/assets/img/social/journal-sturgeon-species.jpg`,
+  );
 });
 
 test("a catalogue description cannot close the script tag it travels in", () => {
