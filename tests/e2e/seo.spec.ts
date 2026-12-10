@@ -18,6 +18,38 @@ const facts = {
 } as const;
 
 for (const locale of ["ua", "en"] as const) {
+  test(`the ${locale} species label reads exactly as it is stored`, async ({
+    page,
+  }) => {
+    await page.goto(`/${locale}`);
+    const slugs = await page
+      .locator(`#ikra .cc-foot a[href^="/${locale}/products/"]`)
+      .evaluateAll((links) =>
+        links.map((link) => link.getAttribute("href")!.split("/").pop()!),
+      );
+    expect(slugs.length).toBeGreaterThan(0);
+    for (const slug of slugs) {
+      await page.goto(`/${locale}/products/${slug}`);
+      const label = page.locator(".pp-latin").first();
+      await expect(label).toHaveCSS("text-transform", "none");
+      const graph = JSON.parse(
+        await page
+          .locator('script[type="application/ld+json"]')
+          .first()
+          .textContent()
+          .then((text) => text!),
+      ) as { "@graph": { additionalProperty?: { value: string }[] }[] };
+      const stored = graph["@graph"].flatMap(
+        (item) => item.additionalProperty ?? [],
+      )[0]?.value;
+      expect(stored, `no species in JSON-LD for ${slug}`).toBeTruthy();
+      const shown = (await label.textContent())!.replace(/\*$/, "");
+      expect(shown).toBe(stored);
+    }
+  });
+}
+
+for (const locale of ["ua", "en"] as const) {
   test(`the ${locale} home page states its commerce facts in server HTML`, async ({
     request,
   }) => {

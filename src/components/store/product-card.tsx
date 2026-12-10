@@ -4,11 +4,7 @@ import { getTranslator } from "@/i18n";
 import { localizedPath, type Locale } from "@/i18n/routing";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import {
-  formatCaviarLatin,
-  isVariantAvailable,
-  type Product,
-} from "@/domain/catalog";
+import { isVariantAvailable, type Product } from "@/domain/catalog";
 import { formatMoney } from "@/lib/format-money";
 import { CardMedia } from "./card-media";
 import { Jar } from "./jar";
@@ -55,8 +51,9 @@ export function ProductCard({
 }) {
   const t = getTranslator(locale);
   const detailsLabel = t("catalog.text6", { value1: product.name });
-  const latin = formatCaviarLatin(product.latin);
-  const species = latin ? latin.split("/") : [];
+  const latin = product.latin.trim();
+  // Only where the text has no break of its own: <wbr> would keep the space.
+  const species = latin ? latin.split(/(?<=\/)(?!\s)/) : [];
   const first = product.variants.find(isVariantAvailable);
   const available = first !== undefined;
   const grain = product.grain.split(";")[0]!;
@@ -141,24 +138,21 @@ export function ProductCard({
           )}
         </p>
         <p
-          className={`tc-lat [overflow-wrap:anywhere] uppercase text-[14px] [color:var(--b-mute)]`}
+          className={`tc-lat [overflow-wrap:anywhere] text-[14px] [color:var(--b-mute)]`}
         >
-          {species.length
-            ? species.map((name, index) => {
-                const last = index === species.length - 1;
-                return (
-                  <Fragment key={index}>
-                    <span
-                      style={{ display: "inline-block", maxInlineSize: "100%" }}
-                    >
-                      {name}
-                      {last ? product.latinNote && "*" : "/"}
-                    </span>
-                    {!last && <wbr />}
-                  </Fragment>
-                );
-              })
-            : "\u00a0"}
+          {species.length ? (
+            <>
+              {species.map((chunk, index) => (
+                <Fragment key={index}>
+                  {chunk}
+                  {index < species.length - 1 && <wbr />}
+                </Fragment>
+              ))}
+              {product.latinNote && "*"}
+            </>
+          ) : (
+            "\u00a0"
+          )}
         </p>
         <p
           className={`b-p ${ui.bP} cc-desc [color:var(--b-mute)] max-w-[48ch]`}

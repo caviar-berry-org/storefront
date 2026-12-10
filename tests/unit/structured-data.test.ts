@@ -125,6 +125,23 @@ test("a single pack stays a plain Product", () => {
   assert.equal((schema.offers as Record<string, unknown>).price, "1500.00");
 });
 
+test("the species reaches JSON-LD exactly as staff entered it", () => {
+  const latin = "A. BAERII / A. GUELDENSTAEDTII / HUSO HUSO \u00d7 A. RUTHENUS";
+  for (const locale of ["ua", "en"] as const) {
+    const schema = productSchema({
+      origin,
+      locale,
+      product: { ...product, latin: `  ${latin}  ` },
+      path: `/${locale}/products/sterlet`,
+    });
+    const species = (
+      schema.additionalProperty as { name: string; value: string }[]
+    )[0]!;
+    assert.equal(species.name, locale === "ua" ? "Вид" : "Species");
+    assert.equal(species.value, latin);
+  }
+});
+
 test("only a single SKU belonging to the product overrides the default", () => {
   assert.equal(requestedVariantId(product, "sterlet-100"), "sterlet-100");
   for (const invalid of [

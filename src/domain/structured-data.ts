@@ -90,12 +90,12 @@ export function productSchema(input: {
     brand: { "@type": "Brand", name: caviarBrand },
     category: "Food > Fish & Seafood > Caviar",
     description,
-    ...(product.latin && {
+    ...(product.latin.trim() && {
       additionalProperty: [
         {
           "@type": "PropertyValue",
           name: input.locale === "ua" ? "Вид" : "Species",
-          value: product.latin,
+          value: product.latin.trim(),
         },
       ],
     }),

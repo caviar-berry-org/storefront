@@ -68,7 +68,9 @@ test("header, background, typography and catalogue remain usable at each viewpor
   ).toHaveCount(1);
   await expect(
     cards.filter({ hasText: "Осетрова ікра Premium" }).locator(".tc-lat"),
-  ).toHaveText("A.BAERII/A.GUELDENSTAEDTII/HUSO HUSOxA.RUTHENUS*");
+  ).toHaveText(
+    "A. BAERII / A. GUELDENSTAEDTII / HUSO HUSO \u00d7 A. RUTHENUS*",
+  );
   await expect(cards.last()).toContainText("Сезонна пропозиція");
   await page.locator("#ikra").scrollIntoViewIfNeeded();
   await expect(page.locator("#hdr")).toHaveClass(/show-logo/);
