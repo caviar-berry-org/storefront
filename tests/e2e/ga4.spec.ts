@@ -98,7 +98,7 @@ for (const analytics of [false, true]) {
       await banner.getByRole("button", { name: "Save choices" }).click();
       await expect(banner).toHaveCount(0);
 
-      if (analytics)
+      if (analytics) {
         await expect
           .poll(() => commands(page))
           .toEqual(
@@ -133,6 +133,18 @@ for (const analytics of [false, true]) {
               ],
             ]),
           );
+        const queued = await commands(page);
+        const initialization = queued.findIndex(([name]) => name === "js");
+        expect(queued[initialization - 1]).toEqual([
+          "set",
+          { send_page_view: false },
+        ]);
+        expect(
+          queued.filter(
+            ([name, event]) => name === "event" && event === "page_view",
+          ),
+        ).toHaveLength(1);
+      }
       if (marketing)
         await expect
           .poll(() => requested.some((url) => url.includes("facebook.net")))
