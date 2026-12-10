@@ -43,12 +43,6 @@ export interface Product {
   variants: Variant[];
 }
 
-// Staff own this string: it is rendered exactly as entered. The uppercase
-// look belongs to the label styles, so JSON-LD keeps the canonical spelling.
-export function formatCaviarLatin(value: string) {
-  return value.trim();
-}
-
 export function findVariant(products: readonly Product[], variantId: string) {
   for (const product of products) {
     const variant = product.variants.find((item) => item.id === variantId);

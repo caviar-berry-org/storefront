@@ -56,3 +56,96 @@ for (const locale of ["ua", "en"]) {
     assert.doesNotMatch(text, /Page \d+/);
   });
 }
+
+const continuation = /^[a-zа-яіїєґ]/;
+// A lower-case paragraph is legitimate only after a colon or semicolon.
+const introduces = /[:;]$/;
+const terminated = /[.!?:;»”)]$/;
+const foreignCyrillic = /[ыэёъЫЭЁЪ]/;
+// The offer is declarative throughout, so a question mark is a draft note.
+const askingOrShouting = /[?!]/;
+
+for (const locale of ["ua", "en"]) {
+  const doc = JSON.parse(
+    readFileSync(`src/content/legal/${locale}/offer.json`, "utf8"),
+  ) as LegalContent;
+
+  test(`the ${locale} offer keeps every paragraph whole`, () => {
+    for (const section of doc.sections) {
+      const paragraphs = section.paragraphs;
+      paragraphs.forEach((paragraph, index) => {
+        const text = typeof paragraph === "string" ? paragraph : paragraph.text;
+        assert.equal(text, text.trim(), `padded paragraph: ${text}`);
+        assert.ok(text.length > 0, `empty paragraph in ${section.title}`);
+        const previous = paragraphs[index - 1];
+        if (typeof paragraph !== "string" || typeof previous !== "string")
+          return;
+        const head = paragraph.replace(/^[•\s]+/, "");
+        if (!continuation.test(head)) return;
+        assert.ok(
+          introduces.test(previous),
+          `torn sentence in ${section.title}: «…${previous.slice(-60)}» + «${head.slice(0, 60)}…»`,
+        );
+      });
+    }
+  });
+
+  test(`every sentence of the ${locale} offer is punctuated to its end`, () => {
+    // Section 15 is the seller's details: label/value lines, not prose.
+    for (const section of doc.sections.slice(0, 15))
+      for (const paragraph of section.paragraphs) {
+        const parts =
+          typeof paragraph === "string"
+            ? [paragraph]
+            : [paragraph.text, ...paragraph.items, paragraph.conclusion];
+        for (const part of parts)
+          assert.match(part, terminated, `unfinished in ${section.title}`);
+      }
+  });
+
+  test(`the ${locale} offer carries no draft note in another language`, () => {
+    for (const section of doc.sections) {
+      assert.doesNotMatch(section.title, foreignCyrillic);
+      for (const paragraph of section.paragraphs) {
+        const parts =
+          typeof paragraph === "string"
+            ? [paragraph]
+            : [paragraph.text, ...paragraph.items, paragraph.conclusion];
+        for (const part of parts) {
+          assert.doesNotMatch(
+            part,
+            foreignCyrillic,
+            `foreign Cyrillic in ${section.title}: ${part.slice(0, 80)}`,
+          );
+          assert.doesNotMatch(
+            part,
+            askingOrShouting,
+            `a question or an exclamation in ${section.title}: ${part.slice(0, 80)}`,
+          );
+        }
+      }
+    }
+  });
+}
+
+test("both offers carry the same clause numbering", () => {
+  const numbering = (doc: LegalContent) =>
+    doc.sections.flatMap((section) =>
+      section.paragraphs.flatMap((paragraph) => {
+        const text = typeof paragraph === "string" ? paragraph : paragraph.text;
+        return /^(\d+\.\d+)\. /.exec(text)?.[1] ?? [];
+      }),
+    );
+  const ua = numbering(
+    JSON.parse(
+      readFileSync("src/content/legal/ua/offer.json", "utf8"),
+    ) as LegalContent,
+  );
+  const en = numbering(
+    JSON.parse(
+      readFileSync("src/content/legal/en/offer.json", "utf8"),
+    ) as LegalContent,
+  );
+  assert.ok(ua.length > 50);
+  assert.deepEqual(en, ua);
+});

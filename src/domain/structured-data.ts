@@ -23,6 +23,7 @@ export function organizationSchema(input: {
   email: string;
   phones: readonly string[];
   social: readonly string[];
+  address: { street: string; locality: string; country: string };
 }): Schema {
   return {
     "@type": "Organization",
@@ -42,9 +43,18 @@ export function organizationSchema(input: {
       areaServed: "UA",
       availableLanguage: ["uk", "en"],
     })),
-    address: { "@type": "PostalAddress", addressCountry: "UA" },
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: input.address.street,
+      addressLocality: input.address.locality,
+      addressCountry: input.address.country,
+    },
   };
 }
+
+/** One edition per locale, so a single @id never carries two urls. */
+export const websiteId = (origin: string, locale: "ua" | "en") =>
+  `${origin}/#website-${locale}`;
 
 export function websiteSchema(input: {
   origin: string;
@@ -55,7 +65,7 @@ export function websiteSchema(input: {
 }): Schema {
   return {
     "@type": "WebSite",
-    "@id": `${input.origin}/#website`,
+    "@id": websiteId(input.origin, input.locale),
     name: input.name,
     description: input.description,
     url: absolute(input.origin, input.path),
@@ -86,16 +96,17 @@ export function productSchema(input: {
   const { origin, product } = input;
   const url = absolute(origin, input.path);
   const description = product.seo?.description?.trim() || product.description;
+  const species = product.latin?.trim();
   const common = {
     brand: { "@type": "Brand", name: caviarBrand },
     category: "Food > Fish & Seafood > Caviar",
     description,
-    ...(product.latin && {
+    ...(species && {
       additionalProperty: [
         {
           "@type": "PropertyValue",
           name: input.locale === "ua" ? "Вид" : "Species",
-          value: product.latin,
+          value: species,
         },
       ],
     }),
@@ -213,6 +224,8 @@ export function articleSchema(input: {
   headline: string;
   description: string;
   image?: string;
+  published: string;
+  modified: string;
 }): Schema {
   const url = absolute(input.origin, input.path);
   return {
@@ -223,8 +236,11 @@ export function articleSchema(input: {
     url,
     inLanguage: input.locale === "ua" ? "uk-UA" : "en-GB",
     ...(input.image && { image: absolute(input.origin, input.image) }),
+    datePublished: input.published,
+    dateModified: input.modified,
+    author: { "@id": `${input.origin}/#organization` },
     publisher: { "@id": `${input.origin}/#organization` },
-    isPartOf: { "@id": `${input.origin}/#website` },
+    isPartOf: { "@id": websiteId(input.origin, input.locale) },
   };
 }
 

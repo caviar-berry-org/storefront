@@ -26,13 +26,17 @@ export function pageMetadata(
   title: string,
   description: string,
   path: string,
-  image?: string,
+  image?: string | { url: string; width: number; height: number; type: string },
 ): Metadata {
   const canonical = localizedPath(locale, path);
-  // Dimensions are declared only for our own preview: a product photo comes from
+  // Dimensions are declared only where we know them: a product photo comes from
   // the catalogue at an unknown size, and a wrong width is worse than none.
   const images = image
-    ? [{ url: image, alt: title }]
+    ? [
+        typeof image === "string"
+          ? { url: image, alt: title }
+          : { ...image, alt: title },
+      ]
     : [{ ...socialPreview(locale), alt: title }];
   return {
     title,

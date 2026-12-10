@@ -7,6 +7,7 @@ import { isTestProduct, requestedVariantId } from "@/domain/catalog";
 import { storefrontCaviar } from "@/lib/server/catalog/storefront";
 import { pageMetadata } from "@/lib/metadata";
 import { productGraph } from "@/lib/seo-graph";
+import { searchDescription } from "@/lib/product-listing";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ProductDetails } from "@/components/store/product-details";
 import { PageVisit } from "@/components/ui/page-visit";
@@ -24,7 +25,7 @@ export async function generateMetadata({
   const metadata = pageMetadata(
     locale,
     product.seo?.title?.trim() || product.name,
-    product.seo?.description?.trim() || product.description,
+    searchDescription(product, locale),
     `/products/${product.slug}`,
     product.seo?.image || product.variants[0]?.image,
   );

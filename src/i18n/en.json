@@ -256,6 +256,7 @@
   "productDetails.alt1": "{value1}, {value2} g",
   "productDetails.text1": "Taste: ",
   "product.packSize": "Size",
+  "product.snippetPrice": "From {value1} for {value2}. Delivery across Ukraine.",
   "productDetails.text2": "Added to cart",
   "product.addToCart": "Add to cart",
   "productDetails.text3": "Notify me when available",

@@ -5,7 +5,6 @@ import {
   changeQuantity,
   restoreCart,
 } from "../../src/domain/cart.ts";
-import { formatCaviarLatin } from "../../src/domain/catalog.ts";
 import {
   giftView,
   parseMinor,
@@ -150,15 +149,18 @@ test("premium notes follow the premium flag and zero stock prevents purchase in 
 });
 
 test("latin species name reaches the storefront exactly as staff entered it", () => {
+  const data = initialCaviar()[0]!.data;
   for (const value of [
-    "Oncorhynchus mykiss",
-    "A.RUTHENUS",
-    "HUSO HUSOxA.RUTHENUS",
-    "A.BAERII/A.GUELDENSTAEDTII/HUSO HUSOxA.RUTHENUS",
+    "ONCORHYNCHUS MYKISS",
+    "A. RUTHENUS",
+    "HUSO HUSO \u00d7 A. RUTHENUS",
+    "A. BAERII / A. GUELDENSTAEDTII / HUSO HUSO \u00d7 A. RUTHENUS",
+    // An empty field renders nothing; no product falls back to a hardcoded species.
+    "",
   ]) {
-    assert.equal(formatCaviarLatin(value), value);
-    assert.equal(formatCaviarLatin(`  ${value}  `), value);
+    for (const locale of ["ua", "en"] as const) {
+      data.copy[locale].latin = value;
+      assert.equal(productView(data, locale, "2026-11-12").latin, value);
+    }
   }
-  // An empty field renders nothing; no product may fall back to a hardcoded species.
-  assert.equal(formatCaviarLatin(""), "");
 });
