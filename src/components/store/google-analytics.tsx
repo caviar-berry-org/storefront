@@ -1,9 +1,14 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { tracking } from "@/content/tracking";
 import { consentMaxAge } from "@/domain/consent";
+import {
+  ecommerceValue,
+  type EcommerceEvent,
+  type EcommerceItem,
+} from "@/domain/ecommerce";
 import {
   getCurrentConsent,
   subscribeToConsent,
@@ -31,6 +36,77 @@ let configured = false;
 let analyticsGranted = false;
 let lastView = "";
 let previousPage = "";
+let page:
+  | {
+      pathname: string;
+      ready: Promise<Tag | null>;
+    }
+  | undefined;
+const pageListeners = new Set<() => void>();
+
+function subscribeToPage(listener: () => void) {
+  pageListeners.add(listener);
+  return () => {
+    pageListeners.delete(listener);
+  };
+}
+
+function publishPage(next: typeof page) {
+  page = next;
+  pageListeners.forEach((listener) => listener());
+}
+
+export function useEcommercePage() {
+  return useSyncExternalStore(
+    subscribeToPage,
+    () => page,
+    () => undefined,
+  );
+}
+
+export function ecommerceReporter() {
+  const activePage = page;
+  const consent = getCurrentConsent();
+  if (!activePage || !consent?.analytics || !isCurrentPage(activePage.pathname))
+    return undefined;
+
+  return (
+    event: EcommerceEvent,
+    items: EcommerceItem[],
+    stillVisible?: () => boolean,
+  ) => {
+    if (!items.length) return;
+    const deadline = performance.now() + 10_000;
+    void activePage.ready.then((tag) => {
+      const currentConsent = getCurrentConsent();
+      if (
+        !tag ||
+        activePage !== page ||
+        !currentConsent?.analytics ||
+        currentConsent.decidedAt !== consent.decidedAt ||
+        performance.now() > deadline ||
+        !isCurrentPage(activePage.pathname) ||
+        (stillVisible && !stillVisible())
+      )
+        return;
+      tag("event", event, {
+        send_to: measurementId,
+        page_location: origin + activePage.pathname,
+        currency: "UAH",
+        value: ecommerceValue(items),
+        items,
+      });
+    });
+  };
+}
+
+function isCurrentPage(pathname: string) {
+  return (
+    location.origin === origin &&
+    location.pathname === pathname &&
+    !new URLSearchParams(location.search).has("static")
+  );
+}
 
 function loadTag(browser: GoogleWindow) {
   if (loading) return loading;
@@ -155,19 +231,25 @@ export function GoogleAnalytics({ paths }: { paths: readonly string[] }) {
     }
 
     let active = true;
-    void loadTag(browser).then((tag) => {
-      if (
-        active &&
-        tag &&
-        getCurrentConsent()?.analytics &&
-        location.pathname === pathname &&
-        !new URLSearchParams(location.search).has("static")
-      ) {
-        recordPage(browser, tag, pathname, paths);
-      }
-    });
+    const activePage = {
+      pathname,
+      ready: loadTag(browser).then((tag) => {
+        if (
+          active &&
+          tag &&
+          getCurrentConsent()?.analytics &&
+          isCurrentPage(pathname)
+        ) {
+          recordPage(browser, tag, pathname, paths);
+          return tag;
+        }
+        return null;
+      }),
+    };
+    publishPage(activePage);
     return () => {
       active = false;
+      if (page === activePage) publishPage(undefined);
       browser[disabled] = true;
     };
   }, [analytics, pathname, paths, staticPage]);

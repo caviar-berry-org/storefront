@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import { isVariantAvailable, type Product } from "@/domain/catalog";
+import { catalogEcommerceItem } from "@/domain/ecommerce";
 import { quantityLimit } from "@/domain/cart";
 import { formatMoney } from "@/lib/format-money";
 import { Arrow } from "@/components/ui/arrow";
@@ -22,6 +23,7 @@ import {
 } from "./store-provider";
 import { CartFeedback } from "./cart-feedback";
 import { Action } from "./action";
+import { ecommerceReporter, useEcommercePage } from "./google-analytics";
 
 const confirmationDuration = 2800;
 const packSwitchConfirmationDuration = 750;
@@ -43,6 +45,7 @@ export function ProductDetails({
   } = useStore();
   const t = useTranslator();
   const locale = useLocale();
+  const analyticsPage = useEcommercePage();
   const currentProduct = useMemo(
     () => applyVariantUpdates(initial, variantUpdates),
     [initial, variantUpdates],
@@ -98,6 +101,29 @@ export function ProductDetails({
   const variant =
     product.variants.find(({ id }) => id === variantId) ??
     product.variants[Math.max(0, firstAvailable)]!;
+  const viewedVariant = useRef<{
+    page: typeof analyticsPage;
+    id: string;
+  } | null>(null);
+  useEffect(() => {
+    if (
+      analyticsPage?.pathname !== `/${locale}/products/${product.slug}` ||
+      covered ||
+      (viewedVariant.current?.page === analyticsPage &&
+        viewedVariant.current?.id === variant.id)
+    )
+      return;
+    const report = ecommerceReporter();
+    if (!report) return;
+    const view = { page: analyticsPage, id: variant.id };
+    viewedVariant.current = view;
+    report(
+      "view_item",
+      catalogEcommerceItem(product, variant),
+      () =>
+        viewedVariant.current === view && Boolean(article.current?.isConnected),
+    );
+  }, [analyticsPage, covered, locale, product, variant]);
   const limit = quantityLimit(variant);
   const remaining = Math.max(
     0,
