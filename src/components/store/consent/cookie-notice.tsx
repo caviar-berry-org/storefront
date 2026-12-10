@@ -34,6 +34,7 @@ function previousDisplay() {
 
 type NoticeProps = {
   trigger: HTMLElement | null;
+  preferences: boolean;
   close: () => void;
 };
 
@@ -44,7 +45,12 @@ export function CookieNotice(props: NoticeProps) {
   return <Notice key={path} path={path} {...props} />;
 }
 
-function Notice({ path, trigger, close }: NoticeProps & { path: string }) {
+function Notice({
+  path,
+  trigger,
+  preferences,
+  close,
+}: NoticeProps & { path: string }) {
   const { decided } = useConsent();
   const [display, setDisplay] = useState<"waiting" | "expanded" | "collapsed">(
     "waiting",
@@ -128,7 +134,11 @@ function Notice({ path, trigger, close }: NoticeProps & { path: string }) {
         path={path}
       />
       {expanded ? (
-        <CookieBanner manual={!!trigger} collapse={collapse} />
+        <CookieBanner
+          manual={!!trigger}
+          preferences={preferences}
+          collapse={collapse}
+        />
       ) : (
         <span id="cookie-banner" hidden />
       )}

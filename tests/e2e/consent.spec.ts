@@ -56,6 +56,7 @@ for (const accepted of [true, false]) {
       "dark",
     );
     await settings.click();
+    await expect(banner.getByRole("checkbox")).toHaveCount(2);
     await expect(banner).toContainText(
       accepted ? "Currently: allowed" : "Currently: declined",
     );
@@ -101,6 +102,7 @@ test("scroll collapses an ignored notice for this session without granting conse
   );
   await launcher.click();
   await expect(banner).toBeVisible();
+  await expect(banner.getByRole("checkbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(launcher).toBeFocused();
 });
@@ -211,4 +213,49 @@ test("button order follows the row or column when the viewport changes", async (
   await actions.first().focus();
   await page.keyboard.press("Tab");
   await expect(actions.last()).toBeFocused();
+});
+
+test("closing a draft leaves the saved categories unchanged", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/en/offer");
+  const banner = page.getByRole("region", { name: "Cookies", exact: true });
+  const analytics = banner.getByRole("checkbox", { name: "Analytics" });
+  const marketing = banner.getByRole("checkbox", { name: "Marketing" });
+  await expect(banner).toBeVisible();
+  await expect(banner.getByRole("button")).toHaveText(["Decline", "Accept"]);
+  await expect(banner.getByRole("checkbox")).toHaveCount(0);
+
+  const settings = page.locator("#cookies").getByRole("button", {
+    name: "Cookie settings",
+  });
+  await settings.click();
+  await expect(banner).toBeFocused();
+  await expect(analytics).not.toBeChecked();
+  await expect(marketing).not.toBeChecked();
+  await analytics.check();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await expect(settings).toBeFocused();
+  await settings.click();
+  await expect(analytics).toBeChecked();
+  await expect(marketing).not.toBeChecked();
+  await analytics.uncheck();
+  await marketing.check();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeFocused();
+
+  const cookie = (await context.cookies()).find(
+    ({ name }) => name === consentCookie,
+  );
+  expect(
+    parseConsent(
+      decodeURIComponent(cookie?.value ?? ""),
+      tracking.consentVersion,
+    ),
+  ).toMatchObject({ analytics: true, marketing: false });
+
+  await settings.click();
+  await expect(analytics).toBeChecked();
+  await expect(marketing).not.toBeChecked();
 });

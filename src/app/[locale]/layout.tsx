@@ -6,7 +6,7 @@ import {
   locales,
 } from "@/i18n/routing";
 import type { Metadata, Viewport } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { StoreProvider } from "@/components/store/store-provider";
 import { StoreOverlays } from "@/components/store/store-overlays";
 import { Header } from "@/components/store/header";
@@ -20,6 +20,10 @@ import {
 import { LocaleScroll } from "@/components/store/locale-scroll";
 import { VisitAttribution } from "@/components/store/visit-attribution";
 import { MetaPixel } from "@/components/store/meta-pixel";
+import { GoogleAnalytics } from "@/components/store/google-analytics";
+import { tracking } from "@/content/tracking";
+import { journal } from "@/content/journal";
+import { isTestProduct } from "@/domain/catalog";
 import { ConsentProvider } from "@/components/store/consent/consent-provider";
 import { site } from "@/lib/metadata";
 import { PromotionOfferProvider } from "@/components/store/promotion-offer";
@@ -75,6 +79,17 @@ export default async function RootLayout({
     storefrontGifts(locale),
     storefrontPromotionSettings(),
   ]);
+  const analyticsPaths =
+    site.production && site.url.origin === tracking.google.origin
+      ? [
+          `/${locale}`,
+          `/${locale}/offer`,
+          ...products
+            .filter((product) => !isTestProduct(product))
+            .map((product) => `/${locale}/products/${product.slug}`),
+          ...journal.map((article) => `/${locale}/journal/${article.slug}`),
+        ]
+      : null;
   return (
     <html lang={documentLanguage(locale)}>
       <head>
@@ -97,6 +112,11 @@ export default async function RootLayout({
         <ConsentProvider>
           <VisitAttribution />
           {site.production && <MetaPixel />}
+          {analyticsPaths && (
+            <Suspense fallback={null}>
+              <GoogleAnalytics paths={analyticsPaths} />
+            </Suspense>
+          )}
           <StoreProvider
             products={products}
             gifts={gifts}

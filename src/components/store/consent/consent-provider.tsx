@@ -19,6 +19,7 @@ import {
   parseConsent,
   serializeConsent,
   type Consent,
+  type ConsentCategory,
 } from "@/domain/consent";
 
 /**
@@ -28,6 +29,7 @@ import {
 let memory: string | null = null;
 let cookiesBlocked = false;
 const listeners = new Set<() => void>();
+let changes: BroadcastChannel | undefined;
 
 function readCookie() {
   try {
@@ -46,13 +48,36 @@ function readSnapshot() {
   return (cookiesBlocked ? memory : readCookie()) ?? "";
 }
 
-function subscribe(listener: () => void) {
+export function getCurrentConsent() {
+  return parseConsent(readSnapshot(), tracking.consentVersion);
+}
+
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
+export function subscribeToConsent(listener: () => void) {
+  if (!listeners.size) {
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        changes = new BroadcastChannel(consentCookie);
+        changes.addEventListener("message", notify);
+      }
+    } catch {
+      // Re-read the cookie on return if the browser blocks the channel.
+    }
+    document.addEventListener("visibilitychange", notify);
+    window.addEventListener("pageshow", notify);
+  }
   listeners.add(listener);
-  // No event reports another tab writing the cookie; re-read on return instead.
-  document.addEventListener("visibilitychange", listener);
   return () => {
     listeners.delete(listener);
-    document.removeEventListener("visibilitychange", listener);
+    if (!listeners.size) {
+      document.removeEventListener("visibilitychange", notify);
+      window.removeEventListener("pageshow", notify);
+      changes?.close();
+      changes = undefined;
+    }
   };
 }
 
@@ -72,18 +97,17 @@ function decide(analytics: boolean, marketing: boolean) {
     cookiesBlocked = true;
   }
   memory = raw;
-  listeners.forEach((listener) => listener());
+  notify();
+  if (!cookiesBlocked) changes?.postMessage(null);
 }
-
-const accept = () => decide(true, true);
-const reject = () => decide(false, false);
 
 type ConsentValue = {
   consent: Consent | null;
   decided: boolean;
   analytics: boolean;
   marketing: boolean;
-  open: (trigger?: HTMLElement) => void;
+  open: (trigger: HTMLElement, view: "notice" | "settings") => void;
+  save: (preferences: Record<ConsentCategory, boolean>) => void;
   accept: () => void;
   reject: () => void;
 };
@@ -91,7 +115,7 @@ type ConsentValue = {
 const ConsentContext = createContext<ConsentValue | null>(null);
 
 export function ConsentProvider({ children }: { children: ReactNode }) {
-  const raw = useSyncExternalStore(subscribe, readSnapshot, () => "");
+  const raw = useSyncExternalStore(subscribeToConsent, readSnapshot, () => "");
   const consent = useMemo(
     () => parseConsent(raw, tracking.consentVersion),
     [raw],
@@ -101,39 +125,42 @@ export function ConsentProvider({ children }: { children: ReactNode }) {
     path: string;
     raw: string;
     trigger: HTMLElement;
+    view: "notice" | "settings";
   } | null>(null);
   if (request && (request.path !== path || request.raw !== raw))
     setRequest(null);
   const open = useCallback(
-    (trigger?: HTMLElement) => {
-      setRequest({ path, raw, trigger: trigger ?? document.body });
+    (trigger: HTMLElement, view: "notice" | "settings") => {
+      setRequest({ path, raw, trigger, view });
     },
     [path, raw],
   );
   const close = useCallback(() => setRequest(null), []);
-  const value = useMemo(
-    () => ({
+  const value = useMemo(() => {
+    const save: ConsentValue["save"] = ({ analytics, marketing }) => {
+      close();
+      decide(analytics, marketing);
+    };
+    return {
       consent,
       decided: consent !== null,
       analytics: consent?.analytics === true,
       marketing: consent?.marketing === true,
       open,
-      accept: () => {
-        close();
-        accept();
-      },
-      reject: () => {
-        close();
-        reject();
-      },
-    }),
-    [consent, open, close],
-  );
+      save,
+      accept: () => save({ analytics: true, marketing: true }),
+      reject: () => save({ analytics: false, marketing: false }),
+    };
+  }, [consent, open, close]);
   return (
     <ConsentContext.Provider value={value}>
       {children}
       <Suspense fallback={null}>
-        <CookieNotice trigger={request?.trigger ?? null} close={close} />
+        <CookieNotice
+          trigger={request?.trigger ?? null}
+          preferences={request?.view === "settings"}
+          close={close}
+        />
       </Suspense>
     </ConsentContext.Provider>
   );

@@ -31,7 +31,8 @@ for (const locale of ["ua", "en"]) {
     assert.ok(clause && typeof clause !== "string");
     assert.equal(clause.id, "cookies");
     assert.match(clause.text, /^12\.11\. /);
-    assert.equal(clause.items.length, 3);
+    assert.equal(clause.items.length, 4);
+    assert.ok(clause.items.some((item) => item.includes("Google Analytics")));
     assert.ok(clause.items.some((item) => item.includes("Meta Pixel")));
 
     const preceding = privacy[0]!.paragraphs.slice(0, -1);

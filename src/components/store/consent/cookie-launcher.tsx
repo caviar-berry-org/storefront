@@ -54,7 +54,7 @@ export function CookieLauncher({
       aria-expanded={expanded}
       aria-controls="cookie-banner"
       aria-label={t("consent.settings")}
-      onClick={(event) => open(event.currentTarget)}
+      onClick={(event) => open(event.currentTarget, "notice")}
     >
       <svg
         aria-hidden="true"

@@ -1,6 +1,10 @@
 export const tracking = {
   /** Raise when the set of services changes: the banner then asks again. */
-  consentVersion: 1,
+  consentVersion: 2,
+  google: {
+    measurementId: "G-HT31W7E11T",
+    origin: "https://caviar.net.ua",
+  },
   meta: { pixelId: "1117376064456436" },
 } as const;
 
