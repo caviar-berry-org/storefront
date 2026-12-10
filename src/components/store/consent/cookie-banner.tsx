@@ -159,11 +159,12 @@ export default function CookieBanner({
 }
 
 function CookiePreferences() {
-  const { consent, save } = useConsent();
+  const { consent, save, purchaseAvailable } = useConsent();
   const t = useTranslator();
   const [selection, setSelection] = useState(() => ({
     analytics: consent?.analytics ?? false,
     marketing: consent?.marketing ?? false,
+    purchase: Boolean(consent?.purchaseGrant),
   }));
   return (
     <form
@@ -184,12 +185,30 @@ function CookiePreferences() {
                 setSelection({
                   ...selection,
                   [category]: event.currentTarget.checked,
+                  ...(category === "analytics" &&
+                    !event.currentTarget.checked && { purchase: false }),
                 });
               }}
             />
             {t(`consent.${category}`)}
           </label>
         ))}
+        {purchaseAvailable && (
+          <label className="check cookie-option">
+            <input
+              type="checkbox"
+              checked={selection.purchase}
+              disabled={!selection.analytics}
+              onChange={(event) =>
+                setSelection({
+                  ...selection,
+                  purchase: event.currentTarget.checked,
+                })
+              }
+            />
+            {t("consent.purchase")}
+          </label>
+        )}
       </fieldset>
       <button type="submit" className="btn btn--sm">
         {t("consent.save")}

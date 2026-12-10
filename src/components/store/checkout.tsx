@@ -24,6 +24,8 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { CartFeedback } from "./cart-feedback";
 import { CartTotals } from "./cart";
 import { useStore } from "./store-provider";
+import { getCurrentConsent, useConsent } from "./consent/consent-provider";
+import { readPurchaseIdentifiers, useEcommercePage } from "./google-analytics";
 const fields = [
   {
     key: "name",
@@ -84,6 +86,15 @@ const fieldNames: FieldName[] = [
 export function Checkout() {
   const t = useTranslator();
   const locale = useLocale();
+  const { consent, purchaseAvailable } = useConsent();
+  const purchaseGrant = purchaseAvailable ? consent?.purchaseGrant : undefined;
+  const analyticsPage = useEcommercePage();
+  const analytics = useRef<{
+    grant: string;
+    identifiers: NonNullable<
+      Awaited<ReturnType<typeof readPurchaseIdentifiers>>
+    >;
+  } | null>(null);
   const {
     lines,
     summary,
@@ -106,6 +117,20 @@ export function Checkout() {
   const requestError = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
   const attempt = useRef<{ body: string; id: string } | null>(null);
+  useEffect(() => {
+    if (!purchaseGrant || !analyticsPage) return;
+    const controller = new AbortController();
+    void readPurchaseIdentifiers(purchaseGrant, controller.signal).then(
+      (identifiers) => {
+        if (identifiers && !controller.signal.aborted)
+          analytics.current = { grant: purchaseGrant, identifiers };
+      },
+    );
+    return () => {
+      controller.abort();
+      analytics.current = null;
+    };
+  }, [analyticsPage, purchaseGrant]);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     if (!busy && validationTarget)
@@ -158,7 +183,7 @@ export function Checkout() {
     pending.current = controller;
     setBusy(true);
     try {
-      const body = JSON.stringify({
+      const order = {
         contact: { ...data, phone: normalizePhone(data.phone) },
         items: lines,
         expectedSubtotalMinor: summary.subtotalMinor,
@@ -168,13 +193,21 @@ export function Checkout() {
           promotionEligibleSubtotal(lines, products, promotion),
         ).totalMinor,
         ...(promotion && { promoCode: promotion.code }),
-      });
+      };
+      const body = JSON.stringify(order);
       if (attempt.current?.body !== body)
         attempt.current = { body, id: crypto.randomUUID() };
+      const tag = analytics.current;
+      const purchase =
+        purchaseAvailable &&
+        tag &&
+        getCurrentConsent()?.purchaseGrant === tag.grant
+          ? { ...tag.identifiers, grant: tag.grant }
+          : null;
       const { response, result } = await postStorefrontJson(
         "/api/checkout",
         locale,
-        body,
+        purchase ? JSON.stringify({ ...order, purchase }) : body,
         {
           signal: controller.signal,
           timeout: 15000,

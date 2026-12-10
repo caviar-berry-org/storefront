@@ -21,6 +21,7 @@ import { LocaleScroll } from "@/components/store/locale-scroll";
 import { VisitAttribution } from "@/components/store/visit-attribution";
 import { MetaPixel } from "@/components/store/meta-pixel";
 import { GoogleAnalytics } from "@/components/store/google-analytics";
+import { purchaseAnalyticsSecret } from "@/lib/server/purchase-analytics";
 import { tracking } from "@/content/tracking";
 import { journal } from "@/content/journal";
 import { isTestProduct } from "@/domain/catalog";
@@ -109,7 +110,7 @@ export default async function RootLayout({
       <body>
         <SessionSplash locale={locale} />
         <LocaleScroll locale={locale} label={t("language.switching")} />
-        <ConsentProvider>
+        <ConsentProvider purchaseAvailable={Boolean(purchaseAnalyticsSecret())}>
           <VisitAttribution />
           {site.production && <MetaPixel />}
           {analyticsPaths && (

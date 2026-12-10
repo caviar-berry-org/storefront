@@ -18,6 +18,7 @@ import {
 import { findVariant } from "@/domain/catalog";
 import { attributionCookie, readAttribution } from "@/domain/attribution";
 import { consentCookie, consentedTo } from "@/domain/consent";
+import { purchasePath } from "@/domain/ecommerce";
 import { tracking } from "@/content/tracking";
 import { normalizePromotionCode } from "@/domain/promotion";
 import { freshCaviar } from "@/lib/server/catalog/storefront";
@@ -31,6 +32,13 @@ import { notify } from "@/lib/server/notify/telegram";
 import { ownerTicket, repeatLead } from "@/lib/server/notify/ticket";
 import { ownerOrderFields } from "@/lib/server/mail/templates";
 import { deliverOrderNotifications } from "@/lib/server/orders/notifications";
+import {
+  purchaseAnalyticsSecret,
+  purchaseConsent,
+  purchaseContextMaxAge,
+  purchaseCookieName,
+  sealPurchaseContext,
+} from "@/lib/server/purchase-analytics";
 import {
   formError,
   formGuard,
@@ -140,7 +148,6 @@ export async function POST(request: Request) {
     ? readAttribution(jar.get(attributionCookie)?.value)
     : null;
   try {
-    const started = Date.now();
     const order = await createOrder(
       {
         contact: normalized,
@@ -162,7 +169,29 @@ export async function POST(request: Request) {
       maxAge: 90 * 86400,
     });
     // An earlier request created it: same idempotency key, same cart.
-    const replayed = order.createdAt < started;
+    const replayed = "replayed" in order;
+    if (!replayed && input.data.purchase) {
+      try {
+        const secret = purchaseAnalyticsSecret();
+        const grant = purchaseConsent(jar.get(consentCookie)?.value);
+        const token =
+          secret &&
+          grant &&
+          request.headers.get("origin") === tracking.google.origin
+            ? sealPurchaseContext(secret, order, grant, input.data.purchase)
+            : undefined;
+        if (token)
+          jar.set(purchaseCookieName(order.id), token, {
+            httpOnly: true,
+            secure: true,
+            sameSite: "lax",
+            path: purchasePath(order.id),
+            maxAge: purchaseContextMaxAge,
+          });
+      } catch {
+        console.warn("GA4 purchase context unavailable");
+      }
+    }
     after(async () => {
       await Promise.allSettled([
         deliverOrderNotifications(order.id),

@@ -110,7 +110,7 @@ export async function createOrder(
   if (before) {
     if (before.fingerprint !== fingerprint)
       throw new CheckoutFailure("CONFLICT");
-    return before;
+    return { ...before, replayed: true as const };
   }
   if (
     process.env.CHECKOUT_ENABLED !== "true" ||
@@ -162,7 +162,7 @@ export async function createOrder(
     if (existing) {
       if (existing.fingerprint !== fingerprint)
         throw new CheckoutFailure("CONFLICT");
-      return existing;
+      return { ...existing, replayed: true as const };
     }
     const records = (await tx.getAll(...refs)).map(
       (snap) => snap.data() as CatalogRecord<"caviar"> | undefined,

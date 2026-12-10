@@ -25,6 +25,66 @@ function commands(page: Page) {
   );
 }
 
+test("purchase opt-in is separate and a paid receipt rechecks it after coming online", async ({
+  page,
+  context,
+}) => {
+  test.skip(
+    process.env.CAVIAR_GA4_PURCHASE_SMOKE !== "1",
+    "Requires the local purchase flag and a dummy secret.",
+  );
+  const id = "a".repeat(40);
+  let paid = false;
+  let reports = 0;
+  await page.route(`${origin}/api/orders/${id}/purchase`, (route) => {
+    reports++;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route(`${origin}/api/orders/${id}`, (route) =>
+    route.fulfill({
+      json: {
+        id,
+        number: "CB-TEST",
+        status: "processing",
+        method: "iban",
+        payment: paid ? "paid" : "pending",
+        discountMinor: 0,
+        totalMinor: 300,
+        lines: [],
+      },
+    }),
+  );
+  await page.goto(`${origin}/en/offer#cookies`);
+  const banner = page.locator("#cookie-banner");
+  await banner.getByRole("button", { name: "Accept", exact: true }).click();
+  const settings = page
+    .locator("#cookies")
+    .getByRole("button", { name: "Cookie settings" });
+  await settings.click();
+  const purchase = banner.getByRole("checkbox", { name: "Purchase analytics" });
+  await expect(purchase).not.toBeChecked();
+  await purchase.check();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await page.goto(`${origin}/en/order/${id}`);
+  await expect(
+    page.getByText("CB-TEST", { exact: false }).first(),
+  ).toBeVisible();
+  expect(reports).toBe(0);
+  await page.goto(`${origin}/en/offer#cookies`);
+  await settings.click();
+  await context.setOffline(true);
+  await purchase.uncheck();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await context.setOffline(false);
+  paid = true;
+  await page.goto(`${origin}/en/order/${id}`);
+  await expect(
+    page.getByRole("heading", { name: "Payment received" }),
+  ).toBeVisible();
+  expect(reports).toBe(0);
+  expect(await commands(page)).toEqual([]);
+});
+
 async function events(page: Page, name: string) {
   return (await commands(page))
     .filter(([command, event]) => command === "event" && event === name)
@@ -301,6 +361,7 @@ for (const analytics of [false, true]) {
         .click();
       const analyticsChoice = banner.getByRole("checkbox", {
         name: "Analytics",
+        exact: true,
       });
       const marketingChoice = banner.getByRole("checkbox", {
         name: "Marketing",
@@ -419,7 +480,9 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
       .locator("#cookies")
       .getByRole("button", { name: "Cookie settings" });
     await settings.click();
-    await banner.getByRole("checkbox", { name: "Analytics" }).uncheck();
+    await banner
+      .getByRole("checkbox", { name: "Analytics", exact: true })
+      .uncheck();
     await banner.getByRole("button", { name: "Save choices" }).click();
     completeLoad();
     await expect
@@ -442,7 +505,9 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
     ).toEqual([]);
 
     await settings.click();
-    await banner.getByRole("checkbox", { name: "Analytics" }).check();
+    await banner
+      .getByRole("checkbox", { name: "Analytics", exact: true })
+      .check();
     await banner.getByRole("button", { name: "Save choices" }).click();
     await expect
       .poll(
@@ -452,7 +517,9 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
       )
       .toBe(1);
     await settings.click();
-    await banner.getByRole("checkbox", { name: "Analytics" }).uncheck();
+    await banner
+      .getByRole("checkbox", { name: "Analytics", exact: true })
+      .uncheck();
     await banner.getByRole("button", { name: "Save choices" }).click();
     expect(await page.evaluate((key) => Reflect.get(window, key), optOut)).toBe(
       true,
@@ -536,7 +603,9 @@ test("a saved refusal stops the tag in another open tab", async ({
     .locator("#cookies")
     .getByRole("button", { name: "Cookie settings" })
     .click();
-  await banner.getByRole("checkbox", { name: "Analytics" }).uncheck();
+  await banner
+    .getByRole("checkbox", { name: "Analytics", exact: true })
+    .uncheck();
   await banner.getByRole("button", { name: "Save choices" }).click();
   await expect
     .poll(() => secondTab.evaluate((key) => Reflect.get(window, key), optOut))

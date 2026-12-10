@@ -6,6 +6,7 @@ import { tracking } from "@/content/tracking";
 import { consentMaxAge } from "@/domain/consent";
 import {
   ecommerceValue,
+  purchaseIdentifiers,
   type EcommerceEvent,
   type EcommerceItem,
 } from "@/domain/ecommerce";
@@ -62,6 +63,51 @@ export function useEcommercePage() {
     () => page,
     () => undefined,
   );
+}
+
+export async function readPurchaseIdentifiers(
+  grant: string,
+  signal: AbortSignal,
+) {
+  const activePage = page;
+  if (!activePage || !isCurrentPage(activePage.pathname)) return null;
+  const current = () =>
+    !signal.aborted &&
+    page === activePage &&
+    isCurrentPage(activePage.pathname) &&
+    getCurrentConsent()?.purchaseGrant === grant;
+  if (!current()) return null;
+
+  return new Promise<ReturnType<typeof purchaseIdentifiers>>((resolve) => {
+    let client: unknown;
+    let session: unknown;
+    let replies = 0;
+    let finished = false;
+    const finish = (result: ReturnType<typeof purchaseIdentifiers>) => {
+      finished = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      resolve(result);
+    };
+    const abort = () => finish(null);
+    const result = () =>
+      current() ? purchaseIdentifiers(client, session) : null;
+    const timer = setTimeout(() => finish(result()), 600);
+    signal.addEventListener("abort", abort, { once: true });
+    void activePage.ready
+      .then((tag) => {
+        if (finished || !tag || !current()) return finish(null);
+        tag("get", measurementId, "client_id", (value: unknown) => {
+          client = value;
+          if (++replies === 2) finish(result());
+        });
+        tag("get", measurementId, "session_id", (value: unknown) => {
+          session = value;
+          if (++replies === 2) finish(result());
+        });
+      })
+      .catch(abort);
+  });
 }
 
 export function ecommerceReporter() {

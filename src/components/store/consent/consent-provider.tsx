@@ -81,12 +81,18 @@ export function subscribeToConsent(listener: () => void) {
   };
 }
 
-function decide(analytics: boolean, marketing: boolean) {
+function decide(analytics: boolean, marketing: boolean, purchase: boolean) {
   const value: Consent = {
     version: tracking.consentVersion,
     analytics,
     marketing,
     decidedAt: Date.now(),
+    ...(analytics &&
+      purchase && {
+        purchaseGrant:
+          getCurrentConsent()?.purchaseGrant ??
+          crypto.randomUUID().replaceAll("-", ""),
+      }),
   };
   const raw = serializeConsent(value);
   try {
@@ -106,15 +112,24 @@ type ConsentValue = {
   decided: boolean;
   analytics: boolean;
   marketing: boolean;
+  purchaseAvailable: boolean;
   open: (trigger: HTMLElement, view: "notice" | "settings") => void;
-  save: (preferences: Record<ConsentCategory, boolean>) => void;
+  save: (
+    preferences: Record<ConsentCategory, boolean> & { purchase?: boolean },
+  ) => void;
   accept: () => void;
   reject: () => void;
 };
 
 const ConsentContext = createContext<ConsentValue | null>(null);
 
-export function ConsentProvider({ children }: { children: ReactNode }) {
+export function ConsentProvider({
+  children,
+  purchaseAvailable = false,
+}: {
+  children: ReactNode;
+  purchaseAvailable?: boolean;
+}) {
   const raw = useSyncExternalStore(subscribeToConsent, readSnapshot, () => "");
   const consent = useMemo(
     () => parseConsent(raw, tracking.consentVersion),
@@ -137,21 +152,27 @@ export function ConsentProvider({ children }: { children: ReactNode }) {
   );
   const close = useCallback(() => setRequest(null), []);
   const value = useMemo(() => {
-    const save: ConsentValue["save"] = ({ analytics, marketing }) => {
+    const save: ConsentValue["save"] = ({ analytics, marketing, purchase }) => {
       close();
-      decide(analytics, marketing);
+      decide(analytics, marketing, purchaseAvailable && purchase === true);
     };
     return {
       consent,
       decided: consent !== null,
       analytics: consent?.analytics === true,
       marketing: consent?.marketing === true,
+      purchaseAvailable,
       open,
       save,
-      accept: () => save({ analytics: true, marketing: true }),
+      accept: () =>
+        save({
+          analytics: true,
+          marketing: true,
+          purchase: Boolean(consent?.purchaseGrant),
+        }),
       reject: () => save({ analytics: false, marketing: false }),
     };
-  }, [consent, open, close]);
+  }, [consent, open, close, purchaseAvailable]);
   return (
     <ConsentContext.Provider value={value}>
       {children}

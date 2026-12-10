@@ -26,6 +26,8 @@ import {
   promotionUsable,
 } from "../../src/domain/promotion.ts";
 import type { Order } from "../../src/domain/orders.ts";
+import { consentCookie, serializeConsent } from "../../src/domain/consent.ts";
+import { tracking } from "../../src/content/tracking.ts";
 
 function fixture() {
   process.env.APP_ENV = "development";
@@ -142,6 +144,262 @@ const success = (
   modifiedDate,
 });
 
+const purchaseSecret = "synthetic-measurement-protocol-secret";
+const purchaseGrant = "a".repeat(32);
+
+function purchaseHarness(
+  f: ReturnType<typeof fixture>,
+  key: string,
+  order: Order,
+) {
+  const analytics = serverModule<
+    typeof import("../../src/lib/server/purchase-analytics.ts")
+  >("src/lib/server/purchase-analytics.ts", f.mocks);
+  const token = analytics.sealPurchaseContext(
+    purchaseSecret,
+    order,
+    purchaseGrant,
+    {
+      grant: purchaseGrant,
+      clientId: "12345.67890",
+      sessionId: Math.floor(order.createdAt / 1000),
+    },
+  )!;
+  const context = analytics.openPurchaseContext(
+    purchaseSecret,
+    order.id,
+    purchaseGrant,
+    token,
+    Date.now(),
+  )!;
+  const report = (signal = new AbortController().signal) =>
+    analytics.deliverPurchase(order.id, key, context, purchaseSecret, signal);
+  return { analytics, token, context, report };
+}
+
+test("purchase endpoint requires a current grant from the browser that placed the order", async (t) => {
+  const f = fixture();
+  const key = randomUUID();
+  const order = await f.creation.createOrder(f.input, key, "test");
+  await f.payment.ensureInvoice(order);
+  await f.payment.applyPayment(success(order), "webhook");
+  const { analytics, token } = purchaseHarness(f, key, order);
+  const origin = tracking.google.origin;
+  const env = {
+    APP_ENV: "production",
+    SITE_URL: origin,
+    GA4_MP_API_SECRET: purchaseSecret,
+  };
+  assert.equal(analytics.purchaseAnalyticsSecret(env), undefined);
+  assert.equal(
+    analytics.purchaseAnalyticsSecret({
+      ...env,
+      GA4_PURCHASE_ENABLED: "true",
+      VERCEL_ENV: "preview",
+    }),
+    undefined,
+  );
+  assert.equal(
+    analytics.purchaseAnalyticsSecret({
+      ...env,
+      GA4_PURCHASE_ENABLED: "true",
+    }),
+    purchaseSecret,
+  );
+  const cookies = new Map(
+    [`ucb-order-${order.id}`, analytics.purchaseCookieName(order.id)].map(
+      (name, index) => [name, index ? token : key],
+    ),
+  );
+  const { POST } = serverModule<
+    typeof import("../../src/app/api/orders/[orderId]/purchase/route.ts")
+  >("src/app/api/orders/[orderId]/purchase/route.ts", {
+    "next/headers": {
+      cookies: async () => ({
+        get: (name: string) => ({ value: cookies.get(name) }),
+      }),
+    },
+    "@/lib/server/purchase-analytics": {
+      ...analytics,
+      purchaseAnalyticsSecret: () => purchaseSecret,
+    },
+  });
+  const http = t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 204 }),
+  );
+  const post = (source: string = origin) =>
+    POST(
+      new Request(origin + "/api/orders/" + order.id + "/purchase", {
+        method: "POST",
+        headers: { origin: source },
+      }),
+      { params: Promise.resolve({ orderId: order.id }) },
+    );
+
+  assert.equal((await post()).status, 204);
+  assert.equal(http.mock.callCount(), 0);
+  const grant = (purchaseGrant: string) =>
+    serializeConsent({
+      version: tracking.consentVersion,
+      decidedAt: Date.now(),
+      analytics: true,
+      marketing: false,
+      purchaseGrant,
+    });
+  cookies.set(consentCookie, grant("b".repeat(32)));
+  assert.equal((await post()).status, 204);
+  assert.equal(http.mock.callCount(), 0);
+  cookies.set(consentCookie, grant(purchaseGrant));
+  assert.equal((await post("https://elsewhere.example")).status, 204);
+  assert.equal(http.mock.callCount(), 0);
+  cookies.delete(analytics.purchaseCookieName(order.id));
+  assert.equal((await post()).status, 204);
+  assert.equal(http.mock.callCount(), 0);
+  cookies.set(analytics.purchaseCookieName(order.id), token);
+  assert.equal((await post()).status, 204);
+  assert.equal(http.mock.callCount(), 1);
+});
+
+test("purchase requires a paid snapshot after racing mono reports and sends once even if GA4 fails", async (t) => {
+  const f = fixture();
+  const key = randomUUID();
+  const order = await f.creation.createOrder(f.input, key, "test");
+  const { report } = purchaseHarness(f, key, order);
+  const http = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Synthetic timeout");
+  });
+  await report();
+  assert.equal(http.mock.callCount(), 0);
+  await f.payment.ensureInvoice(order);
+  await f.payment.applyPayment(success(order, "expired"), "scheduled");
+  const invoice = success(order, "success", "2026-11-11T20:01:00Z");
+  await Promise.all([
+    f.payment.applyPayment(invoice, "webhook"),
+    f.payment.applyPayment(invoice, "scheduled"),
+    f.payment.applyPayment(invoice, "webhook"),
+  ]);
+  const path = `orderBooks/development/orders/${order.id}`;
+  const paid = f.rows.get(path)! as unknown as Order;
+  assert.equal(paid.status, "dispute");
+  assert.equal(paid.payment.status, "paid");
+  assert.equal(paid.inventoryState, "released");
+  assert.equal(f.rows.get(`${path}/notifications/paid`)?.state, "pending");
+  assert.equal(http.mock.callCount(), 0);
+  const attempts = await Promise.allSettled([report(), report(), report()]);
+  assert.equal(
+    attempts.filter(({ status }) => status === "rejected").length,
+    1,
+  );
+  assert.equal(http.mock.callCount(), 1);
+  assert.deepEqual(f.rows.get(path), paid);
+  const [url, init] = http.mock.calls[0]!.arguments as unknown as [
+    URL,
+    RequestInit,
+  ];
+  assert.equal(url.origin, "https://www.google-analytics.com");
+  const payload = JSON.parse(String(init.body));
+  assert.equal(payload.timestamp_micros, paid.payment.paidAt! * 1000);
+  assert.equal(payload.events[0].params.transaction_id, order.number);
+  assert.equal(payload.events[0].params.items[0].item_id, f.pack.id);
+  assert.equal(payload.consent.ad_user_data, "DENIED");
+  assert.equal(JSON.stringify(payload).includes(order.customer.email!), false);
+});
+
+for (const method of ["transfer", "invoice"] as const) {
+  test(`purchase sees manually confirmed ${method} and a late payment has no stale session`, async (t) => {
+    const f = fixture();
+    const key = randomUUID();
+    const order = await f.creation.createOrder(
+      { ...f.input, contact: { ...f.input.contact, payment: method } },
+      key,
+      "test",
+    );
+    const { report, analytics, token } = purchaseHarness(f, key, order);
+    const http = t.mock.method(
+      globalThis,
+      "fetch",
+      async () => new Response(null, { status: 204 }),
+    );
+    const stored = `orderBooks/development/orders/${order.id}`;
+    assert.equal(order.payment.status, "pending");
+    await report();
+    assert.equal(http.mock.callCount(), 0);
+    assert.equal(
+      analytics.openPurchaseContext(
+        purchaseSecret,
+        order.id,
+        "b".repeat(32),
+        token,
+        Date.now(),
+      ),
+      null,
+    );
+    assert.equal(
+      analytics.openPurchaseContext(
+        purchaseSecret,
+        "other-order",
+        purchaseGrant,
+        token,
+        Date.now(),
+      ),
+      null,
+    );
+    assert.equal(
+      analytics.openPurchaseContext(
+        purchaseSecret,
+        order.id,
+        purchaseGrant,
+        token,
+        order.createdAt + analytics.purchaseContextMaxAge * 1000,
+      ),
+      null,
+    );
+    assert.equal(
+      analytics.sealPurchaseContext(
+        purchaseSecret,
+        {
+          ...order,
+          lines: [{ ...order.lines[0]!, productId: "checkout-test" }],
+        },
+        purchaseGrant,
+        { grant: purchaseGrant, clientId: "12345.67890" },
+      ),
+      undefined,
+    );
+
+    const { changeOrder } = serverModule<
+      typeof import("../../src/lib/server/orders/update.ts")
+    >("src/lib/server/orders/update.ts", f.mocks);
+    const late = order.createdAt + 2 * 86400 * 1000;
+    const clock = t.mock.method(Date, "now", () => late);
+    await changeOrder(order.id, { uid: "test" }, { action: "viewed" });
+    const changed = await changeOrder(
+      order.id,
+      { uid: "test" },
+      { action: "payment" },
+      order.revision + 1,
+    );
+    assert.deepEqual(changed, { changed: true, activeChanged: false });
+    const skipped = new AbortController();
+    skipped.abort();
+    await report(skipped.signal);
+    assert.equal(http.mock.callCount(), 0);
+    await report();
+    assert.equal(http.mock.callCount(), 1);
+    const [, init] = http.mock.calls[0]!.arguments as unknown as [
+      URL,
+      RequestInit,
+    ];
+    const payload = JSON.parse(String(init.body));
+    assert.equal(payload.events[0].params.session_id, undefined);
+    assert.equal(payload.timestamp_micros, late * 1000);
+    assert.equal(f.rows.get(`${stored}/notifications/paid`)?.state, "pending");
+    clock.mock.restore();
+  });
+}
+
 test("checkout commits one order/customer/reservation; identical retries bypass unavailable stock and conflicting bodies fail", async () => {
   const f = fixture();
   const key = randomUUID();
@@ -153,6 +411,8 @@ test("checkout commits one order/customer/reservation; identical retries bypass 
   );
   const retry = await f.creation.createOrder(f.input, key, "test");
   assert.equal(retry.id, order.id);
+  assert.equal("replayed" in order, false);
+  assert.equal("replayed" in retry && retry.replayed, true);
   assert.equal(
     [...f.rows.keys()].filter((path) =>
       /^orderBooks\/development\/orders\/[^/]+$/.test(path),

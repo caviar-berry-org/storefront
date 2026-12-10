@@ -12,6 +12,7 @@ export type Consent = {
   analytics: boolean;
   marketing: boolean;
   decidedAt: number;
+  purchaseGrant?: string;
 };
 
 export const consentCookie = "ucb-consent";
@@ -30,6 +31,9 @@ export function serializeConsent(value: Consent) {
     `a=${value.analytics ? 1 : 0}`,
     `m=${value.marketing ? 1 : 0}`,
     `t=${value.decidedAt}`,
+    ...(value.purchaseGrant && value.analytics
+      ? [`p=${value.purchaseGrant}`]
+      : []),
   ].join("&");
 }
 
@@ -38,7 +42,7 @@ export function parseConsent(
   raw: string | undefined | null,
   version: number,
 ): Consent | null {
-  if (!raw || raw.length > 64) return null;
+  if (!raw || raw.length > 104) return null;
   const query = new URLSearchParams(raw);
   const analytics = flag(query.get("a"));
   const marketing = flag(query.get("m"));
@@ -51,7 +55,16 @@ export function parseConsent(
     decidedAt <= 0
   )
     return null;
-  return { version, analytics, marketing, decidedAt };
+  const purchaseGrant = query.get("p");
+  return {
+    version,
+    analytics,
+    marketing,
+    decidedAt,
+    ...(analytics &&
+      purchaseGrant &&
+      /^[a-f0-9]{32}$/.test(purchaseGrant) && { purchaseGrant }),
+  };
 }
 
 export function consentedTo(

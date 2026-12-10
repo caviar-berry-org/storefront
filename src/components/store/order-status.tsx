@@ -8,6 +8,12 @@ import type { OrderLine, PaymentStatus } from "@/domain/orders";
 import { StorefrontLink } from "./storefront-link";
 import { Arrow } from "@/components/ui/arrow";
 import { ui } from "@/components/ui/styles";
+import { purchasePath } from "@/domain/ecommerce";
+import {
+  getCurrentConsent,
+  subscribeToConsent,
+  useConsent,
+} from "./consent/consent-provider";
 
 /** One row per channel, so phones wrap cleanly and every entry is tappable. */
 const contactRows = [
@@ -36,6 +42,8 @@ type Receipt = {
 export function OrderStatusView({ id }: { id: string }) {
   const t = useTranslator();
   const locale = useLocale();
+  const { consent, purchaseAvailable } = useConsent();
+  const purchaseGrant = purchaseAvailable ? consent?.purchaseGrant : undefined;
   const { completeOrder, setOverlay } = useStore();
   const [order, setOrder] = useState<Receipt | null>(null);
   const [error, setError] = useState<"private" | "unavailable" | null>(null);
@@ -80,6 +88,40 @@ export function OrderStatusView({ id }: { id: string }) {
       clearTimeout(timer);
     };
   }, [id, attempt]);
+  const paid = order?.payment === "paid";
+  useEffect(() => {
+    if (!paid || !purchaseGrant) return;
+    const controller = new AbortController();
+    let requested = false;
+    function report() {
+      if (
+        requested ||
+        controller.signal.aborted ||
+        !navigator.onLine ||
+        getCurrentConsent()?.purchaseGrant !== purchaseGrant
+      )
+        return;
+      requested = true;
+      void fetch(purchasePath(id), {
+        method: "POST",
+        cache: "no-store",
+        signal: controller.signal,
+      }).catch(() => {
+        requested = false;
+      });
+    }
+    const unsubscribe = subscribeToConsent(() => {
+      if (getCurrentConsent()?.purchaseGrant !== purchaseGrant)
+        controller.abort();
+    });
+    window.addEventListener("online", report);
+    report();
+    return () => {
+      controller.abort();
+      unsubscribe();
+      window.removeEventListener("online", report);
+    };
+  }, [id, paid, purchaseGrant]);
   useEffect(() => {
     if (
       order &&
