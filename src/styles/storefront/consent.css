@@ -29,6 +29,22 @@
   font-size: 14px;
   line-height: 1.45;
 }
+.cookie-preferences,
+.cookie-preferences fieldset {
+  display: grid;
+  gap: 8px;
+}
+.cookie-preferences fieldset {
+  min-inline-size: 0;
+}
+.cookie-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  width: fit-content;
+  cursor: pointer;
+}
 .cookie-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -102,8 +118,11 @@ body:has(dialog[open]) .cookie-launcher {
     display: none;
   }
   .product-page ~ .cookie-banner {
+    --cookie-available-height: calc(
+      100svh - var(--purchase-height, 180px) - 16px
+    );
     bottom: var(--purchase-height, 180px);
-    max-height: calc(100svh - var(--purchase-height, 180px) - 16px);
+    max-height: var(--cookie-available-height);
   }
   body:has(.cookie-launcher[data-visible="true"]) .fb-in {
     padding-bottom: calc(76px + env(safe-area-inset-bottom));
@@ -117,7 +136,10 @@ body:has(dialog[open]) .cookie-launcher {
     padding: 16px max(16px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom))
       max(16px, env(safe-area-inset-left));
-    max-height: 42svh;
+    max-height: min(42svh, var(--cookie-available-height, 100svh));
+  }
+  .cookie-banner[data-preferences="true"] {
+    max-height: min(68svh, var(--cookie-available-height, 100svh));
   }
   .floating-contact {
     bottom: calc(

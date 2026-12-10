@@ -5,9 +5,11 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { ui } from "@/components/ui/styles";
+import { consentCategories } from "@/domain/consent";
 import { useLocale, useTranslator } from "@/i18n/client";
 import { localizedPath } from "@/i18n/routing";
 import { useConsent } from "./consent-provider";
@@ -22,9 +24,11 @@ function subscribeWidth(update: () => void) {
 
 export default function CookieBanner({
   manual,
+  preferences,
   collapse,
 }: {
   manual: boolean;
+  preferences: boolean;
   collapse: () => void;
 }) {
   const { consent, accept, reject } = useConsent();
@@ -49,7 +53,7 @@ export default function CookieBanner({
       observer.disconnect();
       style.removeProperty("--consent-h");
     };
-  }, [manual]);
+  }, [manual, preferences]);
 
   useEffect(() => {
     const origin = window.scrollY;
@@ -58,6 +62,7 @@ export default function CookieBanner({
       if (
         Math.abs(window.scrollY - origin) <= window.innerHeight ||
         document.querySelector("dialog[open]") ||
+        element?.dataset.preferences === "true" ||
         element?.contains(document.activeElement) ||
         (matchMedia("(hover: hover) and (pointer: fine)").matches &&
           element?.matches(":hover"))
@@ -105,6 +110,7 @@ export default function CookieBanner({
       className="cookie-banner"
       id="cookie-banner"
       role="region"
+      data-preferences={preferences}
       aria-labelledby="cookie-title"
       tabIndex={-1}
     >
@@ -139,9 +145,55 @@ export default function CookieBanner({
           )}
         </p>
       )}
-      <div className="cookie-actions" data-stacked={stacked}>
-        {stacked ? [acceptButton, rejectButton] : [rejectButton, acceptButton]}
-      </div>
+      {preferences ? (
+        <CookiePreferences key={consent?.decidedAt} />
+      ) : (
+        <div className="cookie-actions" data-stacked={stacked}>
+          {stacked
+            ? [acceptButton, rejectButton]
+            : [rejectButton, acceptButton]}
+        </div>
+      )}
     </section>
+  );
+}
+
+function CookiePreferences() {
+  const { consent, save } = useConsent();
+  const t = useTranslator();
+  const [selection, setSelection] = useState(() => ({
+    analytics: consent?.analytics ?? false,
+    marketing: consent?.marketing ?? false,
+  }));
+  return (
+    <form
+      className="cookie-preferences"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(selection);
+      }}
+    >
+      <fieldset>
+        <legend className="sr-only">{t("consent.settings")}</legend>
+        {consentCategories.map((category) => (
+          <label key={category} className="check cookie-option">
+            <input
+              type="checkbox"
+              checked={selection[category]}
+              onChange={(event) => {
+                setSelection({
+                  ...selection,
+                  [category]: event.currentTarget.checked,
+                });
+              }}
+            />
+            {t(`consent.${category}`)}
+          </label>
+        ))}
+      </fieldset>
+      <button type="submit" className="btn btn--sm">
+        {t("consent.save")}
+      </button>
+    </form>
   );
 }

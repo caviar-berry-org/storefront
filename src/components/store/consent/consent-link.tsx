@@ -13,7 +13,7 @@ function SettingsButton({ className }: { className: string }) {
     <button
       className={className}
       type="button"
-      onClick={(event) => open(event.currentTarget)}
+      onClick={(event) => open(event.currentTarget, "settings")}
     >
       {t("consent.settings")}
     </button>

@@ -1,0 +1,174 @@
+"use client";
+
+import { usePathname, useSearchParams } from "next/navigation";
+import { useLayoutEffect } from "react";
+import { tracking } from "@/content/tracking";
+import { consentMaxAge } from "@/domain/consent";
+import {
+  getCurrentConsent,
+  subscribeToConsent,
+  useConsent,
+} from "./consent/consent-provider";
+
+const { measurementId, origin } = tracking.google;
+const disabled = `ga-disable-${measurementId}` as const;
+const denied = {
+  analytics_storage: "denied",
+  ad_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+} as const;
+
+type Tag = (...command: unknown[]) => void;
+type GoogleWindow = Window & {
+  [disabled]?: boolean;
+  dataLayer?: unknown[];
+  gtag?: Tag;
+};
+
+let loading: Promise<Tag | null> | undefined;
+let configured = false;
+let analyticsGranted = false;
+let lastView = "";
+let previousPage = "";
+
+function loadTag(browser: GoogleWindow) {
+  if (loading) return loading;
+
+  const queue = (browser.dataLayer ??= []);
+  const tag = (browser.gtag ??= function () {
+    // eslint-disable-next-line prefer-rest-params -- Google tag uses Arguments entries in its queue.
+    queue.push(arguments);
+  });
+  browser[disabled] = true;
+  tag("consent", "default", denied);
+
+  loading = new Promise<Tag | null>((resolve) => {
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
+    script.referrerPolicy = "no-referrer";
+    script.onload = () => resolve(tag);
+    script.onerror = () => {
+      script.remove();
+      loading = undefined;
+      resolve(null);
+    };
+    document.head.append(script);
+  });
+  return loading;
+}
+
+function clearCookies() {
+  try {
+    for (const entry of document.cookie.split(";")) {
+      const name = entry.trim().split("=")[0] ?? "";
+      if (!/^_ga(?:_[A-Za-z0-9]+)?$/.test(name)) continue;
+      const expired = `${name}=; Max-Age=0; Path=/; Secure; SameSite=Lax`;
+      document.cookie = expired;
+      document.cookie = `${expired}; Domain=${location.hostname}`;
+    }
+  } catch {
+    // Cookie storage may be blocked.
+  }
+}
+
+function revoke(browser: GoogleWindow) {
+  browser[disabled] = true;
+  lastView = "";
+  previousPage = "";
+  if (analyticsGranted) {
+    analyticsGranted = false;
+    browser.gtag?.("consent", "update", denied);
+  }
+  clearCookies();
+}
+
+function referrer(paths: readonly string[]) {
+  const url = URL.parse(document.referrer);
+  if (!url || !["https:", "http:"].includes(url.protocol)) return "";
+  if (url.origin !== origin) return url.origin;
+  return paths.includes(url.pathname) ? origin + url.pathname : "";
+}
+
+function recordPage(
+  browser: GoogleWindow,
+  tag: Tag,
+  pathname: string,
+  paths: readonly string[],
+) {
+  browser[disabled] = false;
+  if (lastView === pathname) return;
+
+  const page = {
+    page_location: origin + pathname,
+    page_referrer: previousPage || referrer(paths),
+    page_title: document.title,
+  };
+  // Keep vendor-generated events on the same public URL as the manual view.
+  tag("set", page);
+  if (!analyticsGranted) {
+    tag("consent", "update", { analytics_storage: "granted" });
+    analyticsGranted = true;
+  }
+  if (!configured) {
+    tag("js", new Date());
+    tag("config", measurementId, {
+      send_page_view: false,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+      cookie_expires: consentMaxAge,
+      cookie_update: false,
+    });
+    configured = true;
+  }
+  tag("event", "page_view", { ...page, send_to: measurementId });
+  lastView = pathname;
+  previousPage = page.page_location;
+}
+
+export function GoogleAnalytics({ paths }: { paths: readonly string[] }) {
+  const pathname = usePathname();
+  const staticPage = useSearchParams().has("static");
+  const { analytics } = useConsent();
+
+  useLayoutEffect(() => {
+    if (location.origin !== origin) return;
+    return subscribeToConsent(() => {
+      if (!getCurrentConsent()?.analytics) revoke(window);
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    const browser: GoogleWindow = window;
+    if (location.origin !== origin) return;
+    if (!analytics || !getCurrentConsent()?.analytics) {
+      revoke(browser);
+      return;
+    }
+    if (staticPage || !paths.includes(pathname)) {
+      browser[disabled] = true;
+      lastView = "";
+      return;
+    }
+
+    let active = true;
+    void loadTag(browser).then((tag) => {
+      if (
+        active &&
+        tag &&
+        getCurrentConsent()?.analytics &&
+        location.pathname === pathname &&
+        !new URLSearchParams(location.search).has("static")
+      ) {
+        recordPage(browser, tag, pathname, paths);
+      }
+    });
+    return () => {
+      active = false;
+      browser[disabled] = true;
+    };
+  }, [analytics, pathname, paths, staticPage]);
+
+  return null;
+}
