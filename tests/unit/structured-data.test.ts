@@ -10,6 +10,9 @@ import {
 } from "../../src/domain/structured-data.ts";
 import { requestedVariantId, type Product } from "../../src/domain/catalog.ts";
 import { googleMerchantFeed } from "../../src/lib/google-merchant-feed.ts";
+import { searchDescription } from "../../src/lib/product-listing.ts";
+import { initialCaviar } from "../../src/lib/catalog-fixtures.ts";
+import { productView } from "../../src/domain/managed-catalog.ts";
 
 const origin = "https://caviar.net.ua";
 
@@ -261,6 +264,71 @@ test("an article states when it was published, when it changed and who wrote it"
     schema.image,
     `${origin}/assets/img/social/journal-sturgeon-species.jpg`,
   );
+});
+
+test("the snippet carries the lowest sellable price, and never promises one it has not", () => {
+  const sellable = { ...product };
+  assert.equal(
+    searchDescription(sellable, "ua"),
+    "Ніжна ікра стерляді Ціна від 1\u00a0500\u00a0грн за 50 г. Доставка по Україні.",
+  );
+  assert.equal(
+    searchDescription(sellable, "en"),
+    "Ніжна ікра стерляді From 1,500\u00a0UAH for 50 g. Delivery across Ukraine.",
+  );
+
+  // The cheapest pack wins, whatever order the catalogue lists them in.
+  const reordered = {
+    ...product,
+    variants: [...product.variants].reverse(),
+  };
+  assert.equal(
+    searchDescription(reordered, "ua"),
+    searchDescription(sellable, "ua"),
+  );
+
+  // Nothing to sell: no price, and no promise of availability.
+  const soldOut = {
+    ...product,
+    variants: product.variants.map((variant) => ({
+      ...variant,
+      available: false,
+      stockQuantity: 0,
+    })),
+  };
+  assert.equal(searchDescription(soldOut, "ua"), product.description);
+
+  // An admin description is published exactly as written, without a tail.
+  const manual = {
+    ...product,
+    seo: { description: "  Ручний опис із адмінки.  " },
+  } as Product;
+  assert.equal(searchDescription(manual, "ua"), "Ручний опис із адмінки.");
+});
+
+test("every catalogue snippet stays inside what search engines show", () => {
+  const products = initialCaviar().flatMap(({ data }) =>
+    (["ua", "en"] as const).map((locale) => ({
+      locale,
+      product: productView(data, locale, "2026-12-10"),
+    })),
+  );
+  assert.ok(products.length >= 8);
+  for (const { locale, product: item } of products) {
+    const snippet = searchDescription(item, locale);
+    assert.ok(
+      snippet.length <= 160,
+      `${item.slug} (${locale}) is ${snippet.length} characters: ${snippet}`,
+    );
+    assert.ok(
+      snippet.length >= 120,
+      `${item.slug} (${locale}) is only ${snippet.length}`,
+    );
+    assert.match(
+      snippet,
+      locale === "ua" ? /Доставка по Україні\.$/ : /Delivery across Ukraine\.$/,
+    );
+  }
 });
 
 test("a catalogue description cannot close the script tag it travels in", () => {

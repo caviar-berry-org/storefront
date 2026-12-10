@@ -307,6 +307,63 @@ test("an article declares its dates, its author and its own preview", async ({
   );
 });
 
+type ProductNode = {
+  "@type": string;
+  offers?: { price: string; availability: string };
+  hasVariant?: ProductNode[];
+};
+
+for (const locale of ["ua", "en"] as const) {
+  test(`the ${locale} snippet quotes the lowest price a visitor can actually buy`, async ({
+    page,
+    request,
+  }) => {
+    await page.goto(`/${locale}`);
+    const slugs = await page
+      .locator(`#ikra .cc-foot a[href^="/${locale}/products/"]`)
+      .evaluateAll((links) =>
+        links.map((link) => link.getAttribute("href")!.split("/").pop()!),
+      );
+    expect(slugs.length).toBeGreaterThan(0);
+    for (const slug of slugs) {
+      const html = await (
+        await request.get(`/${locale}/products/${slug}`)
+      ).text();
+      const description = html.match(
+        /<meta name="description" content="([^"]+)"/,
+      )![1]!;
+      expect(description.length).toBeLessThanOrEqual(160);
+
+      const graph = JSON.parse(
+        html
+          .match(
+            /<script type="application\/ld\+json">([\s\S]*?)<\/script>/,
+          )![1]!
+          .replace(/\\u003c/g, "<"),
+      )["@graph"] as ProductNode[];
+      const item = graph.find((node) =>
+        ["ProductGroup", "Product"].includes(node["@type"]),
+      )!;
+      const sellable = (item.hasVariant ?? [item])
+        .map((variant) => variant.offers!)
+        .filter((offer) => offer.availability.includes("InStock"))
+        .map((offer) => Number(offer.price));
+
+      const quoted = /([\d\s\u00a0,]*\d)\s*\u00a0?(грн|UAH)/.exec(description);
+      if (!sellable.length) {
+        expect(quoted, `${slug} promises a price with nothing in stock`).toBe(
+          null,
+        );
+        continue;
+      }
+      expect(quoted, `${slug} quotes no price`).not.toBe(null);
+      expect(Number(quoted![1]!.replace(/[\s\u00a0,]/g, ""))).toBe(
+        Math.min(...sellable),
+      );
+    }
+  });
+}
+
 test("a preview deployment publishes no map, feed, llms.txt or indexing", async ({
   request,
 }) => {

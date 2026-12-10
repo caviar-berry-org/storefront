@@ -256,6 +256,7 @@
   "productDetails.alt1": "{value1}, {value2} г",
   "productDetails.text1": "Смак: ",
   "product.packSize": "Фасування",
+  "product.snippetPrice": "Ціна від {value1} за {value2}. Доставка по Україні.",
   "productDetails.text2": "Додано до кошика",
   "product.addToCart": "Додати до кошика",
   "productDetails.text3": "Повідомити, коли з’явиться",
