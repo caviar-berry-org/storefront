@@ -56,7 +56,9 @@ for (const accepted of [true, false]) {
       "dark",
     );
     await settings.click();
-    await expect(banner.getByRole("checkbox")).toHaveCount(2);
+    await expect(banner.getByRole("checkbox")).toHaveCount(
+      process.env.CAVIAR_GA4_PURCHASE_SMOKE === "1" ? 3 : 2,
+    );
     await expect(banner).toContainText(
       accepted ? "Currently: allowed" : "Currently: declined",
     );
@@ -221,7 +223,10 @@ test("closing a draft leaves the saved categories unchanged", async ({
 }) => {
   await page.goto("/en/offer");
   const banner = page.getByRole("region", { name: "Cookies", exact: true });
-  const analytics = banner.getByRole("checkbox", { name: "Analytics" });
+  const analytics = banner.getByRole("checkbox", {
+    name: "Analytics",
+    exact: true,
+  });
   const marketing = banner.getByRole("checkbox", { name: "Marketing" });
   await expect(banner).toBeVisible();
   await expect(banner.getByRole("button")).toHaveText(["Decline", "Accept"]);

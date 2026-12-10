@@ -20,6 +20,7 @@ import {
   type CartLine,
 } from "@/domain/cart";
 import { findVariant, type Product, type Variant } from "@/domain/catalog";
+import { catalogEcommerceItem } from "@/domain/ecommerce";
 import type { GiftView } from "@/domain/managed-catalog";
 import {
   initialCheckout,
@@ -29,6 +30,7 @@ import {
 import type { Promotion } from "@/domain/promotion";
 import { useLocale } from "@/i18n/client";
 import { postStorefrontJson } from "@/lib/storefront-request";
+import { ecommerceReporter } from "./google-analytics";
 
 export type CartChangeError =
   { kind: "stock"; limit: number } | { kind: "subtotal" | "unavailable" };
@@ -243,6 +245,8 @@ export function StoreProvider({
       (line) => line.variantId === id,
     );
     if (!original) return;
+    const report = ecommerceReporter();
+    const item = findVariant(products, id);
     const deadline = Date.now() + 5000;
     setRemovals((current) => ({
       ...current,
@@ -259,12 +263,20 @@ export function StoreProvider({
           id,
           setTimeout(() => {
             const current = parse(readSnapshot(), catalogue, preserveUnknown);
-            save(
-              current.filter(
-                (line) =>
-                  line.variantId !== id || line.quantity !== original.quantity,
-              ),
+            const next = current.filter(
+              (line) =>
+                line.variantId !== id || line.quantity !== original.quantity,
             );
+            save(next);
+            if (item && next.length < current.length)
+              report?.(
+                "remove_from_cart",
+                catalogEcommerceItem(
+                  item.product,
+                  item.variant,
+                  original.quantity,
+                ),
+              );
             undoRemoval(id);
           }, 220),
         );
@@ -299,11 +311,24 @@ export function StoreProvider({
     const current = parse(readSnapshot(), products, preserveUnknown);
     const before = current.find((line) => line.variantId === id)?.quantity ?? 0;
     const next = increment ? before + quantity : quantity;
+    const report = ecommerceReporter();
+    const match = findVariant(products, id);
     if (next <= before) {
-      save(changeQuantity(current, id, next, products));
+      const changed = changeQuantity(current, id, next, products);
+      save(changed);
+      const remaining =
+        changed.find((line) => line.variantId === id)?.quantity ?? 0;
+      if (match && remaining < before)
+        report?.(
+          "remove_from_cart",
+          catalogEcommerceItem(
+            match.product,
+            match.variant,
+            before - remaining,
+          ),
+        );
       return null;
     }
-    const match = findVariant(products, id);
     if (!match || check.current || timers.current.has(id))
       return { kind: "unavailable" };
 
@@ -354,6 +379,15 @@ export function StoreProvider({
         before
           ? latest.map((item) => (item.variantId === id ? line : item))
           : [...latest, line],
+      );
+      report?.(
+        "add_to_cart",
+        catalogEcommerceItem(
+          match.product,
+          match.variant,
+          accepted - before,
+          priceMinor,
+        ),
       );
       return null;
     } catch {

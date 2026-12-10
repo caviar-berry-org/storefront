@@ -1,9 +1,8 @@
 export const maxDuration = 60;
 import { cookies } from "next/headers";
 import { after } from "next/server";
-import { timingSafeEqual } from "node:crypto";
+import { canAccessOrder } from "@/lib/server/orders/access";
 import { orderCollection, orderData } from "@/lib/server/orders/storage";
-import { digest } from "@/lib/server/checkout/create-order";
 import { reconcileOrder, ensureInvoice } from "@/lib/server/checkout/payment";
 import { deliverOrderNotifications } from "@/lib/server/orders/notifications";
 import { firebaseAdminDatabase } from "@/lib/server/firestore";
@@ -24,15 +23,7 @@ async function handle(request: Request, context: Context, sync: boolean) {
   try {
     const ref = orderCollection().doc(orderId);
     let order = orderData(await ref.get());
-    if (
-      !order?.accessHash ||
-      !/^[a-f\d]{64}$/.test(order.accessHash) ||
-      !timingSafeEqual(
-        Buffer.from(order.accessHash, "hex"),
-        Buffer.from(digest(key), "hex"),
-      )
-    )
-      return failure(404);
+    if (!canAccessOrder(order, key)) return failure(404);
     let syncUnavailable = false;
     if (sync) {
       const claim = await firebaseAdminDatabase().runTransaction(async (tx) => {

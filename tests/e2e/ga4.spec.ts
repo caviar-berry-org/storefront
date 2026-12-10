@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { tracking } from "../../src/content/tracking";
 import { consentCookie, serializeConsent } from "../../src/domain/consent";
+import { initialCaviar } from "../../src/lib/catalog-fixtures";
+import { CART_KEY } from "../../src/domain/cart";
 
 const { origin, measurementId } = tracking.google;
 const optOut = `ga-disable-${measurementId}`;
@@ -22,6 +24,279 @@ function commands(page: Page) {
     ),
   );
 }
+
+test("purchase opt-in is separate and a paid receipt rechecks it after coming online", async ({
+  page,
+  context,
+}) => {
+  test.skip(
+    process.env.CAVIAR_GA4_PURCHASE_SMOKE !== "1",
+    "Requires the local purchase flag and a dummy secret.",
+  );
+  const id = "a".repeat(40);
+  let paid = false;
+  let reports = 0;
+  await page.route(`${origin}/api/orders/${id}/purchase`, (route) => {
+    reports++;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route(`${origin}/api/orders/${id}`, (route) =>
+    route.fulfill({
+      json: {
+        id,
+        number: "CB-TEST",
+        status: "processing",
+        method: "iban",
+        payment: paid ? "paid" : "pending",
+        discountMinor: 0,
+        totalMinor: 300,
+        lines: [],
+      },
+    }),
+  );
+  await page.goto(`${origin}/en/offer#cookies`);
+  const banner = page.locator("#cookie-banner");
+  await banner.getByRole("button", { name: "Accept", exact: true }).click();
+  const settings = page
+    .locator("#cookies")
+    .getByRole("button", { name: "Cookie settings" });
+  await settings.click();
+  const purchase = banner.getByRole("checkbox", { name: "Purchase analytics" });
+  await expect(purchase).not.toBeChecked();
+  await purchase.check();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await page.goto(`${origin}/en/order/${id}`);
+  await expect(
+    page.getByText("CB-TEST", { exact: false }).first(),
+  ).toBeVisible();
+  expect(reports).toBe(0);
+  await page.goto(`${origin}/en/offer#cookies`);
+  await settings.click();
+  await context.setOffline(true);
+  await purchase.uncheck();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await context.setOffline(false);
+  paid = true;
+  await page.goto(`${origin}/en/order/${id}`);
+  await expect(
+    page.getByRole("heading", { name: "Payment received" }),
+  ).toBeVisible();
+  expect(reports).toBe(0);
+  expect(await commands(page)).toEqual([]);
+});
+
+async function events(page: Page, name: string) {
+  return (await commands(page))
+    .filter(([command, event]) => command === "event" && event === name)
+    .map(([, , payload]) => payload);
+}
+
+test("records only the current product after opt-in and stops after withdrawal", async ({
+  page,
+}) => {
+  await page.goto(`${origin}/en/products/${slug}`);
+  const banner = page.locator("#cookie-banner");
+  const packs = page.locator(".b-packs label");
+  await banner.getByRole("button", { name: "Decline" }).click();
+  await packs.nth(1).click();
+  expect(await commands(page)).toEqual([]);
+  await page.evaluate(() =>
+    scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  const launcher = page.locator(".cookie-launcher");
+  await expect(launcher).toHaveAttribute("data-visible", "true");
+  await launcher.click();
+  await banner.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect
+    .poll(() => events(page, "view_item"))
+    .toEqual([
+      expect.objectContaining({
+        items: [expect.objectContaining({ item_id: "premium-100" })],
+      }),
+    ]);
+  await launcher.click();
+  await banner.getByRole("button", { name: "Decline" }).click();
+  await packs.first().click();
+  await expect(packs.first().locator("input")).toBeChecked();
+  expect(await events(page, "view_item")).toHaveLength(1);
+  expect(await events(page, "page_view")).toHaveLength(1);
+});
+
+for (const locale of ["ua", "en"] as const) {
+  test(`reports the visible ${locale} SKU on the page and in the modal`, async ({
+    page,
+    context,
+    request,
+  }) => {
+    await context.addCookies([
+      {
+        name: consentCookie,
+        value: encodeURIComponent(
+          serializeConsent({
+            version: tracking.consentVersion,
+            decidedAt: Date.now(),
+            analytics: true,
+            marketing: false,
+          }),
+        ),
+        url: origin,
+      },
+    ]);
+    const product = initialCaviar().find(({ id }) => id === slug)!.data.copy[
+      locale
+    ];
+    const pack = product.variants[1]!;
+    const feed = await request.get("/feeds/google-merchant-ua.xml");
+    const xml = await feed.text();
+    expect(feed.ok()).toBe(true);
+    expect(xml).toContain(`<g:id>${pack.id}</g:id>`);
+    expect(xml).not.toContain("checkout-test");
+    const path = `/${locale}/products/${slug}`;
+    await page.goto(`${origin}${path}?variant=${pack.id}&email=private`);
+    await expect(page.locator(`input[value="${pack.id}"]`)).toBeChecked();
+    await expect
+      .poll(() => events(page, "view_item"))
+      .toEqual([
+        expect.objectContaining({
+          page_location: origin + path,
+          currency: "UAH",
+          value: pack.priceMinor / 100,
+          items: [
+            {
+              item_id: pack.id,
+              item_name: product.name,
+              item_variant: `${pack.weightGrams} g`,
+              price: pack.priceMinor / 100,
+              quantity: 1,
+            },
+          ],
+        }),
+      ]);
+    await page.goto(`${origin}/${locale}`);
+    await page.locator(`.cc-foot a[href="${path}"]`).click();
+    const modal = page.locator("#pmodal");
+    await expect(modal).toBeVisible();
+    const first = await modal.locator(".b-packs input:checked").inputValue();
+    await expect
+      .poll(() => events(page, "view_item"))
+      .toEqual([
+        expect.objectContaining({
+          items: [expect.objectContaining({ item_id: first })],
+        }),
+      ]);
+    await modal
+      .locator(".b-packs label")
+      .filter({
+        has: page.locator(`input[value="${pack.id}"]`),
+      })
+      .click();
+    await expect
+      .poll(() => events(page, "view_item"))
+      .toEqual([
+        expect.objectContaining({
+          items: [expect.objectContaining({ item_id: first })],
+        }),
+        expect.objectContaining({
+          items: [expect.objectContaining({ item_id: pack.id })],
+        }),
+      ]);
+    expect(await events(page, "page_view")).toHaveLength(2);
+  });
+}
+
+test("reports committed cart changes and one event per cart and checkout opening", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([
+    {
+      name: consentCookie,
+      value: encodeURIComponent(
+        serializeConsent({
+          version: tracking.consentVersion,
+          decidedAt: Date.now(),
+          analytics: true,
+          marketing: false,
+        }),
+      ),
+      url: origin,
+    },
+  ]);
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify([{ variantId: "hybrid-50", quantity: 1 }]),
+    );
+  }, CART_KEY);
+  let accepted = false;
+  await page.route("**/api/cart/variant", (route) =>
+    accepted
+      ? route.fulfill({ json: { limit: 2, priceMinor: 123456 } })
+      : route.fulfill({ status: 503, json: {} }),
+  );
+  await page.goto(`${origin}/ua/products/hybrid`);
+  await page.locator("#hdr").getByRole("button", { name: /Кошик/ }).click();
+  const cart = page.locator("#cart");
+  const quantity = cart.locator(".ci .qty input");
+  await expect.poll(() => events(page, "view_cart")).toHaveLength(1);
+  await quantity.fill("5");
+  await quantity.press("Enter");
+  await expect(
+    cart.locator(".cart-line-feedback").filter({ visible: true }).first(),
+  ).toBeVisible();
+  expect(await events(page, "add_to_cart")).toEqual([]);
+  accepted = true;
+  await quantity.fill("5");
+  await quantity.press("Enter");
+  await expect(quantity).toHaveValue("2");
+  await expect
+    .poll(() => events(page, "add_to_cart"))
+    .toEqual([
+      expect.objectContaining({
+        currency: "UAH",
+        value: 1234.56,
+        items: [
+          expect.objectContaining({
+            item_id: "hybrid-50",
+            price: 1234.56,
+            quantity: 1,
+          }),
+        ],
+      }),
+    ]);
+  expect(await events(page, "view_cart")).toHaveLength(1);
+  const remove = cart.getByRole("button", { name: /Видалити з кошика/ });
+  await remove.click();
+  await cart.getByRole("button", { name: "Повернути" }).click();
+  expect(await events(page, "remove_from_cart")).toEqual([]);
+  await cart.getByRole("button", { name: "Оформити замовлення" }).click();
+  await expect(page.locator("#checkout")).toBeVisible();
+  await expect
+    .poll(() => events(page, "begin_checkout"))
+    .toEqual([
+      expect.objectContaining({
+        value: 2469.12,
+        items: [expect.objectContaining({ item_id: "hybrid-50", quantity: 2 })],
+      }),
+    ]);
+  await page
+    .locator("#checkout")
+    .getByRole("button", { name: /До кошика/ })
+    .click();
+  await expect.poll(() => events(page, "view_cart")).toHaveLength(2);
+  await remove.click();
+  await expect(cart.locator(".ci")).toHaveCount(0, { timeout: 7000 });
+  await expect
+    .poll(() => events(page, "remove_from_cart"))
+    .toEqual([
+      expect.objectContaining({
+        value: 2469.12,
+        items: [expect.objectContaining({ item_id: "hybrid-50", quantity: 2 })],
+      }),
+    ]);
+  expect(await events(page, "begin_checkout")).toHaveLength(1);
+  expect(await events(page, "page_view")).toHaveLength(1);
+});
 
 test.beforeEach(async ({ context, baseURL }, testInfo) => {
   test.skip(
@@ -52,7 +327,7 @@ test.beforeEach(async ({ context, baseURL }, testInfo) => {
 
 for (const analytics of [false, true]) {
   for (const marketing of [false, true]) {
-    test(`v1 is asked again and v2 gates analytics=${analytics}, marketing=${marketing}`, async ({
+    test(`v2 is asked again and v3 gates analytics=${analytics}, marketing=${marketing}`, async ({
       page,
       context,
     }) => {
@@ -61,7 +336,7 @@ for (const analytics of [false, true]) {
           name: consentCookie,
           value: encodeURIComponent(
             serializeConsent({
-              version: 1,
+              version: 2,
               decidedAt: Date.now(),
               analytics: true,
               marketing: true,
@@ -86,6 +361,7 @@ for (const analytics of [false, true]) {
         .click();
       const analyticsChoice = banner.getByRole("checkbox", {
         name: "Analytics",
+        exact: true,
       });
       const marketingChoice = banner.getByRole("checkbox", {
         name: "Marketing",
@@ -155,7 +431,7 @@ for (const analytics of [false, true]) {
       );
       expect(decodeURIComponent(stored!.value)).toMatch(
         new RegExp(
-          `^v=2&a=${Number(analytics)}&m=${Number(marketing)}&t=\\d+$`,
+          `^v=${tracking.consentVersion}&a=${Number(analytics)}&m=${Number(marketing)}&t=\\d+$`,
         ),
       );
       expect(
@@ -204,7 +480,9 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
       .locator("#cookies")
       .getByRole("button", { name: "Cookie settings" });
     await settings.click();
-    await banner.getByRole("checkbox", { name: "Analytics" }).uncheck();
+    await banner
+      .getByRole("checkbox", { name: "Analytics", exact: true })
+      .uncheck();
     await banner.getByRole("button", { name: "Save choices" }).click();
     completeLoad();
     await expect
@@ -227,7 +505,9 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
     ).toEqual([]);
 
     await settings.click();
-    await banner.getByRole("checkbox", { name: "Analytics" }).check();
+    await banner
+      .getByRole("checkbox", { name: "Analytics", exact: true })
+      .check();
     await banner.getByRole("button", { name: "Save choices" }).click();
     await expect
       .poll(
@@ -237,7 +517,9 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
       )
       .toBe(1);
     await settings.click();
-    await banner.getByRole("checkbox", { name: "Analytics" }).uncheck();
+    await banner
+      .getByRole("checkbox", { name: "Analytics", exact: true })
+      .uncheck();
     await banner.getByRole("button", { name: "Save choices" }).click();
     expect(await page.evaluate((key) => Reflect.get(window, key), optOut)).toBe(
       true,
@@ -321,7 +603,9 @@ test("a saved refusal stops the tag in another open tab", async ({
     .locator("#cookies")
     .getByRole("button", { name: "Cookie settings" })
     .click();
-  await banner.getByRole("checkbox", { name: "Analytics" }).uncheck();
+  await banner
+    .getByRole("checkbox", { name: "Analytics", exact: true })
+    .uncheck();
   await banner.getByRole("button", { name: "Save choices" }).click();
   await expect
     .poll(() => secondTab.evaluate((key) => Reflect.get(window, key), optOut))

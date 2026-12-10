@@ -71,7 +71,7 @@ export function requestedVariantId(
     : undefined;
 }
 
-export function isTestProduct(product: Product) {
+export function isTestProduct(product: Pick<Product, "id">) {
   return product.id === "checkout-test";
 }
 

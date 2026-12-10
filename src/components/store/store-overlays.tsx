@@ -1,6 +1,8 @@
 "use client";
 import { contacts } from "@/content/contacts";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { cartEcommerceItems } from "@/domain/ecommerce";
 import { localizedPath } from "@/i18n/routing";
 import { useLocale, useTranslator } from "@/i18n/client";
 import { StorefrontLink } from "./storefront-link";
@@ -16,6 +18,7 @@ import { Checkout } from "./checkout";
 import { navigation } from "./header";
 import { LanguageSwitcher } from "./language-switcher";
 import { ArticleReader } from "./article-reader";
+import { ecommerceReporter } from "./google-analytics";
 
 const corporateLink = ["corp", "inquiry.corporateTitle"] as const;
 const mobileNavigation = navigation.flatMap<
@@ -26,8 +29,21 @@ export function StoreOverlays() {
   const t = useTranslator();
   const locale = useLocale();
   const router = useRouter();
-  const { overlay, setOverlay, summary, gifts, products } = useStore();
+  const { overlay, setOverlay, summary, gifts, products, lines } = useStore();
   const offer = usePromotionOffer();
+  const previousOverlay = useRef<string | undefined>(undefined);
+  const type = overlay?.type;
+  useEffect(() => {
+    if (previousOverlay.current === type) return;
+    previousOverlay.current = type;
+    if (type === "cart" || (type === "checkout" && summary.canCheckout)) {
+      const report = ecommerceReporter();
+      report?.(
+        type === "cart" ? "view_cart" : "begin_checkout",
+        cartEcommerceItems(lines, products),
+      );
+    }
+  }, [type, lines, products, summary.canCheckout]);
   if (!overlay) return null;
   const close = () => setOverlay(null);
   if (overlay.type === "cart")
