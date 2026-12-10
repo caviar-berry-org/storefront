@@ -112,6 +112,8 @@ function recordPage(
     analyticsGranted = true;
   }
   if (!configured) {
+    // The Google tag can send its first view before processing config.
+    tag("set", { send_page_view: false });
     tag("js", new Date());
     tag("config", measurementId, {
       send_page_view: false,
