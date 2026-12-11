@@ -170,24 +170,55 @@ test("each article is reachable by its own address and carries its full text", a
   }
 });
 
-test("the sturgeon article has a complete localized summary and its own crumb", async ({
+test("the sturgeon article has localized search metadata and crawlable product links", async ({
   request,
 }) => {
   const localized = {
     ua: {
       species: "Руський осетер, бестер і стерлядь",
       title: "Види осетрових",
+      seoTitle:
+        "Осетер, бестер і стерлядь: чим відрізняються риби та їхня ікра",
+      products: [
+        "осетрова ікра Premium",
+        "Ікра гібрида білуги",
+        "Ікра стерляді",
+      ],
     },
     en: {
       species: "Russian sturgeon, bester and sterlet",
       title: "Sturgeon species",
+      seoTitle:
+        "Russian sturgeon, bester and sterlet: fish and caviar compared",
+      products: [
+        "Premium sturgeon caviar",
+        "Beluga Hybrid caviar",
+        "Sterlet caviar",
+      ],
     },
   };
 
-  for (const [locale, { species, title }] of Object.entries(localized)) {
+  for (const [locale, { species, title, seoTitle, products }] of Object.entries(
+    localized,
+  )) {
     const response = await request.get(`/${locale}/journal/sturgeon-species`);
     expect(response.status()).toBe(200);
     const html = await response.text();
+    expect(html).toContain(
+      `<title>${seoTitle} | Ukrainian Caviar Berry</title>`,
+    );
+    const productLinks = [
+      ...html.matchAll(
+        /<a\b[^>]*href="\/(ua|en)\/products\/(premium|hybrid|sterlet)"[^>]*>([^<]+)<\/a>/g,
+      ),
+    ].map(([, language, slug, label]) => [language, slug, label]);
+    expect(productLinks).toEqual(
+      ["premium", "hybrid", "sterlet"].map((slug, i) => [
+        locale,
+        slug,
+        products[i],
+      ]),
+    );
     const description = html.match(
       /<meta name="description" content="([^"]+)"/,
     )?.[1];
@@ -216,6 +247,26 @@ test("the sturgeon article has a complete localized summary and its own crumb", 
     );
   }
 });
+
+for (const locale of ["ua", "en"] as const) {
+  test(`the ${locale} article reader closes when opening a linked product`, async ({
+    page,
+  }) => {
+    await page.goto(`/${locale}`);
+    await page
+      .locator(`#blog a[href="/${locale}/journal/sturgeon-species"]`)
+      .click();
+    const reader = page.locator("#article");
+    await expect(reader).toBeVisible();
+    await expect(reader.locator(".rd-txt a")).toHaveCount(3);
+    const link = reader.locator(`a[href="/${locale}/products/hybrid"]`);
+    await link.focus();
+    await link.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/${locale}/products/hybrid$`));
+    await expect(reader).toBeHidden();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+}
 
 test("a product page carries its offers and a canonical without query parameters", async ({
   request,

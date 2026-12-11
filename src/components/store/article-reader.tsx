@@ -98,7 +98,8 @@ export function ArticleReader({
   onClose: () => void;
 }) {
   const t = useTranslator();
-  const posts = postsFor(useLocale());
+  const locale = useLocale();
+  const posts = postsFor(locale);
   const post = posts[index];
   const article = journalByPost(index);
   if (!post || !article) return null;
@@ -121,7 +122,13 @@ export function ArticleReader({
           {post.t}
         </h2>
         <div className="rd-txt grid max-w-[62ch] gap-3.5 text-base leading-[1.65] font-normal max-[640px]:text-[17px]">
-          <ArticleBody heading="h3" blocks={article.blocks} t={t} />
+          <ArticleBody
+            heading="h3"
+            blocks={article.blocks}
+            locale={locale}
+            t={t}
+            onProductNavigate={onClose}
+          />
         </div>
         <StorefrontLink
           className={`b-btn ${ui.bBtn} mt-2 max-[640px]:w-full`}

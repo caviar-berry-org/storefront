@@ -8,13 +8,16 @@ import type { MessageKey } from "@/i18n/index";
  *
  * Slugs are identical in both locales so `hreflang` can pair the pages.
  */
-export type JournalBlock = { kind: "h" | "p"; key: MessageKey };
+export type JournalBlock =
+  | { kind: "h" | "p"; key: MessageKey }
+  | { kind: "product"; key: MessageKey; labelKey: MessageKey; slug: string };
 
 export type JournalArticle = {
   slug: string;
   /** Index in `posts.json`, which carries the card title and photograph. */
   post: 0 | 1 | 2;
   titleKey: MessageKey;
+  seoTitleKey?: MessageKey;
   summaryKey: MessageKey;
   image: string;
   /** 1200x630 link preview; see scripts/build-social-preview.ts. */
@@ -66,19 +69,36 @@ export const journal: JournalArticle[] = [
     slug: "sturgeon-species",
     post: 2,
     titleKey: "blog.text6",
+    seoTitleKey: "article-2.seoTitle",
     summaryKey: "article-2.summary",
     image: "/assets/img/editorial/journal/sturgeon-species.webp",
     cover: "/assets/img/social/journal-sturgeon-species.jpg",
     published: "2026-11-15",
-    updated: "2026-11-29",
+    updated: "2026-12-11",
     altKey: "blog.alt3",
     blocks: [
       { kind: "h", key: "article-2.heading1" },
       { kind: "p", key: "article-2.paragraph1" },
+      {
+        kind: "product",
+        key: "article-2.premiumNote",
+        labelKey: "article-2.premiumLink",
+        slug: "premium",
+      },
       { kind: "h", key: "article-2.heading2" },
-      { kind: "p", key: "article-2.paragraph2" },
+      {
+        kind: "product",
+        key: "article-2.paragraph2",
+        labelKey: "article-2.hybridLink",
+        slug: "hybrid",
+      },
       { kind: "h", key: "article-2.heading3" },
-      { kind: "p", key: "article-2.paragraph3" },
+      {
+        kind: "product",
+        key: "article-2.paragraph3",
+        labelKey: "article-2.sterletLink",
+        slug: "sterlet",
+      },
     ],
   },
 ];
