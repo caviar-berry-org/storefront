@@ -13,11 +13,14 @@ import { firebaseAdminDatabase } from "./firestore";
 import { orderCollection } from "./orders/storage";
 import { utmSources } from "@/domain/attribution";
 import {
+  countedGroupStatuses,
   groupOrderCounts,
+  summarizeOrderTrend,
   orderTrendWindow,
   orderTrendWindowFrom,
   type OrderTrendBucket,
   type OrderTrendPeriod,
+  type OrderTrendWindow,
 } from "@/domain/order-metrics";
 import {
   analyticsWindow,
@@ -286,71 +289,94 @@ export async function readDashboardMetrics(includeInventory: boolean) {
   };
 }
 
-/** Queries per bucket: the window total plus the three counted status groups. */
 const trendRound = 30;
+const countedTrendStatuses = [
+  ...countedGroupStatuses.new,
+  ...countedGroupStatuses.done,
+  ...countedGroupStatuses.problem,
+];
 
-/**
- * Orders per bucket over one window, grouped by what became of them.
- *
- * The x axis is the day an order was *created*, and each line is its status
- * today — orders carry no status history, so "how many sat in processing last
- * Tuesday" is not a question this data can answer. A bucket therefore keeps
- * changing shape as its orders move on, which is exactly what makes the recent
- * end of the chart useful and the far end stable.
- *
- * Counted with aggregations rather than by reading the window: an aggregation
- * bills a fraction of the documents it covers, so a busy month costs the same
- * as a quiet one. `status + createdAt` is already indexed for the order list.
- */
+function ordersInRange(
+  orders: FirebaseFirestore.Query,
+  range: { from: number; to: number },
+) {
+  return orders
+    .where("createdAt", ">=", range.from)
+    .where("createdAt", "<", range.to);
+}
+
+async function aggregateTrendBuckets(
+  orders: FirebaseFirestore.Query,
+  window: OrderTrendWindow,
+): Promise<OrderTrendBucket[]> {
+  const jobs = window.buckets.map((range) => {
+    const scoped = ordersInRange(orders, range);
+    return [
+      () => scoped.count().get(),
+      ...countedTrendStatuses.map(
+        (status) => () =>
+          scoped
+            .where("status", "==", status)
+            .orderBy("createdAt", "desc")
+            .count()
+            .get(),
+      ),
+    ];
+  });
+  const counts = await inRounds(jobs.flat(), trendRound);
+  const stride = countedTrendStatuses.length + 1;
+  return window.buckets.map((range, index) => {
+    const offset = index * stride;
+    const [total, fresh, received, dispute, cancelled] = counts.slice(
+      offset,
+      offset + stride,
+    );
+    return {
+      ...range,
+      counts: groupOrderCounts(total!.data().count, {
+        new: fresh!.data().count,
+        received: received!.data().count,
+        cancelled: cancelled!.data().count,
+        dispute: dispute!.data().count,
+      }),
+    };
+  });
+}
+
+async function trendBuckets(window: OrderTrendWindow) {
+  const orders = orderCollection();
+  const range = ordersInRange(orders, window);
+  // The preflight plus the projected reads stay within the minimum cost of bucket counts.
+  const projectionLimit =
+    window.buckets.length * (countedTrendStatuses.length + 1) - 1;
+  const { count } = (await range.limit(projectionLimit).count().get()).data();
+  if (count === 0) return summarizeOrderTrend(window, []);
+  if (count < projectionLimit) {
+    const snapshot = await range
+      .select("createdAt", "status")
+      .limit(projectionLimit)
+      .get();
+    if (snapshot.size < projectionLimit) {
+      return summarizeOrderTrend(
+        window,
+        snapshot.docs.map((doc) => ({
+          createdAt: doc.get("createdAt"),
+          status: doc.get("status"),
+        })),
+      );
+    }
+  }
+
+  return aggregateTrendBuckets(orders, window);
+}
+
 const orderTrend = unstable_cache(
   async (period: OrderTrendPeriod, firstDay: string) => {
     const window = orderTrendWindowFrom(period, firstDay);
-    const orders = orderCollection();
-    const countOf = async (
-      range: { from: number; to: number },
-      status?: string,
-    ) => {
-      let query: FirebaseFirestore.Query = orders
-        .where("createdAt", ">=", range.from)
-        .where("createdAt", "<", range.to);
-      // Ordered the way the order list already is, so these counts reuse the
-      // deployed `status + createdAt DESC` index. Without the explicit order a
-      // range filter asks for ascending, which would mean a second composite
-      // index charged against every order write for no extra answer.
-      if (status)
-        query = query
-          .where("status", "==", status)
-          .orderBy("createdAt", "desc");
-      return (await query.count().get()).data().count;
-    };
-    // `new`, `received`, `cancelled` and `dispute` are asked for by name; the
-    // rest of the total is work in progress. Counting the open statuses
-    // instead would quietly drop any status added to the lifecycle later.
-    const counted = ["new", "received", "cancelled", "dispute"] as const;
-    const numbers = await inRounds(
-      window.buckets.flatMap((range) => [
-        () => countOf(range),
-        ...counted.map((status) => () => countOf(range, status)),
-      ]),
-      trendRound,
-    );
-    const stride = counted.length + 1;
-    const buckets: OrderTrendBucket[] = window.buckets.map((range, index) => {
-      const at = index * stride;
-      return {
-        ...range,
-        counts: groupOrderCounts(numbers[at]!, {
-          new: numbers[at + 1]!,
-          received: numbers[at + 2]!,
-          cancelled: numbers[at + 3]!,
-          dispute: numbers[at + 4]!,
-        }),
-      };
-    });
-    return { period, buckets, at: Date.now() };
+    return { period, buckets: await trendBuckets(window), at: Date.now() };
   },
   [
-    "staff-dashboard-order-trend-v1",
+    "staff-dashboard-order-trend-v2",
     process.env.APP_ENV ?? "",
     process.env.FIREBASE_PROJECT_ID ?? "",
   ],
@@ -366,8 +392,7 @@ export async function readOrderTrend(
 ): Promise<OrderTrend | null> {
   const window = orderTrendWindow(period);
   try {
-    // Sixty days are five rounds of aggregations, so this one window gets a
-    // longer deadline than the single-query panels.
+    // Large windows can still need several rounds of bucket counts.
     const trend = await withDeadline(
       orderTrend(period, window.firstDay),
       12000,

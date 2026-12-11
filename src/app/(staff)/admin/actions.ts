@@ -21,7 +21,7 @@ export type OrderTrendResult =
  * One window of the dashboard trend, fetched when a staff member asks for it.
  *
  * The panel keeps every window it has already loaded, so switching back to one
- * costs nothing; a window asked for twice inside a minute is answered from the
+ * costs nothing; a window asked for twice within the cache window is answered from the
  * server cache without touching Firestore either.
  */
 export async function queryOrderTrend(
