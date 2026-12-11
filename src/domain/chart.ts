@@ -52,21 +52,18 @@ const stepChoices = [1, 2, 5, 10];
 
 export type Scale = { ceiling: number; step: number; values: number[] };
 
-/**
- * A scale staff can read: whole units, a round step, four to six lines.
- * Thirty steps by 10, a hundred by 20 — never by 6.5.
- */
+// A single order keeps a second whole interval for headroom.
 export function niceScale(peak: number): Scale {
   if (peak <= 0) return { ceiling: 4, step: 1, values: [0, 1, 2, 3, 4] };
-  const rough = peak / targetSteps;
+  const top = Math.max(2, peak);
+  const rough = Math.max(1, top / targetSteps);
   const magnitude = 10 ** Math.floor(Math.log10(rough));
   const step =
     (stepChoices.find((choice) => choice * magnitude >= rough) ?? 10) *
     magnitude;
-  const ceiling = Math.ceil(peak / step) * step;
+  const ceiling = Math.ceil(top / step) * step;
   const values: number[] = [];
-  for (let value = 0; value <= ceiling + step / 2; value += step)
-    values.push(Math.round(value));
+  for (let value = 0; value <= ceiling; value += step) values.push(value);
   return { ceiling, step, values };
 }
 

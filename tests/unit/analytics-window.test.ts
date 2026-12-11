@@ -71,40 +71,73 @@ test("channel shares drop empty channels, rank by orders and never invent a tota
   assert.deepEqual(channelShares([]), { rows: [], orders: 0, revenue: 0 });
 });
 
-test("columns are drawn to scale, and the rails stop at the data", () => {
-  const { rows, orders } = channelShares([
+test("channel columns preserve the scale and fill the available plot", () => {
+  const { rows } = channelShares([
     { source: "instagram", count: 9, total: 2460000 },
     { source: "google", count: 3, total: 1310000 },
   ]);
-  const model = channelChartModel(rows, orders);
-  const [lead, second] = model.columns;
-  // Heights follow the counts, not the ranking: three times the orders is three
-  // times the column.
-  assert.ok(Math.abs(lead!.height / second!.height - 3) < 0.02);
-  assert.equal(lead!.lead, true);
-  assert.equal(second!.lead, false);
-  // Every column sits on the baseline and inside the sheet.
-  for (const column of model.columns) {
-    assert.ok(Math.abs(column.y + column.height - model.plot.bottom) < 0.01);
-    assert.ok(column.x >= model.plot.left);
-    assert.ok(column.x + column.width <= model.plot.right);
+  const narrow = channelChartModel(rows, 288);
+  const wide = channelChartModel(rows, 1080);
+  const [lead, second] = wide.columns;
+  assert.ok(Math.abs(lead!.height / second!.height - 3) < 0.0001);
+  assert.equal(lead!.intensity, 1);
+  assert.equal(second!.intensity, 1 / 3);
+  assert.equal(wide.width, 1080);
+  assert.equal(narrow.width, 288);
+  assert.equal(narrow.height, wide.height);
+  assert.equal(wide.ticks.at(-1)!.value, 10);
+  for (const column of wide.columns) {
+    assert.equal(column.y + column.height, wide.plot.bottom);
+    assert.ok(column.x >= wide.plot.left);
+    assert.ok(column.x + column.width <= wide.plot.right);
   }
-  // The axis is capped by the top tick, and the average sits between the two.
-  assert.equal(model.ticks.at(-1)!.value, 10);
-  assert.ok(model.average!.y > lead!.y && model.average!.y < second!.y);
-  // Two columns must not read as a mostly empty chart.
-  assert.ok(model.axisRight < model.plot.right);
-  assert.equal(model.scrollWidth, null);
+  assert.ok(lead!.center < wide.width / 2 && second!.center > wide.width / 2);
+  assert.equal(
+    (lead!.center + second!.center) / 2,
+    (wide.plot.left + wide.plot.right) / 2,
+  );
+});
 
-  // A full set of channels scrolls rather than squeezing its labels.
+test("channel chart scales color intensity by metric and preserves equal values", () => {
+  const rows = channelShares([
+    { source: "instagram", count: 1, total: 1999 },
+    { source: "google", count: 1, total: 0 },
+  ]).rows;
+  const ordered = channelChartModel(rows, 500);
+  assert.deepEqual(
+    ordered.columns.map(({ intensity }) => intensity),
+    [1, 1],
+  );
+  const paid = channelChartModel(rows, 500, "paid");
+  assert.deepEqual(
+    paid.columns.map(({ intensity }) => intensity),
+    [1, 0],
+  );
+  assert.equal(paid.columns[1]!.height, 0);
+  assert.ok(paid.columns[0]!.y > paid.ticks.at(-1)!.y);
+  const zero = channelChartModel(
+    rows.map((row) => ({ ...row, total: 0 })),
+    500,
+    "paid",
+  );
+  assert.ok(zero.empty);
+  assert.ok(
+    zero.columns.every(
+      ({ height, intensity }) => height === 0 && intensity === 0,
+    ),
+  );
+});
+
+test("fifteen sources get room to scroll at phone widths", () => {
   const many = channelShares(
-    Array.from({ length: 12 }, (_, index) => ({
-      source: `s${index}`,
-      count: 12 - index,
+    Array.from({ length: 15 }, (_, index) => ({
+      source: "s" + index,
+      count: 15 - index,
       total: 1000,
     })),
   );
-  const wide = channelChartModel(many.rows, many.orders);
-  assert.ok(wide.scrollWidth && wide.scrollWidth > wide.sheet.width);
-  assert.equal(wide.axisRight, wide.plot.right);
+  const model = channelChartModel(many.rows, 288);
+  assert.ok(model.width > 288);
+  assert.ok(model.pitch >= 92);
+  assert.ok(model.columns.at(-1)!.center < model.plot.right);
 });

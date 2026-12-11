@@ -26,35 +26,32 @@ const money = (minor: number) =>
   `${(minor / 100).toFixed(0).replace(/\B(?=(\d{3})+$)/g, " ")} ₴`;
 
 function chartSvg(rows: ReturnType<typeof channelShares>) {
-  const m = channelChartModel(rows.rows, rows.orders);
+  const m = channelChartModel(rows.rows, 814);
   const ticks = m.ticks
     .map(
       (tick) =>
-        `<line x1="${m.plot.left - 6}" x2="${m.axisRight}" y1="${tick.y}" y2="${tick.y}" class="${tick.value === 0 ? "chartBase" : "chartGrid"}"/>` +
-        `<text x="${m.plot.left - 10}" y="${tick.y + 4}" class="chartTick" text-anchor="end">${tick.value}</text>`,
+        `<line x1="${m.plot.left - 6}" x2="${m.plot.right}" y1="${tick.y}" y2="${tick.y}" class="${tick.value === 0 ? "chartBase" : "chartGrid"}"/>` +
+        `<text x="${m.plot.left - 10}" y="${tick.y + 4}" class="chartTick" text-anchor="end">${tick.label}</text>`,
     )
     .join("");
-  const average = m.average
-    ? `<line x1="${m.plot.left}" x2="${m.axisRight}" y1="${m.average.y}" y2="${m.average.y}" class="chartAverage"/>` +
-      `<text x="${m.axisRight}" y="${m.average.y + 15}" class="chartAverageLabel" text-anchor="end">${copy.average}</text>`
-    : "";
   const pipes = m.columns
     .map(
-      (c) =>
-        `<g><rect x="${c.x}" y="${c.y}" width="${c.width}" height="${c.height}" rx="${c.radius}" class="${c.lead ? "chartPipeLead" : "chartPipe"}"/>` +
-        `<text x="${c.x + c.width / 2}" y="${c.y - 8}" class="chartValue" text-anchor="middle">${c.count}</text>` +
-        `<text x="${c.x + c.width / 2}" y="${m.plot.bottom + 18}" class="chartLabel" text-anchor="middle">${name(c.source)}</text>` +
-        `<text x="${c.x + c.width / 2}" y="${m.plot.bottom + 34}" class="chartShare" text-anchor="middle">${c.share}%</text></g>`,
+      ({ row, center, x, y, width, height, intensity }) =>
+        `<g><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="5" class="chartPipe" fill-opacity="${0.28 + intensity * 0.72}"/>` +
+        `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="5" fill="url(#etch)"/>` +
+        `<text x="${center}" y="${y - 8}" class="chartValue" text-anchor="middle">${row.count}</text>` +
+        `<text x="${center}" y="${m.plot.bottom + 18}" class="chartLabel" text-anchor="middle">${name(row.source)}</text>` +
+        `<text x="${center}" y="${m.plot.bottom + 34}" class="chartShare" text-anchor="middle">${row.share}%</text></g>`,
     )
     .join("");
-  return `<figure class="chart"><div class="chartScroll"><svg viewBox="0 0 ${m.sheet.width} ${m.sheet.height}" class="chartSvg">${ticks}${average}${pipes}</svg></div></figure>`;
+  return `<figure class="chart"><div class="chartScroll"><svg width="${m.width}" height="${m.height}" viewBox="0 0 ${m.width} ${m.height}" class="chartSvg"><defs><pattern id="etch" patternUnits="userSpaceOnUse" width="8" height="8"><path d="M0 7.5H8" class="chartEtch"/></pattern></defs>${ticks}${pipes}</svg></div></figure>`;
 }
 
 function breakdown(rows: ReturnType<typeof channelShares>) {
   const items = rows.rows
     .map(
       (row) =>
-        `<li><span class="breakdownName">${name(row.source)}</span>` +
+        `<li data-source="${row.source}"><span class="breakdownName">${name(row.source)}</span>` +
         `<span class="breakdownCount">${copy.ordersCount.replace("{count}", String(row.count))}</span>` +
         `<span class="breakdownShare">${row.share}%</span>` +
         `<span class="breakdownRevenue">${money(row.total)}</span></li>`,
@@ -82,6 +79,10 @@ const scenarios = {
     { source: "offline", count: 3, total: 1120000 },
     { source: "other", count: 2, total: 390000 },
   ]),
+  tied: channelShares([
+    { source: "instagram", count: 1, total: 0 },
+    { source: "chatgpt", count: 1, total: 0 },
+  ]),
   single: channelShares([{ source: "instagram", count: 3, total: 740000 }]),
 };
 
@@ -91,15 +92,15 @@ const css = await readFile(
 );
 // CSS modules keep their literal selectors in the file; the preview uses the
 // same names so the rules apply unchanged.
-const tokens = `.sheet{--paper:#fbfaf7;--surface:#f2f0eb;--ink:#17181b;--muted:#5f6065;--gold:#c6a66b;--accent-ink:#6e572e;--border:#e4e0d8;--card:#fff;background:var(--paper);color:var(--ink);font:400 .875rem/1.5 "Montserrat",system-ui,sans-serif;padding:24px;display:grid;gap:14px}
-.sheet h2{margin:0;font-size:1rem}.sheet .group{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;display:grid;gap:14px}`;
+const tokens = `body{margin:0}.sheet{--paper:#fbfaf7;--surface:#f2f0eb;--ink:#17181b;--muted:#5f6065;--gold:#c6a66b;--accent-ink:#6e572e;--border:#e4e0d8;--card:#fff;background:var(--paper);color:var(--ink);font:400 .875rem/1.5 "Montserrat",system-ui,sans-serif;padding:24px;display:grid;gap:14px}
+.sheet h2{margin:0;font-size:1rem}.title{display:flex;gap:10px;justify-content:space-between;align-items:center}.sheet .group{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;display:grid;gap:14px}`;
 
 await rm(outDir, { recursive: true, force: true });
 await mkdir(outDir, { recursive: true });
 
 const browser = await chromium.launch();
 for (const [label, rows] of Object.entries(scenarios)) {
-  const html = `<!doctype html><meta charset="utf-8"><style>${tokens}${css}</style><div class="sheet"><div class="group"><h2>${copy.conversions}</h2><div class="periodRow"><nav class="periodTabs"><a aria-current="${label === "month" ? "false" : "page"}">${copy.periods.week}</a><a aria-current="${label === "month" ? "page" : "false"}">${copy.periods.month}</a><a>${copy.periods.year}</a></nav><p class="range">${copy.rangeFrom} 8 листопада 2026 р. ${copy.rangeTo} 14 листопада 2026 р. ${copy.rangeInclusive}</p></div>${chartSvg(rows)}${breakdown(rows)}<p class="note">Дані на 14.11.26, 10:10 за київським часом</p></div></div>`;
+  const html = `<!doctype html><meta charset="utf-8"><style>${tokens}${css}</style><div class="sheet"><div class="group"><div class="title"><h2>${copy.conversions}</h2><div class="metricSwitch"><label><input type="radio" name="metric" checked/><span>${copy.chartOrders}</span></label><label><input type="radio" name="metric"/><span>${copy.chartPaid}</span></label></div></div><div class="periodTabs"><button aria-pressed="${label !== "month"}">${copy.periods.week}</button><button aria-pressed="${label === "month"}">${copy.periods.month}</button><button>${copy.periods.year}</button></div>${chartSvg(rows)}<p class="range">${copy.rangeFrom} 8 листопада 2026 р. ${copy.rangeTo} 14 листопада 2026 р. ${copy.rangeInclusive}</p>${breakdown(rows)}</div></div>`;
   await writeFile(path.join(outDir, `${label}.html`), html, "utf8");
   const page = await browser.newPage({
     viewport: { width: 900, height: 900 },

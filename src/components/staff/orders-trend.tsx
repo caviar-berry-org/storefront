@@ -23,7 +23,7 @@ import {
 } from "@/app/(staff)/admin/actions";
 import { staffCopy } from "@/i18n/staff-uk";
 import { CatalogGroup } from "./catalog/catalog-group";
-import { StaffIcon } from "./staff-icon";
+import { ChartReveal } from "./chart-reveal";
 import { StaffNotice, StaffSpinner } from "./staff-feedback";
 import styles from "./orders-trend.module.css";
 
@@ -385,20 +385,13 @@ export function OrdersTrendPanel() {
             lines={Boolean(model && !model.empty)}
           >
             {!opened ? (
-              <button
-                type="button"
-                className={styles.reveal}
-                aria-label={copy.revealLabel}
-                onClick={() => {
+              <ChartReveal
+                label={copy.revealLabel}
+                onReveal={() => {
                   setOpened(true);
                   void load("week", loaded);
                 }}
-              >
-                <span className={styles.revealIcon} aria-hidden="true">
-                  <StaffIcon name="eye" />
-                </span>
-                <span className={styles.revealText}>{copy.reveal}</span>
-              </button>
+              />
             ) : busy && !model ? (
               <StaffSpinner />
             ) : !model ? (

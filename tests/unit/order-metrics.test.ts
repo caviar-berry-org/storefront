@@ -136,6 +136,20 @@ test("the sheet carries one line per group and names its last bucket", () => {
   assert.ok(model.ticks.at(-1)!.value >= 4);
 });
 
+test("one or two orders produce one baseline and distinct ticks at their actual heights", () => {
+  for (const count of [1, 2]) {
+    const model = orderTrendModel(bucketsOf([[0, count, 0, 0]]), 393);
+    assert.deepEqual(
+      model.ticks.map(({ value }) => value),
+      [0, 1, 2],
+    );
+    assert.equal(model.ticks[0]!.y, model.plot.bottom);
+    assert.equal(model.ticks[2]!.y, model.plot.top);
+    const open = model.series.find(({ group }) => group === "open");
+    assert.equal(open?.points[0]?.y, model.ticks[count]?.y);
+  }
+});
+
 test("a window with no orders is reported as empty rather than drawn flat", () => {
   const model = orderTrendModel(
     bucketsOf([

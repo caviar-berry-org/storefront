@@ -10,23 +10,17 @@ import { UtmBuilder } from "@/components/staff/seo/utm-builder";
 import styles from "@/components/staff/seo/seo.module.css";
 import { StaffHeading } from "@/components/staff/staff-heading";
 import { StaffHelp } from "@/components/staff/staff-help";
-import { StaffNotice } from "@/components/staff/staff-feedback";
 import { StatusBadge } from "@/components/staff/status-badge";
 import sitemap from "@/app/sitemap";
 import {
-  analyticsPeriods,
+  analyticsWindow,
   isAnalyticsPeriod,
   type AnalyticsPeriod,
-  type AnalyticsWindow,
 } from "@/domain/analytics-window";
+import { ChannelReport } from "@/components/staff/seo/channel-report";
+import { queryChannelReport } from "../actions";
 import { seoStaffCopy } from "@/i18n/seo-staff-uk";
-import { staffCopy } from "@/i18n/staff-uk";
 import { site } from "@/lib/metadata";
-import { readChannelMetrics } from "@/lib/server/dashboard-metrics";
-import {
-  ChannelBreakdown,
-  ChannelChart,
-} from "@/components/staff/seo/channel-chart";
 import { requireStaffSession } from "@/lib/server/staff-session";
 
 type Props = {
@@ -37,18 +31,6 @@ type Props = {
 function sectionProps({ params }: Props) {
   return { params: params.then((value) => ({ ...value, section: "seo" })) };
 }
-
-const kyivDateTime = new Intl.DateTimeFormat("uk-UA", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: "Europe/Kyiv",
-});
-const kyivRangeDate = new Intl.DateTimeFormat("uk-UA", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "Europe/Kyiv",
-});
 
 export function generateMetadata(props: Props) {
   return sectionMetadata(sectionProps(props));
@@ -171,44 +153,8 @@ async function Moderation() {
   );
 }
 
-const utmCopy = seoStaffCopy.utm;
-
-/** Switching the window is a link, so the page re-renders from the cached
- *  aggregation instead of fetching anything from the browser. */
-function PeriodTabs({ selected }: { selected: AnalyticsPeriod }) {
-  return (
-    <nav className={styles.periodTabs} aria-label={utmCopy.periodLabel}>
-      {analyticsPeriods.map((period) => (
-        <AdminLink
-          key={period}
-          href={`/admin/seo/utm?period=${period}`}
-          replace
-          scroll={false}
-          aria-current={period === selected ? "page" : undefined}
-        >
-          {utmCopy.periods[period]}
-        </AdminLink>
-      ))}
-    </nav>
-  );
-}
-
-function PeriodRange({ window }: { window: AnalyticsWindow }) {
-  // Exact days, not "last week": staff compare these reports against invoices.
-  const from = kyivRangeDate.format(new Date(`${window.firstDay}T12:00:00Z`));
-  const to = kyivRangeDate.format(new Date(`${window.lastDay}T12:00:00Z`));
-  return (
-    <p className={styles.range}>
-      {utmCopy.rangeFrom} <time dateTime={window.firstDay}>{from}</time>{" "}
-      {utmCopy.rangeTo} <time dateTime={window.lastDay}>{to}</time>{" "}
-      {utmCopy.rangeInclusive}
-    </p>
-  );
-}
-
-async function Utm({ period }: { period: AnalyticsPeriod }) {
-  const copy = utmCopy;
-  const channels = await readChannelMetrics(period);
+function Utm({ period }: { period: AnalyticsPeriod }) {
+  const copy = seoStaffCopy.utm;
 
   return (
     <>
@@ -221,37 +167,10 @@ async function Utm({ period }: { period: AnalyticsPeriod }) {
         <CatalogGroup title={copy.builder}>
           <UtmBuilder origin={site.url.origin} />
         </CatalogGroup>
-        <CatalogGroup title={copy.conversions} help={copy.chartHelpText}>
-          <div className={styles.periodRow}>
-            <PeriodTabs selected={period} />
-            {channels && <PeriodRange window={channels.window} />}
-          </div>
-          {!channels ? (
-            <StaffNotice message={copy.unavailable} guidance="retry" />
-          ) : channels.indexRequired ? (
-            <StaffNotice message={copy.indexRequired} guidance="technical" />
-          ) : channels.rows.length ? (
-            <>
-              <ChannelChart rows={channels.rows} orders={channels.orders} />
-              <ChannelBreakdown
-                rows={channels.rows}
-                orders={channels.orders}
-                revenue={channels.revenue}
-              />
-              {/* What the numbers mean lives behind «i» and in the help page;
-                  the panel keeps only the live fact of when they were read. */}
-              <p className={styles.note}>
-                {staffCopy.dashboard.dataAsOf}{" "}
-                <time dateTime={new Date(channels.at).toISOString()}>
-                  {kyivDateTime.format(channels.at)}
-                </time>{" "}
-                {staffCopy.dashboard.kyivTime}
-              </p>
-            </>
-          ) : (
-            <p className={styles.note}>{copy.empty}</p>
-          )}
-        </CatalogGroup>
+        <ChannelReport
+          initialWindow={analyticsWindow(period)}
+          loadAction={queryChannelReport}
+        />
       </div>
     </>
   );

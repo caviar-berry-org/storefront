@@ -11,6 +11,15 @@
 .fieldTitle h2 {
   margin: 0;
 }
+.groupTools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  min-inline-size: 0;
+}
 .controls {
   margin-block: 12px;
 }

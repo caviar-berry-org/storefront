@@ -1,100 +1,60 @@
-/**
- * Geometry for the channel columns, kept pure so it can be tested and previewed
- * without a database, a browser or the admin shell around it.
- *
- * The sheet is a fixed viewBox: the SVG scales to its container, so every value
- * here is in sheet units, never pixels on a particular screen.
- */
 import type { ChannelShare } from "./analytics-window.ts";
+import { chartHeight, niceScale, plotBox, tickLabel } from "./chart.ts";
 
-export const chartSheet = { width: 560, height: 220 };
-const plot = { top: 26, bottom: 168, left: 34, right: 548 };
-const minColumn = 34;
-const maxColumn = 64;
-/** Below this the labels collide, so the sheet scrolls instead of squeezing. */
-const comfortablePitch = 86;
-/** Breathing room between columns when they need not fill the whole sheet. */
-const naturalGap = 22;
-
-export type ChannelColumn = {
-  source: string;
-  count: number;
-  share: number;
-  total: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  radius: number;
-  /** The single accent on the sheet: the channel that brought the most. */
-  lead: boolean;
-};
-
-export type ChannelChartModel = {
-  sheet: typeof chartSheet;
-  plot: typeof plot;
-  columns: ChannelColumn[];
-  ticks: { value: number; y: number }[];
-  average: { value: number; y: number } | null;
-  /** Where the rails stop: at the data when the columns do not fill the sheet. */
-  axisRight: number;
-  /** Minimum width in CSS pixels before the sheet should scroll. */
-  scrollWidth: number | null;
-};
+export type ChannelMetric = "orders" | "paid";
 
 export function channelChartModel(
   rows: readonly ChannelShare[],
-  orders: number,
-): ChannelChartModel {
-  const height = plot.bottom - plot.top;
-  const span = plot.right - plot.left;
-  const top = Math.max(1, ...rows.map((row) => row.count));
-  // A whole, even ceiling keeps the midpoint tick a whole number of orders.
-  const ceiling = Math.max(2, Math.ceil(top / 2) * 2);
-  const y = (value: number) => plot.bottom - (value / ceiling) * height;
-
-  const width = rows.length
-    ? Math.max(minColumn, Math.min(maxColumn, span / rows.length - 14))
-    : minColumn;
-  const natural =
-    width * rows.length + naturalGap * Math.max(0, rows.length - 1);
-  // With few channels the columns keep their natural spacing and the rails stop
-  // at the data, so two columns do not read as a mostly empty chart.
-  const loose = natural <= span;
-  const gap =
-    rows.length > 1
-      ? loose
-        ? naturalGap
-        : (span - width * rows.length) / (rows.length - 1)
-      : 0;
-  const average = rows.length > 1 ? orders / rows.length : null;
+  containerWidth: number,
+  metric: ChannelMetric = "orders",
+) {
+  const value = (row: ChannelShare) =>
+    metric === "orders" ? row.count : row.total / 100;
+  const peak = Math.max(0, ...rows.map(value));
+  const scale = niceScale(Math.max(2, Math.ceil(peak)));
+  const axisHeight = chartHeight - 18;
+  const axis = plotBox(containerWidth, axisHeight, scale.values);
+  const minPitch = Math.max(
+    92,
+    ...rows.map((row) => tickLabel(value(row)).length * 8 + 34),
+  );
+  const width = Math.max(
+    containerWidth,
+    axis.left + 16 + minPitch * rows.length,
+  );
+  const plot = {
+    ...plotBox(width, axisHeight, scale.values),
+    top: axis.top + 14,
+  };
+  const y = (amount: number) =>
+    plot.bottom - (amount / scale.ceiling) * (plot.bottom - plot.top);
+  const pitch = (plot.right - plot.left) / Math.max(1, rows.length);
+  const barWidth = Math.min(92, pitch * 0.68);
 
   return {
-    sheet: chartSheet,
+    width,
+    height: chartHeight,
     plot,
-    axisRight: loose
-      ? Math.min(plot.right, plot.left + natural + 10)
-      : plot.right,
-    ticks: [0, ceiling / 2, ceiling].map((value) => ({ value, y: y(value) })),
-    average: average === null ? null : { value: average, y: y(average) },
-    scrollWidth:
-      rows.length * comfortablePitch > chartSheet.width
-        ? rows.length * comfortablePitch
-        : null,
+    pitch,
+    ticks: scale.values.map((amount) => ({
+      value: amount,
+      label: tickLabel(amount),
+      y: y(amount),
+    })),
     columns: rows.map((row, index) => {
-      const columnY = y(row.count);
+      const amount = value(row);
+      const center = plot.left + (index + 0.5) * pitch;
+      const barTop = y(amount);
       return {
-        source: row.source,
-        count: row.count,
-        share: row.share,
-        total: row.total,
-        x: plot.left + index * (width + gap),
-        y: columnY,
-        width,
-        height: Math.max(2, plot.bottom - columnY),
-        radius: Math.min(width / 2, 7),
-        lead: index === 0,
+        row,
+        center,
+        x: center - barWidth / 2,
+        y: barTop,
+        width: barWidth,
+        height: plot.bottom - barTop,
+        intensity: peak > 0 ? amount / peak : 0,
       };
     }),
+    empty: peak === 0,
   };
 }

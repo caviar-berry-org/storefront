@@ -12,6 +12,7 @@ import { StaffHelp } from "@/components/staff/staff-help";
 import { StaffNotice } from "@/components/staff/staff-feedback";
 import { canManageTeam, staffEmail } from "@/domain/staff-team";
 import { refundHelpSection } from "@/i18n/admin-help-uk";
+import { utmHelpSection } from "@/i18n/seo-staff-uk";
 import { settingsCopy } from "@/i18n/settings-staff-uk";
 import { requireStaffSession } from "@/lib/server/staff-session";
 import { readStaffTeam } from "@/lib/server/staff-team";
@@ -38,7 +39,11 @@ export default async function Page(props: Props) {
     const { section } = await props.searchParams;
     return (
       <AdminHelp
-        openSection={section === refundHelpSection ? section : undefined}
+        openSection={
+          section === refundHelpSection || section === utmHelpSection
+            ? section
+            : undefined
+        }
       />
     );
   }

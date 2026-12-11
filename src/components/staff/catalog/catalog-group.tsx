@@ -15,6 +15,7 @@ export function CatalogGroup({
   collapsible = false,
   initiallyOpen = false,
   badge,
+  tools,
 }: {
   title: string;
   help?: string;
@@ -22,6 +23,7 @@ export function CatalogGroup({
   collapsible?: boolean;
   initiallyOpen?: boolean;
   badge?: ReactNode;
+  tools?: ReactNode;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   if (collapsible) {
@@ -64,7 +66,14 @@ export function CatalogGroup({
           {title}
           {badge}
         </h2>
-        {help && <StaffHelp label={title} text={help} />}
+        {tools ? (
+          <div className={styles.groupTools}>
+            {tools}
+            {help && <StaffHelp label={title} text={help} />}
+          </div>
+        ) : (
+          help && <StaffHelp label={title} text={help} />
+        )}
       </div>
       {children}
     </section>
