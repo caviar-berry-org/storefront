@@ -149,8 +149,21 @@ export function TrafficReport({
   return (
     <div className={styles.traffic}>
       <section className={styles.panel}>
-        <h3>Сеанси за днями</h3>
-        <strong className={styles.figure}>{ga?.total ?? "—"}</strong>
+        <div className={styles.trafficHeading}>
+          <div>
+            <h3>Сеанси за днями</h3>
+            <strong className={styles.figure}>{ga?.total ?? "—"}</strong>
+          </div>
+          <div className={styles.checkout}>
+            <span>Початки оформлення</span>
+            <strong>{ga?.checkouts ?? "—"}</strong>
+            <StaffHelp
+              compact
+              label="Про початки оформлення"
+              text="GA4 рахує відкриття оформлення після згоди на аналітику, включно з повторними. Підтверджені оплати показані в окремому блоці."
+            />
+          </div>
+        </div>
         {ga?.daily.length ? (
           <AnalyticsSeries
             line
@@ -273,17 +286,6 @@ export function TrafficReport({
             <small>У каталозі поки немає фасувань.</small>
           )}
         </AnalyticsList>
-      </div>
-      <div className={styles.checkout}>
-        <strong className={styles.figure}>{ga?.checkouts ?? "—"}</strong>
-        <div>
-          <h3>Початки оформлення</h3>
-        </div>
-        <StaffHelp
-          compact
-          label="Про початки оформлення"
-          text="GA4 рахує події початку оформлення після згоди на аналітику, включно з повторними відкриттями."
-        />
       </div>
     </div>
   );

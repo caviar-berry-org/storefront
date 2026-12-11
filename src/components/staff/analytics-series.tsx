@@ -50,8 +50,11 @@ export function AnalyticsSeries({
   const height = 214;
   const scale = niceScale(Math.max(0, ...days.map((day) => day.value ?? 0)));
   const box = plotBox(width, height, scale.values);
-  const pitch = (box.right - box.left) / days.length;
-  const x = (i: number) => box.left + (i + 0.5) * pitch;
+  const span = box.right - box.left;
+  const endpointsOnEdges = line && days.length > 1;
+  const pitch = span / Math.max(1, days.length - (endpointsOnEdges ? 1 : 0));
+  const x = (i: number) =>
+    box.left + (i + (endpointsOnEdges ? 0 : 0.5)) * pitch;
   const y = (v: number) =>
     box.bottom - ((box.bottom - box.top) * v) / scale.ceiling;
   const paths: Point[][] = [];
@@ -112,13 +115,19 @@ export function AnalyticsSeries({
                   </text>
                 </g>
               ))}
-              {calendarAxisLabels(days, x, box.right - box.left).map((t) => (
+              {calendarAxisLabels(days, x, span).map((t) => (
                 <text
                   key={t.index}
                   className={styles.axisText}
                   x={t.x}
                   y={box.bottom + 18}
-                  textAnchor="middle"
+                  textAnchor={
+                    endpointsOnEdges && t.index === 0
+                      ? "start"
+                      : endpointsOnEdges && t.index === days.length - 1
+                        ? "end"
+                        : "middle"
+                  }
                 >
                   {t.text}
                 </text>
@@ -179,9 +188,10 @@ export function AnalyticsSeries({
             </svg>
             <div
               className={styles.targets}
+              data-endpoints-on-edges={endpointsOnEdges || undefined}
               style={{
                 left: box.left,
-                width: box.right - box.left,
+                width: span,
                 top: box.top,
                 height: box.bottom - box.top,
               }}
