@@ -420,17 +420,22 @@ export function OrdersTrendPanel() {
   );
 
   return (
-    <CatalogGroup title={copy.title} help={copy.helpText}>
-      {opened && (
-        <div className={styles.periodRow}>
-          <PeriodTabs
-            selected={period}
-            busy={busy}
-            onSelect={(next) => void load(next, loaded)}
-          />
-          {data && <PeriodRange data={data} />}
-        </div>
-      )}
+    <CatalogGroup
+      title={copy.title}
+      help={copy.helpText}
+      meta={
+        opened && (
+          <>
+            <PeriodTabs
+              selected={period}
+              busy={busy}
+              onSelect={(next) => void load(next, loaded)}
+            />
+            {data && <PeriodRange data={data} />}
+          </>
+        )
+      }
+    >
       <div className={styles.frame} ref={frame}>
         {sheet ? (
           <ChartSheet

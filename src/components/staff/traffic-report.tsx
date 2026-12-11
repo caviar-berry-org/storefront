@@ -1,4 +1,5 @@
 "use client";
+import type { DashboardPaymentResult } from "@/app/(staff)/admin/analytics-actions";
 import { useEffect, useRef, useState } from "react";
 import type { TrafficResult } from "@/app/(staff)/admin/traffic-action";
 import {
@@ -10,20 +11,20 @@ import { AnalyticsList } from "./analytics-list";
 import { StaffBusy } from "./staff-feedback";
 import styles from "./dashboard-analytics.module.css";
 
-const packMeasures = [
-  { key: "views", label: "Перегляди" },
-  { key: "added", label: "У кошик" },
-  { key: "units", label: "Куплено" },
-] as const;
-
+import { PackRow, packMeasures } from "./pack-row";
+import { StaffHelp } from "./staff-help";
 export function TrafficReport({
   period,
   loadAction,
   purchased,
+  canOpenInventory,
+  catalog,
   partial,
 }: {
   period: PaymentPeriod;
   loadAction: (period: PaymentPeriod) => Promise<TrafficResult>;
+  catalog: DashboardPaymentResult["catalog"] | undefined;
+  canOpenInventory: boolean;
   purchased?: { sku: string; name: string; units: number }[];
   partial?: boolean;
 }) {
@@ -66,7 +67,13 @@ export function TrafficReport({
   const daily = new Map(ga?.daily.map((row) => [row.day, row.value]));
   const packs = new Map<
     string,
-    { name: string; views: number; added: number; units: number }
+    {
+      name: string;
+      productId?: string;
+      views: number;
+      added: number;
+      units: number;
+    }
   >();
   for (const item of ga?.items ?? [])
     packs.set(item.sku, { ...item, units: 0 });
@@ -81,6 +88,17 @@ export function TrafficReport({
     row.name = item.name;
     packs.set(item.sku, row);
   }
+  for (const pack of catalog ?? []) {
+    const observed = packs.get(pack.sku);
+    packs.set(pack.sku, {
+      views: 0,
+      added: 0,
+      units: 0,
+      ...observed,
+      name: pack.name,
+      productId: pack.productId,
+    });
+  }
   const ordered = [...packs].sort(
     ([, a], [, b]) =>
       b.units - a.units || b.added - a.added || b.views - a.views,
@@ -89,11 +107,44 @@ export function TrafficReport({
     1,
     ...ordered.map(([, r]) => Math.max(r.views, r.added, r.units)),
   );
+  const sourceList = useRef<HTMLElement>(null);
+  const packList = useRef<HTMLElement>(null);
+  const [previewRows, setPreviewRows] = useState(3);
+  useEffect(() => {
+    const source = sourceList.current,
+      packs = packList.current;
+    const first = packs?.querySelector("li");
+    if (!source || !packs || !first) return;
+    const measure = () => {
+      if (source.offsetTop !== packs.offsetTop) {
+        setPreviewRows(3);
+        return;
+      }
+      const header =
+        first.getBoundingClientRect().top - packs.getBoundingClientRect().top;
+      const room = source.offsetHeight - header - 12;
+      setPreviewRows(
+        Math.min(
+          5,
+          Math.max(
+            3,
+            Math.floor(
+              room / Math.max(1, first.getBoundingClientRect().height),
+            ),
+          ),
+        ),
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(source);
+    observer.observe(first);
+    measure();
+    return () => observer.disconnect();
+  }, [key, ordered.length]);
   return (
     <div className={styles.traffic}>
-      <h3>Трафік і товари</h3>
       <section className={styles.panel}>
-        <h4>Сеанси за днями</h4>
+        <h3>Сеанси за днями</h3>
         <strong className={styles.figure}>{ga?.total ?? "—"}</strong>
         {ga?.daily.length ? (
           <AnalyticsSeries
@@ -150,7 +201,10 @@ export function TrafficReport({
       </section>
       <div className={styles.details} key={key}>
         <AnalyticsList
+          heading="h3"
+          panelRef={sourceList}
           title="Джерела сеансів"
+          help="Джерело даних · GA4. Показує кількість і частку сеансів за джерелом і каналом після згоди на аналітику."
           rows={(ga?.sources ?? []).map((row) => ({
             key: row.name,
             content: (
@@ -176,45 +230,27 @@ export function TrafficReport({
             ),
           }))}
         >
-          {!ga?.sources.length && (
-            <small>
-              {ga ? "Немає даних за період." : "Джерело даних · GA4"}
-            </small>
-          )}
+          {ga && !ga.sources.length && <small>Немає даних за період.</small>}
         </AnalyticsList>
         <AnalyticsList
+          heading="h3"
+          panelRef={packList}
+          limit={previewRows}
           title="Інтерес до фасувань"
+          help="Перегляди й додані одиниці — з GA4 після згоди. Куплені одиниці — з підтверджених оплат. Відсоток порівнює кількості за період. Охоплення джерел різне, тому співвідношення може перевищувати 100 %. 0 — дій не зафіксовано, — дані недоступні, ≥ — відома лише частина."
           rows={ordered.map(([sku, row]) => ({
             key: sku,
             content: (
-              <div className={styles.pack}>
-                <strong>{row.name}</strong>
-                <div className={styles.strips}>
-                  {packMeasures.map(({ key: field, label }) => {
-                    const available =
-                      field === "units"
-                        ? !!purchased
-                        : !!ga && (!ga.partial || row[field] > 0);
-                    const limited = field === "units" && partial;
-                    return (
-                      <div key={field}>
-                        <span className={styles.srOnly}>{label}</span>
-                        <i
-                          className={styles.bar}
-                          data-kind={field}
-                          style={{
-                            width:
-                              (available ? (row[field] / max) * 100 : 0) + "%",
-                          }}
-                        />
-                        <b>
-                          {available ? (limited ? "≥ " : "") + row[field] : "—"}
-                        </b>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <PackRow
+                sku={sku}
+                row={row}
+                max={max}
+                canOpenInventory={canOpenInventory}
+                hasTraffic={!!ga}
+                limitedTraffic={!!ga?.partial}
+                hasSales={!!purchased}
+                limitedSales={!!partial}
+              />
             ),
           }))}
         >
@@ -227,21 +263,21 @@ export function TrafficReport({
             ))}
           </div>
           {partial && <small>Для частини оплат фасування невідоме.</small>}
-          {ga && purchased && !ordered.length && (
-            <small>За цей період даних про фасування немає.</small>
+          {catalog?.length === 0 && !ordered.length && (
+            <small>У каталозі поки немає фасувань.</small>
           )}
         </AnalyticsList>
       </div>
-      <small>
-        Перегляди й додавання в кошик · GA4 після згоди. Куплені одиниці ·
-        підтверджені оплати магазину.
-      </small>
       <div className={styles.checkout}>
         <strong className={styles.figure}>{ga?.checkouts ?? "—"}</strong>
         <div>
-          <h4>Початки оформлення</h4>
-          <small>Включно з повторними відкриттями</small>
+          <h3>Початки оформлення</h3>
         </div>
+        <StaffHelp
+          compact
+          label="Про початки оформлення"
+          text="GA4 рахує події початку оформлення після згоди на аналітику, включно з повторними відкриттями."
+        />
       </div>
     </div>
   );

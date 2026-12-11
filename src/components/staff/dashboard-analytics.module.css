@@ -6,6 +6,7 @@
 }
 .surface {
   composes: card from "./staff.module.css";
+  composes: chartContainer from "./catalog/catalog.module.css";
   display: grid;
   gap: 12px;
   min-width: 0;
@@ -19,7 +20,8 @@
 .surface h3 {
   font-size: 1.04rem;
 }
-.surface h4 {
+.surface h4,
+.traffic h3 {
   font-size: 0.88rem;
 }
 .surface small {
@@ -106,7 +108,8 @@
 .pack {
   grid-column: 1/-1;
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr);
+  position: relative;
+  grid-template-columns: minmax(0, 0.67fr) minmax(0, 1.6fr);
   align-items: center;
   gap: 8px;
 }
@@ -114,13 +117,88 @@
   display: grid;
   gap: 2px;
 }
-.strips > div {
+.strip {
+  position: relative;
+  min-width: 0;
+}
+.strip button {
+  position: relative;
+  z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 4ch;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(3ch, auto);
   gap: 6px;
+  align-items: center;
+  width: 100%;
+  min-block-size: 20px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
   font-size: 0.74rem;
   color: var(--muted);
+  cursor: help;
+}
+.track {
+  display: block;
+  height: 9px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  overflow: hidden;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+.track .bar {
+  height: 100%;
+}
+.track[data-missing] {
+  border-style: dashed;
+}
+.strip button:is(:focus-visible, [data-active]) .track {
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--gold) 14%, var(--card));
+}
+.packName {
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.packName a {
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+.packName a:hover {
+  text-decoration: underline;
+}
+.packName a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.weight {
+  white-space: nowrap;
+}
+
+.listActions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.chartHeader {
+  composes: chartHeader from "./catalog/catalog.module.css";
+}
+.traffic .details {
+  align-items: start;
+}
+@media (pointer: coarse) {
+  .strip button {
+    min-block-size: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    transition: none;
+  }
 }
 .strips b {
   text-align: end;
@@ -268,4 +346,13 @@
 
 .traffic .list {
   min-block-size: 172px;
+}
+
+.packTip {
+  composes: tip;
+  bottom: 100%;
+  right: 0;
+  width: max-content;
+  max-width: min(234px, 77vw);
+  line-height: 1.4;
 }

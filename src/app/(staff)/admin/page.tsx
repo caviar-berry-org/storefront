@@ -1,3 +1,4 @@
+import { managesCatalog } from "@/domain/staff-team";
 import { Suspense } from "react";
 import { DashboardAnalytics } from "@/components/staff/dashboard-analytics";
 import { DashboardMetrics } from "@/components/staff/dashboard-metrics";
@@ -16,7 +17,7 @@ export const metadata = {
 };
 
 export default async function AdminPage() {
-  await requireStaffSession();
+  const staff = await requireStaffSession();
   return (
     <AdminDashboard
       metrics={
@@ -29,6 +30,7 @@ export default async function AdminPage() {
       trend={<OrdersTrendPanel />}
       analytics={
         <DashboardAnalytics
+          canOpenInventory={managesCatalog(staff.role)}
           loadAction={loadDashboardPayments}
           trafficAction={loadTraffic}
         />

@@ -7,14 +7,6 @@
  * stretched to the panel width would grow its height with the monitor and
  * turn four modest lines into half a screen of empty field.
  */
-.periodRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-}
-
 .periodTabs {
   composes: periodTabs from "./seo/seo.module.css";
 }

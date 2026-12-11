@@ -100,7 +100,9 @@ function PaymentBreakdown({ data }: { data: PaymentData }) {
 export function DashboardAnalytics({
   loadAction,
   trafficAction,
+  canOpenInventory,
 }: {
+  canOpenInventory: boolean;
   trafficAction: typeof loadTraffic;
   loadAction: () => Promise<DashboardPaymentResult>;
 }) {
@@ -108,6 +110,7 @@ export function DashboardAnalytics({
   const [open, setOpen] = useState(false);
   const [period, setPeriod] = useState<PaymentPeriod>(30);
   const [measure, setMeasure] = useState<Measure>("count");
+  const [catalog, setCatalog] = useState<DashboardPaymentResult["catalog"]>();
   const [snapshot, setSnapshot] = useState<DashboardPaymentData>();
   const [failure, setFailure] = useState<keyof typeof problems>();
   const [loading, setLoading] = useState(false);
@@ -115,14 +118,20 @@ export function DashboardAnalytics({
   const heading = useRef<HTMLHeadingElement>(null);
   const data = loading ? undefined : snapshot?.periods[period];
 
+  const days = open ? closedCalendarWindow(period).days : undefined;
+
   async function load() {
-    if (inFlight.current || snapshot?.to === closedCalendarWindow(30).to)
+    if (
+      inFlight.current ||
+      (catalog !== null && snapshot?.to === closedCalendarWindow(30).to)
+    )
       return;
     inFlight.current = true;
     setLoading(true);
     setFailure(undefined);
     try {
       const result = await loadAction();
+      setCatalog(result.catalog);
       if ("error" in result && result.error) {
         setSnapshot(undefined);
         setFailure(result.error);
@@ -130,6 +139,7 @@ export function DashboardAnalytics({
         setSnapshot(result);
       }
     } catch {
+      setCatalog(null);
       setSnapshot(undefined);
       setFailure("unavailable");
     } finally {
@@ -141,10 +151,34 @@ export function DashboardAnalytics({
   return (
     <section className={styles.section} aria-labelledby={id}>
       <div className={styles.surface}>
-        <div className={styles.toolbar}>
+        <div className={styles.chartHeader}>
           <h2 id={id} ref={heading} tabIndex={-1}>
             Аналітика магазину
           </h2>
+          {open && (
+            <div className={styles.periods} role="group" aria-label="Період">
+              {paymentPeriods.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={option === period}
+                  onClick={() => {
+                    setPeriod(option);
+                    if (snapshot && snapshot.to !== closedCalendarWindow(30).to)
+                      void load();
+                  }}
+                >
+                  {option} днів
+                </button>
+              ))}
+            </div>
+          )}
+          {days && (
+            <small>
+              {spanLabel(days[0]!.firstDay, days.at(-1)!.firstDay)} включно ·
+              Київ
+            </small>
+          )}
           <StaffHelp
             label="Про аналітику магазину"
             text="Період охоплює завершені календарні дні за Києвом. GA4 показує інтерес відвідувачів після аналітичної згоди. Оплачені одиниці рахуємо за датою підтвердження оплати в магазині."
@@ -163,40 +197,26 @@ export function DashboardAnalytics({
           </div>
         ) : (
           <>
-            <div className={styles.toolbar}>
-              <div className={styles.periods} role="group" aria-label="Період">
-                {paymentPeriods.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={option === period}
-                    onClick={() => {
-                      setPeriod(option);
-                      if (
-                        snapshot &&
-                        snapshot.to !== closedCalendarWindow(30).to
-                      )
-                        void load();
-                    }}
-                  >
-                    {option} днів
-                  </button>
-                ))}
-              </div>
-              <small>
-                {spanLabel(
-                  closedCalendarWindow(period).days[0]!.firstDay,
-                  closedCalendarWindow(period).days.at(-1)!.firstDay,
-                )}{" "}
-                включно · Київ
-              </small>
-            </div>
             <TrafficReport
+              catalog={catalog}
+              canOpenInventory={canOpenInventory}
               period={period}
               loadAction={trafficAction}
               purchased={data?.packs}
               partial={data?.packsPartial}
             />
+            {catalog === null && failure !== "session" && (
+              <StaffNotice message="Повний перелік фасувань тимчасово недоступний.">
+                <button
+                  type="button"
+                  className={styles.retry}
+                  onClick={() => void load()}
+                  disabled={loading}
+                >
+                  Оновити перелік
+                </button>
+              </StaffNotice>
+            )}
             <div className={styles.toolbar}>
               <h3>Підтверджені оплати</h3>
               <StaffHelp

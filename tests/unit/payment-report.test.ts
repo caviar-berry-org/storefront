@@ -61,11 +61,25 @@ test("one payment cohort supplies both periods and balances the attribution deno
 test("the report authorizes staff before accessing the server snapshot", async () => {
   let authorized = false;
   let reads = 0;
+  let catalogReads = 0;
   const { loadDashboardPayments } = serverModule<{
     loadDashboardPayments(): Promise<unknown>;
   }>("src/app/(staff)/admin/analytics-actions.ts", {
     "@/lib/server/staff-session": {
       getStaffSession: async () => (authorized ? { role: "manager" } : null),
+    },
+    "@/lib/server/catalog/storefront": {
+      storefrontCaviar: async () => {
+        catalogReads++;
+        return [
+          {
+            id: "trout",
+            name: "Форель",
+            variants: [{ id: "trout-100", weightGrams: 100 }],
+          },
+          { id: "checkout-test", variants: [{ id: "test", weightGrams: 1 }] },
+        ];
+      },
     },
     "@/lib/server/payment-report": {
       readPaymentReport: async () => {
@@ -74,10 +88,17 @@ test("the report authorizes staff before accessing the server snapshot", async (
       },
     },
   });
-  assert.deepEqual(await loadDashboardPayments(), { error: "session" });
+  assert.deepEqual(await loadDashboardPayments(), {
+    error: "session",
+    catalog: null,
+  });
+  assert.equal(catalogReads, 0);
   assert.equal(reads, 0);
   authorized = true;
-  assert.deepEqual(await loadDashboardPayments(), { at: 42 });
+  assert.deepEqual(await loadDashboardPayments(), {
+    at: 42,
+    catalog: [{ sku: "trout-100", productId: "trout", name: "Форель · 100 г" }],
+  });
   assert.equal(reads, 1);
 });
 
