@@ -38,6 +38,7 @@ export async function generateMetadata({ params }: Props) {
   );
   return {
     ...metadata,
+    title: article.seoTitleKey ? t(article.seoTitleKey) : title,
     openGraph: {
       ...metadata.openGraph,
       type: "article" as const,
@@ -96,7 +97,12 @@ export default async function JournalPage({ params }: Props) {
           </span>
         </figure>
         <div className="rd-txt mt-7 grid max-w-[62ch] gap-3.5 text-base leading-[1.65]">
-          <ArticleBody heading="h2" blocks={article.blocks} t={t} />
+          <ArticleBody
+            heading="h2"
+            blocks={article.blocks}
+            locale={locale}
+            t={t}
+          />
         </div>
         <StorefrontLink
           className={`b-btn ${ui.bBtn} mt-9`}
