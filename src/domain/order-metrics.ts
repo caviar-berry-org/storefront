@@ -23,8 +23,7 @@ const dayMs = 86400000;
 
 /**
  * Windows for the trend chart. Deliberately separate from `analyticsPeriods`:
- * the UTM panel reports a whole year, this chart stops at 60 days because
- * every extra bucket costs another round of aggregations.
+ * the UTM panel reports a whole year, this chart stops at 60 days.
  */
 export const orderTrendPeriods = ["week", "month", "sixty"] as const;
 
@@ -42,8 +41,7 @@ export const orderTrendPeriodDays: Record<OrderTrendPeriod, number> = {
 
 /**
  * Days per plotted point. Sixty days are paired so the sheet never carries
- * more than thirty buckets: the queries scale with the bucket count, and past
- * thirty points four lines stop being readable anyway.
+ * more than thirty buckets.
  */
 export const orderTrendBucketDays: Record<OrderTrendPeriod, number> = {
   week: 1,
@@ -181,6 +179,36 @@ export function orderTrendWindowFrom(
 
 export type OrderTrendBucket = TrendBucketRange & { counts: OrderGroupCounts };
 
+export function summarizeOrderTrend(
+  window: OrderTrendWindow,
+  orders: readonly { createdAt: number; status: unknown }[],
+): OrderTrendBucket[] {
+  const buckets = window.buckets.map((range) => ({
+    ...range,
+    counts: groupOrderCounts(0, {
+      new: 0,
+      received: 0,
+      cancelled: 0,
+      dispute: 0,
+    }),
+  }));
+  for (const order of orders) {
+    const bucket = buckets.find(
+      ({ from, to }) => order.createdAt >= from && order.createdAt < to,
+    );
+    if (!bucket) continue;
+
+    const { new: newStatuses, done, problem } = countedGroupStatuses;
+    if (done.some((status) => status === order.status)) bucket.counts.done++;
+    else if (newStatuses.some((status) => status === order.status))
+      bucket.counts.new++;
+    else if (problem.some((status) => status === order.status))
+      bucket.counts.problem++;
+    else bucket.counts.open++;
+  }
+  return buckets;
+}
+
 /**
  * The order trend sheet: four lines over one window, built from the shared
  * chart primitives so every staff chart measures, steps and smooths alike.
@@ -288,8 +316,5 @@ export function emptyTrendBuckets(
   period: OrderTrendPeriod,
   now = Date.now(),
 ): OrderTrendBucket[] {
-  return orderTrendWindow(period, now).buckets.map((bucket) => ({
-    ...bucket,
-    counts: { done: 0, open: 0, new: 0, problem: 0 },
-  }));
+  return summarizeOrderTrend(orderTrendWindow(period, now), []);
 }

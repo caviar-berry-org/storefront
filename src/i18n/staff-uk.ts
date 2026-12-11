@@ -160,7 +160,6 @@ export const staffCopy = {
     inventoryRestricted:
       "Для перегляду складських показників потрібен доступ до каталогу.",
     dataAsOf: "Дані на",
-    kyivTime: "за Києвом",
     metrics: {
       completed: {
         title: "Виконано замовлень",

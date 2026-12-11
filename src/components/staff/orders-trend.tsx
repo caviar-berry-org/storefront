@@ -23,7 +23,7 @@ import {
 } from "@/app/(staff)/admin/actions";
 import { staffCopy } from "@/i18n/staff-uk";
 import { CatalogGroup } from "./catalog/catalog-group";
-import { StaffIcon } from "./staff-icon";
+import { ChartEntrance, ChartMask } from "./chart-reveal";
 import { StaffNotice, StaffSpinner } from "./staff-feedback";
 import styles from "./orders-trend.module.css";
 
@@ -150,6 +150,7 @@ function ChartSheet({
   children?: ReactNode;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [closeGroups, setCloseGroups] = useState<string[]>([]);
   const svg = useRef<SVGSVGElement>(null);
 
   const track = useCallback(
@@ -167,6 +168,13 @@ function ChartSheet({
           nearest = column.index;
         }
       }
+      const point = new DOMPoint(x, event.clientY - box.top);
+      const groups = Array.from(
+        event.currentTarget.querySelectorAll<SVGPathElement>("path[data-hit]"),
+      )
+        .filter((path) => path.isPointInStroke(point))
+        .map((path) => path.dataset.hit!);
+      setCloseGroups(groups);
       setHover(nearest);
     },
     [model],
@@ -187,6 +195,28 @@ function ChartSheet({
           "{count}",
           String(model.columns.length),
         )}
+        tabIndex={lines ? 0 : undefined}
+        onFocus={() => {
+          setCloseGroups([]);
+          setHover(0);
+        }}
+        onBlur={() => setHover(null)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setHover(null);
+          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+          event.preventDefault();
+          setCloseGroups([]);
+          setHover((index) =>
+            Math.max(
+              0,
+              Math.min(
+                model.columns.length - 1,
+                (index ?? 0) + (event.key === "ArrowRight" ? 1 : -1),
+              ),
+            ),
+          );
+        }}
+        onPointerDown={lines ? track : undefined}
         onPointerMove={lines ? track : undefined}
         onPointerLeave={lines ? () => setHover(null) : undefined}
       >
@@ -256,8 +286,26 @@ function ChartSheet({
         {lines && (
           <g key={period} className={styles.lines}>
             {model.series.map((line) => (
-              <g key={line.group} data-group={line.group}>
+              <g
+                key={line.group}
+                data-group={line.group}
+                data-emphasis={
+                  hover !== null && closeGroups.length
+                    ? closeGroups.includes(line.group)
+                      ? "active"
+                      : "muted"
+                    : undefined
+                }
+              >
                 <path d={line.path} className={styles.line} />
+                <path
+                  d={line.path}
+                  data-hit={line.group}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  pointerEvents="none"
+                />
                 {hover !== null && line.points[hover] && (
                   <circle
                     cx={line.points[hover]!.x}
@@ -346,7 +394,10 @@ export function OrdersTrendPanel() {
 
   const data = loaded[period];
   const model = useMemo(
-    () => (data ? orderTrendModel(data.buckets, width || assumedWidth) : null),
+    () =>
+      data
+        ? orderTrendModel(data.buckets, width || assumedWidth, chartHeight - 12)
+        : null,
     [data, width],
   );
   // The dates come from the same pure window function the server counts over,
@@ -354,7 +405,10 @@ export function OrdersTrendPanel() {
   // only once the container has been measured, which is also the first moment
   // the client is past hydration and may read the clock.
   const skeleton = useMemo(
-    () => (width ? orderTrendModel(emptyTrendBuckets(period), width) : null),
+    () =>
+      width
+        ? orderTrendModel(emptyTrendBuckets(period), width, chartHeight - 12)
+        : null,
     [period, width],
   );
   const sheet = model ?? skeleton;
@@ -366,61 +420,63 @@ export function OrdersTrendPanel() {
   );
 
   return (
-    <CatalogGroup title={copy.title} help={copy.helpText}>
-      {opened && (
-        <div className={styles.periodRow}>
-          <PeriodTabs
-            selected={period}
-            busy={busy}
-            onSelect={(next) => void load(next, loaded)}
-          />
-          {data && <PeriodRange data={data} />}
-        </div>
-      )}
-      <div className={styles.frame} ref={frame}>
-        {sheet ? (
-          <ChartSheet
-            model={sheet}
-            period={period}
-            lines={Boolean(model && !model.empty)}
-          >
-            {!opened ? (
-              <button
-                type="button"
-                className={styles.reveal}
-                aria-label={copy.revealLabel}
-                onClick={() => {
-                  setOpened(true);
-                  void load("week", loaded);
-                }}
+    <CatalogGroup
+      title={copy.title}
+      help={copy.helpText}
+      meta={
+        opened && (
+          <>
+            <PeriodTabs
+              selected={period}
+              busy={busy}
+              onSelect={(next) => void load(next, loaded)}
+            />
+            {data && <PeriodRange data={data} />}
+          </>
+        )
+      }
+    >
+      {opened ? (
+        <ChartEntrance>
+          <div className={styles.frame} ref={frame}>
+            {sheet ? (
+              <ChartSheet
+                model={sheet}
+                period={period}
+                lines={Boolean(model && !model.empty)}
               >
-                <span className={styles.revealIcon} aria-hidden="true">
-                  <StaffIcon name="eye" />
-                </span>
-                <span className={styles.revealText}>{copy.reveal}</span>
-              </button>
-            ) : busy && !model ? (
-              <StaffSpinner />
-            ) : !model ? (
-              notice
-            ) : model.empty ? (
-              <p className={styles.empty}>{copy.empty}</p>
-            ) : null}
-          </ChartSheet>
-        ) : (
-          <div
-            className={styles.placeholder}
-            style={{ blockSize: `${chartHeight}px` }}
-          />
-        )}
-        {busy && model && (
-          <span className={styles.refreshing}>
-            <StaffSpinner />
-          </span>
-        )}
-      </div>
-      {model && !model.empty && <TrendBreakdown model={model} />}
-      {model && notice}
+                {busy && !model ? (
+                  <StaffSpinner />
+                ) : !model ? (
+                  notice
+                ) : model.empty ? (
+                  <p className={styles.empty}>{copy.empty}</p>
+                ) : null}
+              </ChartSheet>
+            ) : (
+              <div
+                className={styles.placeholder}
+                style={{ blockSize: `${chartHeight - 12}px` }}
+              />
+            )}
+            {busy && model && (
+              <span className={styles.refreshing}>
+                <StaffSpinner />
+              </span>
+            )}
+          </div>
+          {model && !model.empty && <TrendBreakdown model={model} />}
+          {model && notice}
+        </ChartEntrance>
+      ) : (
+        <ChartMask
+          label={copy.revealLabel}
+          onReveal={() => {
+            setOpened(true);
+            void load("week", loaded);
+          }}
+        />
+      )}
     </CatalogGroup>
   );
 }

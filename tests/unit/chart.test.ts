@@ -17,6 +17,10 @@ test("the scale steps in round numbers staff can read", () => {
     step: 1,
     values: [0, 1, 2, 3, 4],
   });
+  assert.deepEqual(niceScale(1).values, [0, 1, 2]);
+  assert.deepEqual(niceScale(2).values, [0, 1, 2]);
+  assert.deepEqual(niceScale(3).values, [0, 1, 2, 3]);
+  assert.deepEqual(niceScale(4).values, [0, 1, 2, 3, 4]);
   // Eleven orders at a point: step 5, not 2.2.
   assert.deepEqual(niceScale(11).values, [0, 5, 10, 15]);
   assert.deepEqual(niceScale(30).values, [0, 10, 20, 30]);
@@ -25,8 +29,14 @@ test("the scale steps in round numbers staff can read", () => {
     const scale = niceScale(peak);
     assert.ok(scale.ceiling >= peak, `${peak} does not fit under its ceiling`);
     assert.ok(scale.values.length >= 3 && scale.values.length <= 8, `${peak}`);
-    for (const value of scale.values)
+    for (const [index, value] of scale.values.entries()) {
       assert.equal(Number.isInteger(value), true, `${peak} → ${value}`);
+      assert.equal(
+        value,
+        index * scale.step,
+        `${peak} has a duplicate or uneven tick`,
+      );
+    }
   }
 });
 

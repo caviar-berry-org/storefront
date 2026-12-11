@@ -7,6 +7,7 @@ export function StaffHeading({
   back,
   action,
   badges,
+  subtitle,
   tools,
   level = "h1",
 }: {
@@ -14,21 +15,30 @@ export function StaffHeading({
   back?: { href: string; label: string };
   action?: ReactNode;
   badges?: ReactNode;
+  subtitle?: ReactNode;
   tools?: ReactNode;
   level?: "h1" | "h2";
 }) {
   const Heading = level;
+  const heading = badges ? (
+    <div className={styles.titleWithBadges}>
+      <Heading>{title}</Heading>
+      {badges}
+    </div>
+  ) : (
+    <Heading>{title}</Heading>
+  );
   return (
     <header className={styles.pageHeader} data-level={level}>
       <div className={styles.titleActions}>
         {back && <StaffBackLink {...back} />}
-        {badges ? (
-          <div className={styles.titleWithBadges}>
-            <Heading>{title}</Heading>
-            {badges}
+        {subtitle ? (
+          <div>
+            {heading}
+            {subtitle}
           </div>
         ) : (
-          <Heading>{title}</Heading>
+          heading
         )}
         {action}
       </div>

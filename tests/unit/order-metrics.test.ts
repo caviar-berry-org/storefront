@@ -136,6 +136,20 @@ test("the sheet carries one line per group and names its last bucket", () => {
   assert.ok(model.ticks.at(-1)!.value >= 4);
 });
 
+test("one or two orders produce one baseline and distinct ticks at their actual heights", () => {
+  for (const count of [1, 2]) {
+    const model = orderTrendModel(bucketsOf([[0, count, 0, 0]]), 393);
+    assert.deepEqual(
+      model.ticks.map(({ value }) => value),
+      [0, 1, 2],
+    );
+    assert.equal(model.ticks[0]!.y, model.plot.bottom);
+    assert.equal(model.ticks[2]!.y, model.plot.top);
+    const open = model.series.find(({ group }) => group === "open");
+    assert.equal(open?.points[0]?.y, model.ticks[count]?.y);
+  }
+});
+
 test("a window with no orders is reported as empty rather than drawn flat", () => {
   const model = orderTrendModel(
     bucketsOf([
@@ -158,7 +172,7 @@ test("the axis steps in calendar days and never prints two dates on one spot", (
     const model = orderTrendModel(buckets, width);
     assert.equal(model.labels[0]!.index, 0, `${width}`);
     assert.equal(model.labels.at(-1)!.index, 29, `${width}`);
-    assert.ok(model.labels.length <= 10, `${width} prints too many dates`);
+    assert.ok(model.labels.length <= 11, `${width} prints too many dates`);
     // Every date is numeric and short, never a bucket range.
     for (const label of model.labels)
       assert.match(label.text, /^\d{2}\.\d{2}$/, `${width}`);
@@ -184,7 +198,7 @@ test("the axis steps in calendar days and never prints two dates on one spot", (
   }
 });
 
-test("a sixty-day window is stepped by ten days, not by bucket", () => {
+test("a sixty-day window is stepped by five days, not by bucket", () => {
   // Thirty buckets of two days each, the shape the sixty-day window has.
   const paired = Array.from({ length: 30 }, (_, index) => ({
     from: kyivDayStart(addKyivDays("2026-09-18", index * 2)),
@@ -194,13 +208,12 @@ test("a sixty-day window is stepped by ten days, not by bucket", () => {
     counts: { done: 0, open: 1, new: 0, problem: 0 },
   }));
   const model = orderTrendModel(paired, 1400);
-  // Every ten days is every fifth bucket.
   assert.deepEqual(
     model.labels.map((label) => label.index),
-    [0, 5, 10, 15, 20, 25, 29],
+    [0, 2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 29],
   );
   assert.equal(model.labels[0]!.text, "18.09");
-  assert.equal(model.labels[1]!.text, "28.09");
+  assert.equal(model.labels[1]!.text, "23.09");
   // The axis names the day a bucket opens, so the last pair reads 15.11 and
   // covers 15–16; the range line above the chart is what names 16.11.
   assert.equal(model.labels.at(-1)!.text, "15.11");

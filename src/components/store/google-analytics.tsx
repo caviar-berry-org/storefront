@@ -17,6 +17,7 @@ import {
 } from "./consent/consent-provider";
 
 const { measurementId, origin } = tracking.google;
+const purchaseIdentifierTimeoutMs = 2000;
 const disabled = `ga-disable-${measurementId}` as const;
 const campaignKeys = ["utm_source", "utm_medium", "utm_campaign"] as const;
 const campaignValue = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
@@ -88,6 +89,7 @@ export async function readPurchaseIdentifiers(
     let replies = 0;
     let finished = false;
     const finish = (result: ReturnType<typeof purchaseIdentifiers>) => {
+      if (finished) return;
       finished = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);
@@ -96,7 +98,10 @@ export async function readPurchaseIdentifiers(
     const abort = () => finish(null);
     const result = () =>
       current() ? purchaseIdentifiers(client, session) : null;
-    const timer = setTimeout(() => finish(result()), 600);
+    const timer = setTimeout(
+      () => finish(result()),
+      purchaseIdentifierTimeoutMs,
+    );
     signal.addEventListener("abort", abort, { once: true });
     void activePage.ready
       .then((tag) => {

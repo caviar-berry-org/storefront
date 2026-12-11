@@ -2,6 +2,7 @@ import { AdminLink } from "./admin-link";
 import { catalogStaff } from "@/lib/server/catalog/access";
 import { readDashboardMetrics } from "@/lib/server/dashboard-metrics";
 import { staffCopy } from "@/i18n/staff-uk";
+import { StaffHeading } from "./staff-heading";
 import { StaffHelp } from "./staff-help";
 import { StaffNotice } from "./staff-feedback";
 import { MetricValue } from "./metric-value";
@@ -73,6 +74,20 @@ export async function DashboardMetrics() {
   ]);
   return (
     <section aria-label={copy.metricsLabel}>
+      <StaffHeading
+        title={staffCopy.sections.overview}
+        tools={<StaffHelp label={copy.help} text={copy.helpText} />}
+        subtitle={
+          at !== null && (
+            <p className={styles.timestamp}>
+              {copy.dataAsOf}{" "}
+              <time dateTime={new Date(at).toISOString()}>
+                {kyivDateTime.format(at)}
+              </time>
+            </p>
+          )
+        }
+      />
       <div className={styles.grid}>
         {metrics.map(({ metric, value, href, money }) => (
           <article className={styles.metric} key={metric.title}>
@@ -94,15 +109,6 @@ export async function DashboardMetrics() {
           </article>
         ))}
       </div>
-      {at !== null && (
-        <p className={styles.timestamp}>
-          {copy.dataAsOf}{" "}
-          <time dateTime={new Date(at).toISOString()}>
-            {kyivDateTime.format(at)}
-          </time>{" "}
-          {copy.kyivTime}
-        </p>
-      )}
       {(!orders || !discounts || (includeInventory && !inventory)) && (
         <StaffNotice message={copy.metricsUnavailable} guidance="technical" />
       )}

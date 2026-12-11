@@ -164,72 +164,149 @@
   font-size: 0.82rem;
 }
 
-/* Channel report: organ pipes, one per acquisition channel. The chart shows the
-   shape of the period; the list under it is the same numbers as plain text. */
-.periodRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 16px;
-}
-
-.periodTabs {
+.periodTabs,
+.metricSwitch {
   display: inline-flex;
+  max-inline-size: 100%;
+  inline-size: fit-content;
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
 }
 
-.periodTabs a {
-  padding: 5px 14px;
+.periodTabs button,
+.metricSwitch span {
+  display: block;
+  border: 0;
   border-radius: 999px;
+  padding: 6px 12px;
+  background: transparent;
   color: var(--muted);
   font-size: 0.8rem;
   font-weight: 600;
-  text-decoration: none;
   white-space: nowrap;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
 }
 
-.periodTabs a[aria-current="page"] {
+.periodTabs button:enabled:not([aria-disabled="true"]):hover,
+.metricSwitch label:hover span {
+  color: var(--ink);
+}
+
+.periodTabs button[aria-pressed="true"],
+.metricSwitch input:checked + span {
   background: var(--card);
   color: var(--ink);
   box-shadow: 0 1px 2px rgb(23 24 27 / 12%);
 }
 
+.periodTabs button[aria-disabled="true"] {
+  cursor: wait;
+}
+
+.metricSwitch label {
+  position: relative;
+  cursor: pointer;
+}
+
+.metricSwitch input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+}
+
+.metricSwitch input:focus-visible + span {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.metricSwitch input:checked + span {
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
 .range {
   margin: 0;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 0.72rem;
+}
+
+.chartRange {
+  composes: range;
+  animation: chartArrive 180ms ease-out both;
 }
 
 .chart {
+  min-width: 0;
   margin: 0;
 }
 
-.chartScroll {
+.chartOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: 12px;
+  text-align: center;
+}
+
+.chartOverlay > * {
+  max-inline-size: min(100%, 420px);
+  animation: chartArrive 180ms ease-out both;
+}
+
+.chartScroll[data-covered] {
+  opacity: 0.48;
+}
+
+.chartEmpty {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 0.8rem;
+}
+
+.chartEmpty p {
+  margin: 0;
+}
+
+.chartEmpty p + p {
+  margin-block-start: 4px;
+  color: var(--muted);
+}
+
+.chartEmpty a {
+  white-space: nowrap;
+  color: var(--accent-ink);
+}
+
+.chartRetry {
+  composes: button from "../catalog/catalog.module.css";
+}
+
+.chartFrame {
+  position: relative;
   min-width: 0;
 }
 
-.chartScroll[data-scrolls] {
+.chartScroll {
   overflow-x: auto;
-  padding-bottom: 4px;
+  transition: opacity 180ms ease;
 }
 
-/* The sheet scales to its container, so a wide panel would blow the chart's
-   labels up past the panel's own type. Cap it near its natural size instead. */
+.chartCanvas {
+  position: relative;
+}
+
 .chartSvg {
   display: block;
-  width: 100%;
-  max-width: 620px;
-  height: auto;
-  overflow: visible;
-}
-
-.chartBase,
-.chartGrid,
-.chartAverage {
-  fill: none;
 }
 
 .chartBase {
@@ -239,55 +316,168 @@
 
 .chartGrid {
   stroke: var(--border);
-  stroke-width: 1;
+  stroke-dasharray: 2 5;
 }
 
-.chartAverage {
+.chartEtch {
   stroke: var(--accent-ink);
-  stroke-width: 1;
-  stroke-dasharray: 5 4;
-  opacity: 0.75;
+  stroke-opacity: 0.18;
 }
 
-.chartPipe,
-.chartPipeLead {
-  stroke: var(--ink);
-  stroke-width: 1.1;
+.chartMarks {
+  animation: chartArrive 210ms ease-out both;
+}
+
+.chartBar {
+  animation: chartRise 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .chartPipe {
-  fill: #e3d4ae;
+  fill: var(--gold);
+  transition: stroke-width 160ms ease;
 }
 
-/* The strongest channel carries the one accent on the sheet. */
-.chartPipeLead {
-  fill: var(--gold);
+.chartSvg [data-active] .chartPipe {
+  stroke: var(--accent-ink);
+  stroke-width: 2;
 }
 
 .chartTick,
-.chartLabel,
-.chartShare,
-.chartAverageLabel {
+.chartShare {
   fill: var(--muted);
   font-size: 11px;
 }
 
-.chartValue {
-  fill: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
+.chartValue,
 .chartLabel {
   fill: var(--ink);
   font-size: 12px;
   font-weight: 600;
 }
 
-.chartAverageLabel {
-  fill: var(--accent-ink);
-  font-size: 10.5px;
+.chartValue {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.chartHit {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.chartCanvas .chartHit:focus-visible {
+  outline: none;
+}
+
+.chartHit:focus-visible::after {
+  position: absolute;
+  inset: auto auto 1px 50%;
+  inline-size: min(116px, calc(100% - 4px));
+  height: 43px;
+  translate: -50% 0;
+  border: 2px solid var(--accent-ink);
+  border-radius: 8px;
+  content: "";
+}
+
+.chartReadout {
+  position: absolute;
+  z-index: 1;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 4px 14px rgb(23 24 27 / 12%);
+  font-size: 0.75rem;
+  animation: chartReadoutIn 160ms ease-out both;
+}
+
+.chartReadout p {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.chartReadout dl {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+}
+
+.chartReadout dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.chartReadout dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.chartReadout dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+@keyframes chartArrive {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes chartRise {
+  from {
+    clip-path: inset(100% 0 0) fill-box;
+  }
+  to {
+    clip-path: inset(0) fill-box;
+  }
+}
+
+@keyframes chartReadoutIn {
+  from {
+    opacity: 0;
+    translate: 0 -5px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (hover: none) {
+  .chartReadout {
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chartRange,
+  .chartOverlay > *,
+  .chartMarks,
+  .chartBar,
+  .chartReadout {
+    animation: none;
+  }
+
+  .chartScroll,
+  .chartPipe,
+  .periodTabs button,
+  .metricSwitch span {
+    transition: none;
+  }
 }
 
 .breakdown {
@@ -314,7 +504,7 @@
 
 .breakdownName {
   min-width: 0;
-  font-weight: 600;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
@@ -323,6 +513,68 @@
 .breakdownRevenue {
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+.breakdownCount {
+  color: var(--channel-color, var(--ink));
+  white-space: nowrap;
+}
+
+.breakdown li[data-source] .breakdownCount::before {
+  display: inline-block;
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.08em;
+  content: "";
+}
+
+.breakdown [data-source="instagram"] {
+  --channel-color: #914e69;
+}
+.breakdown [data-source="facebook"] {
+  --channel-color: #866334;
+}
+.breakdown [data-source="threads"] {
+  --channel-color: #66544a;
+}
+.breakdown [data-source="tiktok"] {
+  --channel-color: #715366;
+}
+.breakdown [data-source="youtube"] {
+  --channel-color: #a14f3c;
+}
+.breakdown [data-source="telegram"] {
+  --channel-color: #596343;
+}
+.breakdown [data-source="google"] {
+  --channel-color: #78581e;
+}
+.breakdown [data-source="bing"] {
+  --channel-color: #7b6543;
+}
+.breakdown [data-source="chatgpt"] {
+  --channel-color: #48583b;
+}
+.breakdown [data-source="perplexity"] {
+  --channel-color: #5a6656;
+}
+.breakdown [data-source="gemini"] {
+  --channel-color: #765771;
+}
+.breakdown [data-source="claude"] {
+  --channel-color: #975e45;
+}
+.breakdown [data-source="email"] {
+  --channel-color: #7b5360;
+}
+.breakdown [data-source="offline"] {
+  --channel-color: #77584e;
+}
+.breakdown [data-source="other"] {
+  --channel-color: var(--muted);
 }
 
 .breakdownShare {
@@ -340,6 +592,10 @@
   font-weight: 700;
 }
 
+.breakdownTotal .breakdownName {
+  font-weight: inherit;
+}
+
 .breakdownTotal .breakdownShare,
 .breakdownTotal .breakdownRevenue {
   color: var(--ink);
@@ -351,5 +607,29 @@
   }
   .breakdownRevenue {
     grid-column: 2 / -1;
+  }
+}
+
+@supports (grid-template-columns: subgrid) {
+  .breakdown {
+    grid-template-columns: minmax(0, 1fr) repeat(3, max-content);
+    column-gap: 14px;
+  }
+
+  .breakdown li {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  @media (max-width: 560px) {
+    .breakdown {
+      grid-template-columns: minmax(0, 1fr) repeat(2, max-content);
+    }
+  }
+}
+
+@media (max-width: 360px) {
+  .metricSwitch span {
+    padding-inline: 8px;
   }
 }

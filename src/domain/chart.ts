@@ -39,34 +39,31 @@ const digitPx = tickFontPx * 0.62;
 /** Room a `10.11` label needs before its neighbour starts touching it. */
 const labelPitch = 58;
 /** Never more dates than this, however wide the panel gets. */
-const maxAxisLabels = 10;
+const maxAxisLabels = 14;
 /**
  * Calendar steps the time axis is allowed to use. A step staff can name —
  * every fifth or tenth day — reads far better than "every third bucket,
  * because that is what fitted".
  */
-const labelDaySteps = [1, 2, 5, 10, 15, 30];
+const labelDaySteps = [1, 3, 5, 10, 15, 30, 60];
 
 const targetSteps = 5;
 const stepChoices = [1, 2, 5, 10];
 
 export type Scale = { ceiling: number; step: number; values: number[] };
 
-/**
- * A scale staff can read: whole units, a round step, four to six lines.
- * Thirty steps by 10, a hundred by 20 — never by 6.5.
- */
+// A single order keeps a second whole interval for headroom.
 export function niceScale(peak: number): Scale {
   if (peak <= 0) return { ceiling: 4, step: 1, values: [0, 1, 2, 3, 4] };
-  const rough = peak / targetSteps;
+  const top = Math.max(2, peak);
+  const rough = Math.max(1, top / targetSteps);
   const magnitude = 10 ** Math.floor(Math.log10(rough));
   const step =
     (stepChoices.find((choice) => choice * magnitude >= rough) ?? 10) *
     magnitude;
-  const ceiling = Math.ceil(peak / step) * step;
+  const ceiling = Math.ceil(top / step) * step;
   const values: number[] = [];
-  for (let value = 0; value <= ceiling + step / 2; value += step)
-    values.push(Math.round(value));
+  for (let value = 0; value <= ceiling; value += step) values.push(value);
   return { ceiling, step, values };
 }
 
@@ -220,24 +217,24 @@ export function calendarAxisLabels(
   );
   const stepDays =
     labelDaySteps.find(
-      (step) => step % bucketDays === 0 && Math.ceil(totalDays / step) <= fit,
+      (step) =>
+        step >= (totalDays >= 50 ? 5 : totalDays >= 25 ? 3 : 1) &&
+        Math.ceil(totalDays / step) <= fit,
     ) ?? totalDays;
-  const every = Math.max(1, Math.round(stepDays / bucketDays));
-  const chosen = new Set<number>([last]);
-  for (let index = 0; index < last; index += every) chosen.add(index);
-  return [...chosen]
-    .sort((a, b) => a - b)
-    .filter(
-      (index, position, all) =>
-        index === last ||
-        all[position + 1] === undefined ||
-        x(all[position + 1]!) - x(index) >= labelPitch * 0.75,
-    )
-    .map((index) => ({
+  const lastDay = last * bucketDays;
+  const offsets = [0];
+  for (let day = stepDays; day < lastDay; day += stepDays) {
+    if (x(last) - x(day / bucketDays) >= labelPitch * 0.75) offsets.push(day);
+  }
+  offsets.push(lastDay);
+  return offsets.map((offset) => {
+    const index = offset / bucketDays;
+    const date = new Date(asDate(buckets[0]!.firstDay));
+    date.setUTCDate(date.getUTCDate() + offset);
+    return {
       index,
       x: x(index),
-      // The axis names the day a bucket opens; a bucket covering several days
-      // spells them all out in the readout, where there is room.
-      text: axisDate(buckets[index]!.firstDay),
-    }));
+      text: axisDate(date.toISOString().slice(0, 10)),
+    };
+  });
 }
