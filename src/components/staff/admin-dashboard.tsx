@@ -6,14 +6,7 @@ import { StaffHeading } from "./staff-heading";
 import styles from "./staff.module.css";
 
 const copy = staffCopy.dashboard;
-/**
- * Orders and new orders are no longer placeholders — the trend chart above
- * carries both, over a time axis these cards never had. What is left is the
- * traffic reporting still to be built.
- */
 const reports = [
-  { title: copy.visits, icon: "visits" },
-  { title: copy.campaigns, icon: "utm" },
   { title: copy.regions, icon: "regions" },
   { title: copy.countries, icon: "countries" },
 ] as const;

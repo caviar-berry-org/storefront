@@ -16,31 +16,7 @@
 }
 
 .periodTabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.periodTabs button {
-  min-height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.periodTabs button[aria-pressed="true"] {
-  border-color: var(--gold);
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.periodTabs button:disabled {
-  opacity: 0.55;
-  cursor: default;
+  composes: periodTabs from "./seo/seo.module.css";
 }
 
 .range,
@@ -167,9 +143,9 @@
 
 /* Dashed, so the rails read as scaffolding and never compete with a line. */
 .grid {
-  stroke: var(--border);
+  stroke: color-mix(in srgb, var(--muted) 28%, var(--border));
   stroke-width: 1;
-  stroke-dasharray: 2 5;
+  stroke-dasharray: 3 4;
 }
 
 .guide {
@@ -319,7 +295,7 @@
 .breakdown {
   display: grid;
   gap: 2px;
-  margin: 10px 0 0;
+  margin: 7px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -329,7 +305,7 @@
   grid-template-columns: 10px minmax(0, 1fr) minmax(3rem, auto) 3.5rem;
   align-items: baseline;
   gap: 10px;
-  padding: 7px 4px;
+  padding: 5px 4px;
   border-bottom: 1px solid var(--border);
   font-size: 0.8rem;
 }
@@ -373,5 +349,18 @@
 @media (max-width: 640px) {
   .breakdown li {
     grid-template-columns: 10px minmax(0, 1fr) minmax(2.5rem, auto) 3rem;
+  }
+}
+
+.lines g[data-emphasis="active"] .line {
+  stroke-width: 3;
+  filter: brightness(0.8);
+}
+.lines g[data-emphasis="muted"] {
+  opacity: 0.35;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lines g {
+    transition: opacity 140ms ease;
   }
 }

@@ -9,6 +9,8 @@ import { requireStaffSession } from "@/lib/server/staff-session";
 
 import { loadDashboardPayments } from "./analytics-actions";
 
+import { loadTraffic } from "./traffic-action";
+
 export const metadata = {
   title: `${staffCopy.sections.overview} | ${staffCopy.brand}`,
 };
@@ -25,7 +27,12 @@ export default async function AdminPage() {
       // The panel counts nothing until a staff member asks, and keeps every
       // window it has already fetched, so switching back costs no request.
       trend={<OrdersTrendPanel />}
-      analytics={<DashboardAnalytics loadAction={loadDashboardPayments} />}
+      analytics={
+        <DashboardAnalytics
+          loadAction={loadDashboardPayments}
+          trafficAction={loadTraffic}
+        />
+      }
     />
   );
 }

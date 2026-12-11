@@ -15,7 +15,10 @@ export type PaymentReportRow = {
   totalMinor?: number;
   source?: unknown;
   demo?: boolean;
-  lines?: readonly Pick<OrderLine, "productId">[];
+  lines?: readonly (Pick<OrderLine, "productId"> &
+    Partial<
+      Pick<OrderLine, "variantId" | "quantity" | "name" | "weightGrams">
+    >)[];
 };
 
 export function closedCalendarWindow(period: PaymentPeriod, now = Date.now()) {
@@ -37,6 +40,11 @@ export function summarizePayments(
   const days = new Map(
     window.days.map((day) => [day.firstDay, new Map<Source, Tally>()]),
   );
+  const purchases = new Map<
+    string,
+    { sku: string; name: string; units: number }[]
+  >();
+  const missingSkuDays = new Set<string>();
   let incomplete = false;
   for (const row of rows) {
     if (row.status !== "paid" || row.demo) continue;
@@ -55,7 +63,28 @@ export function summarizePayments(
       continue;
     }
     if (row.paidAt! < window.from || row.paidAt! >= window.to) continue;
-    const bucket = days.get(kyivDay(row.paidAt!))!;
+    const date = kyivDay(row.paidAt!);
+    const items = purchases.get(date) ?? [];
+    for (const line of row.lines) {
+      if (
+        !line.variantId ||
+        !Number.isSafeInteger(line.quantity) ||
+        line.quantity! <= 0
+      ) {
+        missingSkuDays.add(date);
+        continue;
+      }
+      items.push({
+        sku: line.variantId,
+        name:
+          line.name && line.weightGrams
+            ? line.name + " · " + line.weightGrams + " г"
+            : line.variantId,
+        units: line.quantity!,
+      });
+    }
+    purchases.set(date, items);
+    const bucket = days.get(date)!;
     const source = isUtmSource(row.source) ? row.source : "unmarked";
     const tally = bucket.get(source) ?? { count: 0, totalMinor: 0 };
     tally.count++;
@@ -67,7 +96,16 @@ export function summarizePayments(
     let count = 0;
     let totalMinor = 0;
     const sources = new Map<Source, Tally>();
+    const packs = new Map<
+      string,
+      { sku: string; name: string; units: number }
+    >();
     const series = window.days.slice(-period).map((day) => {
+      for (const item of purchases.get(day.firstDay) ?? []) {
+        const pack = packs.get(item.sku);
+        if (pack) pack.units += item.units;
+        else packs.set(item.sku, { ...item });
+      }
       let dailyCount = 0;
       let dailyTotal = 0;
       for (const [source, tally] of days.get(day.firstDay)!) {
@@ -85,6 +123,8 @@ export function summarizePayments(
     return {
       count,
       totalMinor,
+      packs: [...packs.values()],
+      packsPartial: series.some((day) => missingSkuDays.has(day.firstDay)),
       known: count - (sources.get("unmarked")?.count ?? 0),
       series,
       sources: [...sources]

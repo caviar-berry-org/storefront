@@ -150,6 +150,7 @@ function ChartSheet({
   children?: ReactNode;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [closeGroups, setCloseGroups] = useState<string[]>([]);
   const svg = useRef<SVGSVGElement>(null);
 
   const track = useCallback(
@@ -167,6 +168,13 @@ function ChartSheet({
           nearest = column.index;
         }
       }
+      const point = new DOMPoint(x, event.clientY - box.top);
+      const groups = Array.from(
+        event.currentTarget.querySelectorAll<SVGPathElement>("path[data-hit]"),
+      )
+        .filter((path) => path.isPointInStroke(point))
+        .map((path) => path.dataset.hit!);
+      setCloseGroups(groups);
       setHover(nearest);
     },
     [model],
@@ -187,6 +195,28 @@ function ChartSheet({
           "{count}",
           String(model.columns.length),
         )}
+        tabIndex={lines ? 0 : undefined}
+        onFocus={() => {
+          setCloseGroups([]);
+          setHover(0);
+        }}
+        onBlur={() => setHover(null)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setHover(null);
+          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+          event.preventDefault();
+          setCloseGroups([]);
+          setHover((index) =>
+            Math.max(
+              0,
+              Math.min(
+                model.columns.length - 1,
+                (index ?? 0) + (event.key === "ArrowRight" ? 1 : -1),
+              ),
+            ),
+          );
+        }}
+        onPointerDown={lines ? track : undefined}
         onPointerMove={lines ? track : undefined}
         onPointerLeave={lines ? () => setHover(null) : undefined}
       >
@@ -256,8 +286,26 @@ function ChartSheet({
         {lines && (
           <g key={period} className={styles.lines}>
             {model.series.map((line) => (
-              <g key={line.group} data-group={line.group}>
+              <g
+                key={line.group}
+                data-group={line.group}
+                data-emphasis={
+                  hover !== null && closeGroups.length
+                    ? closeGroups.includes(line.group)
+                      ? "active"
+                      : "muted"
+                    : undefined
+                }
+              >
                 <path d={line.path} className={styles.line} />
+                <path
+                  d={line.path}
+                  data-hit={line.group}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  pointerEvents="none"
+                />
                 {hover !== null && line.points[hover] && (
                   <circle
                     cx={line.points[hover]!.x}
@@ -346,7 +394,10 @@ export function OrdersTrendPanel() {
 
   const data = loaded[period];
   const model = useMemo(
-    () => (data ? orderTrendModel(data.buckets, width || assumedWidth) : null),
+    () =>
+      data
+        ? orderTrendModel(data.buckets, width || assumedWidth, chartHeight - 12)
+        : null,
     [data, width],
   );
   // The dates come from the same pure window function the server counts over,
@@ -354,7 +405,10 @@ export function OrdersTrendPanel() {
   // only once the container has been measured, which is also the first moment
   // the client is past hydration and may read the clock.
   const skeleton = useMemo(
-    () => (width ? orderTrendModel(emptyTrendBuckets(period), width) : null),
+    () =>
+      width
+        ? orderTrendModel(emptyTrendBuckets(period), width, chartHeight - 12)
+        : null,
     [period, width],
   );
   const sheet = model ?? skeleton;
@@ -403,7 +457,7 @@ export function OrdersTrendPanel() {
         ) : (
           <div
             className={styles.placeholder}
-            style={{ blockSize: `${chartHeight}px` }}
+            style={{ blockSize: `${chartHeight - 12}px` }}
           />
         )}
         {busy && model && (

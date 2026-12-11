@@ -80,3 +80,36 @@ test("the report authorizes staff before accessing the server snapshot", async (
   assert.deepEqual(await loadDashboardPayments(), { at: 42 });
   assert.equal(reads, 1);
 });
+
+test("paid pack quantities share a single payment cohort across both calendar windows", () => {
+  const window = closedCalendarWindow(30);
+  const paid = {
+    paidAt: window.to - 1,
+    status: "paid",
+    totalMinor: 9700,
+    lines: [
+      {
+        productId: "trout",
+        variantId: "trout-100",
+        quantity: 3,
+        name: "Форель",
+        weightGrams: 100,
+      },
+    ],
+  };
+  const result = summarizePayments(
+    [
+      paid,
+      { ...paid, paidAt: window.from },
+      { ...paid, status: "refunded" },
+      { ...paid, paidAt: window.from, lines: [{ productId: "legacy" }] },
+    ],
+    window,
+  );
+  assert.deepEqual(result.periods[7].packs, [
+    { sku: "trout-100", name: "Форель · 100 г", units: 3 },
+  ]);
+  assert.equal(result.periods[30].packs[0]?.units, 6);
+  assert.equal(result.periods[30].packsPartial, true);
+  assert.equal(result.periods[7].packsPartial, false);
+});

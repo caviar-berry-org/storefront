@@ -42,7 +42,7 @@ const readWindow = unstable_cache(
     return { periods: summary.periods, to: window.to, at: Date.now() };
   },
   [
-    "staff-payment-report-v1",
+    "staff-payment-report-v2",
     process.env.APP_ENV ?? "",
     process.env.FIREBASE_PROJECT_ID ?? "",
   ],
