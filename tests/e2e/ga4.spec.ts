@@ -3,6 +3,7 @@ import { tracking } from "../../src/content/tracking";
 import { consentCookie, serializeConsent } from "../../src/domain/consent";
 import { initialCaviar } from "../../src/lib/catalog-fixtures";
 import { CART_KEY } from "../../src/domain/cart";
+import { chooseBranch, mockDelivery } from "./delivery-fixture";
 
 const { origin, measurementId } = tracking.google;
 const optOut = `ga-disable-${measurementId}`;
@@ -89,6 +90,101 @@ async function events(page: Page, name: string) {
   return (await commands(page))
     .filter(([command, event]) => command === "event" && event === name)
     .map(([, , payload]) => payload);
+}
+
+for (const responds of [true, false]) {
+  test(`checkout ${responds ? "awaits delayed purchase identifiers" : "continues when purchase identifiers are unavailable"}`, async ({
+    page,
+    context,
+  }) => {
+    test.skip(
+      process.env.CAVIAR_GA4_PURCHASE_SMOKE !== "1",
+      "Requires the local purchase flag and a dummy secret.",
+    );
+    const grant = "a".repeat(32);
+    await context.addCookies([
+      {
+        name: consentCookie,
+        value: encodeURIComponent(
+          serializeConsent({
+            version: tracking.consentVersion,
+            decidedAt: Date.now(),
+            analytics: true,
+            marketing: false,
+            purchaseGrant: grant,
+          }),
+        ),
+        url: origin,
+      },
+    ]);
+    await page.addInitScript((key) => {
+      localStorage.setItem(
+        key,
+        JSON.stringify([{ variantId: "hybrid-50", quantity: 1 }]),
+      );
+    }, CART_KEY);
+    await mockDelivery(page);
+    await page.route("https://www.googletagmanager.com/gtag/js?**", (route) =>
+      route.fulfill({
+        contentType: "application/javascript",
+        body: `
+          const queue = window.dataLayer;
+          const push = queue.push.bind(queue);
+          queue.push = (...entries) => {
+            for (const entry of entries) {
+              if (entry[0] !== "get") continue;
+              const started = performance.now();
+              const reply = () => setTimeout(
+                () => entry[3](entry[2] === "client_id" ? "12345.67890" : 1796990000),
+                Math.max(0, 850 - (performance.now() - started)),
+              );
+              document.addEventListener("release-ga4-identifiers", reply, { once: true });
+            }
+            return push(...entries);
+          };
+        `,
+      }),
+    );
+    await page.route(`${origin}/api/checkout`, (route) =>
+      route.fulfill({ status: 503, json: { code: "CHECKOUT_UNAVAILABLE" } }),
+    );
+    await page.goto(`${origin}/en`);
+    await page.locator("#hdr").getByRole("button", { name: /Cart/ }).click();
+    await page
+      .locator("#cart")
+      .getByRole("button", { name: "Place order" })
+      .click();
+    const checkout = page.locator("#checkout");
+    await checkout.getByLabel("Full name").fill("Test Shopper");
+    await checkout.getByLabel("Phone number").fill("098 111 22 33");
+    await checkout
+      .getByLabel("Email", { exact: true })
+      .fill("shopper@example.com");
+    await chooseBranch(checkout);
+    await checkout.getByRole("checkbox").check();
+
+    const posted = page.waitForRequest(`${origin}/api/checkout`);
+    await checkout.locator("button[type=submit]").click();
+    if (responds) {
+      await expect(checkout.locator("form")).toHaveAttribute(
+        "aria-busy",
+        "true",
+      );
+      await page.evaluate(() =>
+        document.dispatchEvent(new Event("release-ga4-identifiers")),
+      );
+    }
+    const request = await posted;
+    expect(request.postDataJSON().purchase).toEqual(
+      responds
+        ? { grant, clientId: "12345.67890", sessionId: 1796990000 }
+        : undefined,
+    );
+    await expect(checkout.locator("form")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+  });
 }
 
 test("attributes a tagged landing only on the first view after analytics consent", async ({

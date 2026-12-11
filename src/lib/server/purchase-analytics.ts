@@ -24,6 +24,31 @@ type PurchaseContext = NonNullable<ReturnType<typeof purchaseIdentifiers>> & {
   capturedAt: number;
 };
 
+type PurchaseSkipReason =
+  | "disabled"
+  | "grant_missing"
+  | "identifiers_missing"
+  | "context_missing"
+  | "context_invalid"
+  | "context_unavailable"
+  | "order_unavailable"
+  | "origin_mismatch"
+  | "payment_not_confirmed"
+  | "payment_timestamp_invalid"
+  | "delivery_window_expired"
+  | "items_ineligible"
+  | "already_attempted"
+  | "request_aborted"
+  | "rate_limited"
+  | "processing_failed";
+
+export function logPurchaseSkip(
+  stage: "checkout" | "receipt" | "delivery",
+  reason: PurchaseSkipReason,
+) {
+  console.info(`[ga4.purchase] skipped ${stage} ${reason}`);
+}
+
 export function purchaseAnalyticsSecret(
   env: Record<string, string | undefined> = process.env,
 ) {
@@ -126,26 +151,29 @@ export async function deliverPurchase(
   const claim = ref.collection("analytics").doc("purchase");
   const purchase = await db.runTransaction(async (tx) => {
     const order = orderData(await tx.get(ref));
-    if (
-      signal.aborted ||
-      !canAccessOrder(order, accessKey) ||
-      order.createdAt !== context.capturedAt ||
-      order.payment.status !== "paid"
-    )
-      return null;
+    if (signal.aborted) return "request_aborted" as const;
+    if (!canAccessOrder(order, accessKey)) return "order_unavailable" as const;
+    if (order.createdAt !== context.capturedAt)
+      return "context_invalid" as const;
+    if (order.payment.status !== "paid")
+      return "payment_not_confirmed" as const;
     const { paidAt } = order.payment;
     const now = Date.now();
     if (
       !paidAt ||
       !Number.isSafeInteger(paidAt) ||
       paidAt < context.capturedAt ||
-      paidAt > now ||
+      paidAt > now
+    )
+      return "payment_timestamp_invalid" as const;
+    if (
       now - paidAt >= 72 * hour ||
       now >= context.capturedAt + purchaseContextMaxAge * 1000
     )
-      return null;
+      return "delivery_window_expired" as const;
     const params = purchaseEcommerce(order);
-    if (!params || (await tx.get(claim)).exists) return null;
+    if (!params) return "items_ineligible" as const;
+    if ((await tx.get(claim)).exists) return "already_attempted" as const;
     const sessionStart = (context.sessionId ?? 0) * 1000;
     const sessionMatches =
       sessionStart > 0 &&
@@ -168,7 +196,9 @@ export async function deliverPurchase(
       ],
     };
   });
-  if (!purchase || signal.aborted) return;
+  if (typeof purchase === "string")
+    return logPurchaseSkip("delivery", purchase);
+  if (signal.aborted) return logPurchaseSkip("delivery", "request_aborted");
   const url = new URL("https://www.google-analytics.com/mp/collect");
   url.searchParams.set("measurement_id", tracking.google.measurementId);
   url.searchParams.set("api_secret", secret);

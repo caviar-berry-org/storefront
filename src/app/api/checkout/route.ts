@@ -33,6 +33,7 @@ import { ownerTicket, repeatLead } from "@/lib/server/notify/ticket";
 import { ownerOrderFields } from "@/lib/server/mail/templates";
 import { deliverOrderNotifications } from "@/lib/server/orders/notifications";
 import {
+  logPurchaseSkip,
   purchaseAnalyticsSecret,
   purchaseConsent,
   purchaseContextMaxAge,
@@ -170,26 +171,35 @@ export async function POST(request: Request) {
     });
     // An earlier request created it: same idempotency key, same cart.
     const replayed = "replayed" in order;
-    if (!replayed && input.data.purchase) {
+    if (!replayed && request.headers.get("origin") === tracking.google.origin) {
       try {
         const secret = purchaseAnalyticsSecret();
-        const grant = purchaseConsent(jar.get(consentCookie)?.value);
-        const token =
-          secret &&
-          grant &&
-          request.headers.get("origin") === tracking.google.origin
-            ? sealPurchaseContext(secret, order, grant, input.data.purchase)
-            : undefined;
-        if (token)
-          jar.set(purchaseCookieName(order.id), token, {
-            httpOnly: true,
-            secure: true,
-            sameSite: "lax",
-            path: purchasePath(order.id),
-            maxAge: purchaseContextMaxAge,
-          });
+        if (!secret) logPurchaseSkip("checkout", "disabled");
+        else {
+          const grant = purchaseConsent(jar.get(consentCookie)?.value);
+          if (!grant) logPurchaseSkip("checkout", "grant_missing");
+          else if (!input.data.purchase)
+            logPurchaseSkip("checkout", "identifiers_missing");
+          else {
+            const token = sealPurchaseContext(
+              secret,
+              order,
+              grant,
+              input.data.purchase,
+            );
+            if (token)
+              jar.set(purchaseCookieName(order.id), token, {
+                httpOnly: true,
+                secure: true,
+                sameSite: "lax",
+                path: purchasePath(order.id),
+                maxAge: purchaseContextMaxAge,
+              });
+            else logPurchaseSkip("checkout", "context_invalid");
+          }
+        }
       } catch {
-        console.warn("GA4 purchase context unavailable");
+        logPurchaseSkip("checkout", "context_unavailable");
       }
     }
     after(async () => {

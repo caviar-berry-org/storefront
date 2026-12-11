@@ -177,6 +177,65 @@ function purchaseHarness(
   return { analytics, token, context, report };
 }
 
+test("checkout logs a missing purchase grant or identifiers and still creates the invoice", async (t) => {
+  const f = fixture();
+  const analytics = serverModule<
+    typeof import("../../src/lib/server/purchase-analytics.ts")
+  >("src/lib/server/purchase-analytics.ts", f.mocks);
+  const cookieValues = new Map<string, string>();
+  const { POST } = serverModule<
+    typeof import("../../src/app/api/checkout/route.ts")
+  >("src/app/api/checkout/route.ts", {
+    ...f.mocks,
+    "next/server": { after: () => {} },
+    "next/headers": {
+      cookies: async () => ({
+        get: (name: string) => ({ value: cookieValues.get(name) }),
+        set: () => {},
+      }),
+    },
+    "@/lib/server/purchase-analytics": {
+      ...analytics,
+      purchaseAnalyticsSecret: () => purchaseSecret,
+    },
+  });
+  const diagnostics = t.mock.method(console, "info", () => {});
+  const origin = tracking.google.origin;
+  const checkout = () =>
+    POST(
+      new Request(`${origin}/api/checkout`, {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "idempotency-key": randomUUID(),
+        },
+        body: JSON.stringify(f.input),
+      }),
+    );
+
+  assert.equal((await checkout()).status, 201);
+  cookieValues.set(
+    consentCookie,
+    serializeConsent({
+      version: tracking.consentVersion,
+      decidedAt: Date.now(),
+      analytics: true,
+      marketing: false,
+      purchaseGrant,
+    }),
+  );
+  assert.equal((await checkout()).status, 201);
+  assert.equal(f.invoices(), 2);
+  assert.deepEqual(
+    diagnostics.mock.calls.map(({ arguments: args }) => args),
+    [
+      ["[ga4.purchase] skipped checkout grant_missing"],
+      ["[ga4.purchase] skipped checkout identifiers_missing"],
+    ],
+  );
+});
+
 test("purchase endpoint requires a current grant from the browser that placed the order", async (t) => {
   const f = fixture();
   const key = randomUUID();
@@ -229,9 +288,10 @@ test("purchase endpoint requires a current grant from the browser that placed th
     "fetch",
     async () => new Response(null, { status: 204 }),
   );
-  const post = (source: string = origin) =>
+  const diagnostics = t.mock.method(console, "info", () => {});
+  const post = (source: string = origin, target: string = origin) =>
     POST(
-      new Request(origin + "/api/orders/" + order.id + "/purchase", {
+      new Request(target + "/api/orders/" + order.id + "/purchase", {
         method: "POST",
         headers: { origin: source },
       }),
@@ -254,12 +314,23 @@ test("purchase endpoint requires a current grant from the browser that placed th
   cookies.set(consentCookie, grant(purchaseGrant));
   assert.equal((await post("https://elsewhere.example")).status, 204);
   assert.equal(http.mock.callCount(), 0);
+  assert.equal((await post(origin, "https://elsewhere.example")).status, 204);
+  assert.equal(http.mock.callCount(), 0);
   cookies.delete(analytics.purchaseCookieName(order.id));
   assert.equal((await post()).status, 204);
   assert.equal(http.mock.callCount(), 0);
   cookies.set(analytics.purchaseCookieName(order.id), token);
   assert.equal((await post()).status, 204);
   assert.equal(http.mock.callCount(), 1);
+  assert.deepEqual(
+    diagnostics.mock.calls.map(({ arguments: args }) => args),
+    [
+      ["[ga4.purchase] skipped receipt grant_missing"],
+      ["[ga4.purchase] skipped receipt context_invalid"],
+      ["[ga4.purchase] skipped receipt origin_mismatch"],
+      ["[ga4.purchase] skipped receipt context_missing"],
+    ],
+  );
 });
 
 test("purchase requires a paid snapshot after racing mono reports and sends once even if GA4 fails", async (t) => {
@@ -270,6 +341,7 @@ test("purchase requires a paid snapshot after racing mono reports and sends once
   const http = t.mock.method(globalThis, "fetch", async () => {
     throw new Error("Synthetic timeout");
   });
+  const diagnostics = t.mock.method(console, "info", () => {});
   await report();
   assert.equal(http.mock.callCount(), 0);
   await f.payment.ensureInvoice(order);
@@ -293,6 +365,14 @@ test("purchase requires a paid snapshot after racing mono reports and sends once
     1,
   );
   assert.equal(http.mock.callCount(), 1);
+  assert.deepEqual(
+    diagnostics.mock.calls.map(({ arguments: args }) => args),
+    [
+      ["[ga4.purchase] skipped delivery payment_not_confirmed"],
+      ["[ga4.purchase] skipped delivery already_attempted"],
+      ["[ga4.purchase] skipped delivery already_attempted"],
+    ],
+  );
   assert.deepEqual(f.rows.get(path), paid);
   const [url, init] = http.mock.calls[0]!.arguments as unknown as [
     URL,

@@ -91,9 +91,7 @@ export function Checkout() {
   const analyticsPage = useEcommercePage();
   const analytics = useRef<{
     grant: string;
-    identifiers: NonNullable<
-      Awaited<ReturnType<typeof readPurchaseIdentifiers>>
-    >;
+    lookup: ReturnType<typeof readPurchaseIdentifiers>;
   } | null>(null);
   const {
     lines,
@@ -120,15 +118,15 @@ export function Checkout() {
   useEffect(() => {
     if (!purchaseGrant || !analyticsPage) return;
     const controller = new AbortController();
-    void readPurchaseIdentifiers(purchaseGrant, controller.signal).then(
-      (identifiers) => {
-        if (identifiers && !controller.signal.aborted)
-          analytics.current = { grant: purchaseGrant, identifiers };
-      },
-    );
+    const lookup = readPurchaseIdentifiers(purchaseGrant, controller.signal);
+    analytics.current = { grant: purchaseGrant, lookup };
+    void lookup.then((identifiers) => {
+      if (!identifiers && analytics.current?.lookup === lookup)
+        analytics.current = null;
+    });
     return () => {
       controller.abort();
-      analytics.current = null;
+      if (analytics.current?.lookup === lookup) analytics.current = null;
     };
   }, [analyticsPage, purchaseGrant]);
   useEffect(() => () => pending.current?.abort(), []);
@@ -197,12 +195,19 @@ export function Checkout() {
       const body = JSON.stringify(order);
       if (attempt.current?.body !== body)
         attempt.current = { body, id: crypto.randomUUID() };
-      const tag = analytics.current;
+      const grant = purchaseAvailable
+        ? getCurrentConsent()?.purchaseGrant
+        : undefined;
+      const lookup = analytics.current;
+      const identifiers = grant
+        ? await (lookup?.grant === grant
+            ? lookup.lookup
+            : readPurchaseIdentifiers(grant, controller.signal))
+        : null;
+      if (controller.signal.aborted) return;
       const purchase =
-        purchaseAvailable &&
-        tag &&
-        getCurrentConsent()?.purchaseGrant === tag.grant
-          ? { ...tag.identifiers, grant: tag.grant }
+        grant && identifiers && getCurrentConsent()?.purchaseGrant === grant
+          ? { ...identifiers, grant }
           : null;
       const { response, result } = await postStorefrontJson(
         "/api/checkout",

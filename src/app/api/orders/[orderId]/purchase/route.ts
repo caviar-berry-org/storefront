@@ -5,6 +5,7 @@ import { sameOrigin } from "@/lib/server/form-request";
 import { clientAddress, spendRequest } from "@/lib/server/rate-limit";
 import {
   deliverPurchase,
+  logPurchaseSkip,
   openPurchaseContext,
   purchaseAnalyticsSecret,
   purchaseConsent,
@@ -20,28 +21,32 @@ export async function POST(
       status: 204,
       headers: { "Cache-Control": "no-store" },
     });
-  if (
-    !sameOrigin(request) ||
-    request.headers.get("origin") !== tracking.google.origin
-  )
-    return done();
-  const secret = purchaseAnalyticsSecret();
+  if (request.headers.get("origin") !== tracking.google.origin) return done();
   const { orderId } = await context.params;
-  if (!secret || !/^[a-f\d]{40}$/.test(orderId) || request.signal.aborted)
+  if (!/^[a-f\d]{40}$/.test(orderId)) return done();
+  const skip = (reason: Parameters<typeof logPurchaseSkip>[1]) => {
+    logPurchaseSkip("receipt", reason);
     return done();
+  };
+  if (!sameOrigin(request)) return skip("origin_mismatch");
+  const secret = purchaseAnalyticsSecret();
+  if (!secret) return skip("disabled");
+  if (request.signal.aborted) return skip("request_aborted");
   if (
     spendRequest(`purchase:${clientAddress(request)}`, {
       limit: 30,
       windowMs: 60_000,
     })
   )
-    return done();
+    return skip("rate_limited");
   try {
     const jar = await cookies();
     const grant = purchaseConsent(jar.get(consentCookie)?.value);
     const token = jar.get(purchaseCookieName(orderId))?.value;
     const key = jar.get(`ucb-order-${orderId}`)?.value;
-    if (!grant || !token || !key || key.length > 100) return done();
+    if (!grant) return skip("grant_missing");
+    if (!key || key.length > 100) return skip("order_unavailable");
+    if (!token) return skip("context_missing");
     const purchase = openPurchaseContext(
       secret,
       orderId,
@@ -49,10 +54,10 @@ export async function POST(
       token,
       Date.now(),
     );
-    if (purchase)
-      await deliverPurchase(orderId, key, purchase, secret, request.signal);
+    if (!purchase) return skip("context_invalid");
+    await deliverPurchase(orderId, key, purchase, secret, request.signal);
   } catch {
-    console.warn("GA4 purchase unavailable");
+    return skip("processing_failed");
   }
   return done();
 }
