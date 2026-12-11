@@ -34,6 +34,7 @@ for (const locale of ["ua", "en"] as const) {
 
     await page.goto(path);
     const productMetadata = await metadata();
+    await expect(page.locator(".pp-more h2 > button")).toHaveCount(4);
     const productName = (await page.locator("h1").textContent())!;
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href",
@@ -41,12 +42,17 @@ for (const locale of ["ua", "en"] as const) {
     );
 
     await page.goto(`/${locale}`);
+    const heroHeading = page.getByRole("heading", { level: 1 });
+    await expect(heroHeading).toContainText(
+      locale === "ua" ? /ікра/i : /caviar/i,
+    );
     const homeMetadata = await metadata();
     await page.locator(`#ikra .cc-foot a[href="${path}"]`).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     const dialog = page.getByRole("dialog", { name: productName });
     await expect(dialog).toBeVisible();
     await expect.poll(metadata).toEqual(productMetadata);
+    await expect(dialog.locator("h3 > button")).toHaveCount(4);
     await expect(
       dialog.getByRole("heading", { level: 2, name: productName }),
     ).toBeVisible();
@@ -348,6 +354,13 @@ test("an article declares its dates, its author and its own preview", async ({
   const article = graph.find((item) => item["@type"] === "Article")!;
   expect(article.datePublished).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(article.dateModified).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(html).toContain('property="og:type" content="article"');
+  expect(html).toContain(
+    `property="article:published_time" content="${article.datePublished}"`,
+  );
+  expect(html).toContain(
+    `property="article:modified_time" content="${article.dateModified}"`,
+  );
   expect(article.author).toEqual(article.publisher);
   expect(article.image).toMatch(/journal-sturgeon-species\.jpg$/);
   const h1 = html

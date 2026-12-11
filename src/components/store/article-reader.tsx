@@ -121,7 +121,7 @@ export function ArticleReader({
           {post.t}
         </h2>
         <div className="rd-txt grid max-w-[62ch] gap-3.5 text-base leading-[1.65] font-normal max-[640px]:text-[17px]">
-          <ArticleBody blocks={article.blocks} t={t} />
+          <ArticleBody heading="h3" blocks={article.blocks} t={t} />
         </div>
         <StorefrontLink
           className={`b-btn ${ui.bBtn} mt-2 max-[640px]:w-full`}

@@ -63,7 +63,7 @@ export function pageMetadata(
       card: "summary_large_image",
       title,
       description,
-      images: images.map(({ url }) => url),
+      images,
     },
   };
 }

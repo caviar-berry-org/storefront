@@ -34,16 +34,18 @@ export function HeroSection({ locale }: { locale: Locale }) {
           <div
             className={`hb-text max-w-[min(860px,_100%)] grid gap-[14px] [justify-items:start]`}
           >
-            <SplitText
-              as="h1"
-              className={`hb-h1 [font-family:var(--b-cond)] font-normal uppercase text-[clamp(40px,_4.6vw,_84px)] leading-[1.04] [text-wrap:balance] tracking-[0.03em]`}
-            >
-              {t("page.text1")}
-            </SplitText>
-            <SplitText as="p" className="slogan2 hb-sub">
-              <span className="max-[640px]:block">{`${t("hero.slogan1")} `}</span>
-              <span className="max-[640px]:block">{t("hero.slogan2")}</span>
-            </SplitText>
+            <h1 className="grid justify-self-stretch justify-items-start gap-[inherit]">
+              <SplitText
+                as="span"
+                className={`hb-h1 [font-family:var(--b-cond)] font-normal uppercase text-[clamp(40px,_4.6vw,_84px)] leading-[1.04] [text-wrap:balance] tracking-[0.03em]`}
+              >
+                {t("page.text1")}
+              </SplitText>{" "}
+              <SplitText as="span" className="slogan2 hb-sub">
+                <span className="max-[640px]:block">{`${t("hero.slogan1")} `}</span>
+                <span className="max-[640px]:block">{t("hero.slogan2")}</span>
+              </SplitText>
+            </h1>
             <StorefrontLink className={`b-link ${ui.bLink}`} section="ikra">
               {t("about.link1")}
               <svg className="arr" viewBox="0 0 22 9" aria-hidden="true">

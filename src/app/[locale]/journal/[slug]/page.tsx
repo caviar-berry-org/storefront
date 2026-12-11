@@ -29,13 +29,22 @@ export async function generateMetadata({ params }: Props) {
   if (!isLocale(locale) || !article) return {};
   const t = getTranslator(locale);
   const title = postsFor(locale)[article.post]?.t ?? t(article.titleKey);
-  return pageMetadata(
+  const metadata = pageMetadata(
     locale,
     title,
     t(article.summaryKey),
     `/journal/${article.slug}`,
     { url: article.cover, width: 1200, height: 630, type: "image/jpeg" },
   );
+  return {
+    ...metadata,
+    openGraph: {
+      ...metadata.openGraph,
+      type: "article" as const,
+      publishedTime: article.published,
+      modifiedTime: article.updated,
+    },
+  };
 }
 
 export default async function JournalPage({ params }: Props) {
@@ -87,7 +96,7 @@ export default async function JournalPage({ params }: Props) {
           </span>
         </figure>
         <div className="rd-txt mt-7 grid max-w-[62ch] gap-3.5 text-base leading-[1.65]">
-          <ArticleBody blocks={article.blocks} t={t} />
+          <ArticleBody heading="h2" blocks={article.blocks} t={t} />
         </div>
         <StorefrontLink
           className={`b-btn ${ui.bBtn} mt-9`}

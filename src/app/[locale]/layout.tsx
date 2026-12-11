@@ -4,6 +4,7 @@ import {
   documentLanguage,
   isLocale,
   locales,
+  localizedPath,
 } from "@/i18n/routing";
 import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
@@ -95,6 +96,11 @@ export default async function RootLayout({
     <html lang={documentLanguage(locale)}>
       <head>
         <SessionSplashStyle />
+        <link
+          rel="privacy-policy"
+          href={localizedPath(locale, "/offer#privacy")}
+        />
+        <link rel="terms-of-service" href={localizedPath(locale, "/offer")} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"

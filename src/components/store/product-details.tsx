@@ -98,6 +98,7 @@ export function ProductDetails({
   const checking = checkingAdd;
   const added = addedUntil !== null;
   const addError = lastAddError;
+  const sectionHeading = Heading === "h1" ? "h2" : "h3";
   const latin = product.latin.trim();
   const firstAvailable = product.variants.findIndex(isVariantAvailable);
   const variant =
@@ -348,7 +349,10 @@ export function ProductDetails({
             )}
           </div>
           <div className={`b-accs pp-more mt-[28px]`}>
-            <Accordion title={t("productDetails.title1")}>
+            <Accordion
+              heading={sectionHeading}
+              title={t("productDetails.title1")}
+            >
               <dl>
                 {[
                   [
@@ -369,13 +373,19 @@ export function ProductDetails({
                   ))}
               </dl>
             </Accordion>
-            <Accordion title={t("productDetails.title2")}>
+            <Accordion
+              heading={sectionHeading}
+              title={t("productDetails.title2")}
+            >
               <p>{product.nutrition}</p>
             </Accordion>
-            <Accordion title={t("productDetails.title3")}>
+            <Accordion
+              heading={sectionHeading}
+              title={t("productDetails.title3")}
+            >
               <p>{product.pairing}</p>
             </Accordion>
-            <Accordion title={t("footer.link1")}>
+            <Accordion heading={sectionHeading} title={t("footer.link1")}>
               <div className="pp-delivery">
                 <div>
                   <b>{t("delivery.text2")}</b>
