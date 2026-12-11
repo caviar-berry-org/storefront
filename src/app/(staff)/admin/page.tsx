@@ -1,10 +1,13 @@
 import { Suspense } from "react";
+import { DashboardAnalytics } from "@/components/staff/dashboard-analytics";
 import { DashboardMetrics } from "@/components/staff/dashboard-metrics";
 import { OrdersTrendPanel } from "@/components/staff/orders-trend";
 import { StaffBusy } from "@/components/staff/staff-feedback";
 import { AdminDashboard } from "@/components/staff/admin-dashboard";
 import { staffCopy } from "@/i18n/staff-uk";
 import { requireStaffSession } from "@/lib/server/staff-session";
+
+import { loadDashboardPayments } from "./analytics-actions";
 
 export const metadata = {
   title: `${staffCopy.sections.overview} | ${staffCopy.brand}`,
@@ -22,6 +25,7 @@ export default async function AdminPage() {
       // The panel counts nothing until a staff member asks, and keeps every
       // window it has already fetched, so switching back costs no request.
       trend={<OrdersTrendPanel />}
+      analytics={<DashboardAnalytics loadAction={loadDashboardPayments} />}
     />
   );
 }

@@ -1,0 +1,294 @@
+.section {
+  margin-block: 24px;
+  min-inline-size: 0;
+}
+
+.section h2,
+.section h3,
+.section h4,
+.section p {
+  margin: 0;
+}
+
+.section > h2 {
+  margin-block-end: 10px;
+}
+
+.surface {
+  composes: card from "./staff.module.css";
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.toolbar,
+.range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.toolbar {
+  min-block-size: 44px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.periods,
+.measure {
+  composes: periodTabs from "./orders-trend.module.css";
+}
+
+.surface[data-open="false"] .reportControl,
+.surface[data-open="false"] .periods {
+  visibility: hidden;
+}
+
+.measure {
+  min-block-size: 37px;
+}
+
+.measure button,
+.periods button {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.measure button:hover,
+.periods button:hover {
+  border-color: var(--gold);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.metrics > div {
+  min-inline-size: 0;
+  min-block-size: 86px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.metrics h4,
+.breakdown h4,
+.title h3 {
+  overflow-wrap: anywhere;
+}
+
+.metrics h4 {
+  min-block-size: 2.5em;
+  font-size: 0.78rem;
+}
+
+.viewport {
+  position: relative;
+  isolation: isolate;
+  min-block-size: 337px;
+  min-inline-size: 0;
+}
+
+.mask,
+.center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 16px;
+}
+
+.mask::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background:
+    linear-gradient(transparent, var(--card) 95%),
+    repeating-linear-gradient(
+      to bottom,
+      var(--border) 0 1px,
+      transparent 1px 49px
+    );
+  opacity: 0.68;
+  pointer-events: none;
+}
+
+.mask > button {
+  position: relative;
+  z-index: 1;
+}
+
+.plot {
+  position: relative;
+  min-block-size: 264px;
+}
+
+.plot svg {
+  display: block;
+  overflow: visible;
+}
+
+.axisLine {
+  stroke: var(--border);
+}
+
+.axisText {
+  fill: var(--muted);
+  font:
+    0.71rem system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.column {
+  fill: var(--gold);
+  transition: fill 160ms ease;
+}
+
+.plot g[data-active="true"] .column {
+  fill: var(--accent-ink);
+}
+
+.texture {
+  stroke: var(--card);
+  stroke-opacity: 0.48;
+}
+
+.targets {
+  display: flex;
+  position: absolute;
+}
+
+.targets button {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.readout {
+  min-block-size: 2.25rem;
+}
+
+.range,
+.readout,
+.coverageNote {
+  color: var(--muted);
+  font-size: 0.77rem;
+}
+
+.range {
+  min-block-size: 2.6rem;
+}
+
+.breakdownSlot {
+  min-block-size: 88px;
+}
+
+.breakdown {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.coverage {
+  display: flex;
+  block-size: 12px;
+  border-radius: 4px;
+  background: var(--surface);
+  overflow: hidden;
+  gap: 2px;
+}
+
+.coverage > span {
+  flex-basis: 0;
+  background: color-mix(
+    in srgb,
+    var(--accent-ink) var(--share-ink),
+    var(--gold)
+  );
+}
+
+.coverage > span[data-unmarked="true"] {
+  background: var(--border);
+}
+
+.details:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 14px;
+  animation: analytics-details-in 180ms ease-out;
+}
+
+.details dl {
+  display: grid;
+  margin: 0;
+}
+
+.details dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 5px 0;
+  border-block-end: 1px solid var(--border);
+}
+
+.details dt,
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.details dd {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.more,
+.retry {
+  composes: toolAction from "./staff.module.css";
+  min-block-size: 44px;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.more {
+  min-inline-size: 44px;
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+}
+
+@keyframes analytics-details-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .column,
+  .periods button,
+  .measure button,
+  .more,
+  .retry {
+    transition: none;
+  }
+
+  .details:not([hidden]) {
+    animation: none;
+  }
+}

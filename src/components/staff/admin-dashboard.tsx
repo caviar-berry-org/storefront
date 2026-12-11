@@ -21,9 +21,11 @@ const reports = [
 export function AdminDashboard({
   metrics,
   trend,
+  analytics,
 }: {
   metrics: ReactNode;
   trend: ReactNode;
+  analytics: ReactNode;
 }) {
   return (
     <>
@@ -33,6 +35,7 @@ export function AdminDashboard({
       />
       {metrics}
       <div className={styles.trendRow}>{trend}</div>
+      {analytics}
       <div className={styles.reportGrid}>
         {reports.map((report) => (
           <ReportCard key={report.icon} {...report} />
