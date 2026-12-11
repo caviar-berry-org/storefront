@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { DashboardAnalytics } from "@/components/staff/dashboard-analytics";
 import { DashboardMetrics } from "@/components/staff/dashboard-metrics";
 import { OrdersTrendPanel } from "@/components/staff/orders-trend";
+import { StaffHeading } from "@/components/staff/staff-heading";
 import { StaffBusy } from "@/components/staff/staff-feedback";
 import { AdminDashboard } from "@/components/staff/admin-dashboard";
 import { staffCopy } from "@/i18n/staff-uk";
@@ -21,7 +22,14 @@ export default async function AdminPage() {
   return (
     <AdminDashboard
       metrics={
-        <Suspense fallback={<StaffBusy />}>
+        <Suspense
+          fallback={
+            <>
+              <StaffHeading title={staffCopy.sections.overview} />
+              <StaffBusy />
+            </>
+          }
+        >
           <DashboardMetrics />
         </Suspense>
       }

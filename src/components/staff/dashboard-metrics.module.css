@@ -56,7 +56,7 @@
 }
 
 .timestamp {
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   color: var(--muted);
   font-size: 0.72rem;
 }

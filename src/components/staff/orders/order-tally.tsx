@@ -42,8 +42,7 @@ export async function OrderTally() {
         {dashboard.dataAsOf}{" "}
         <time dateTime={new Date(counts.at).toISOString()}>
           {kyivDateTime.format(counts.at)}
-        </time>{" "}
-        {dashboard.kyivTime}
+        </time>
       </p>
     </section>
   );

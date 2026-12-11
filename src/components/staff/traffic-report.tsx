@@ -107,8 +107,8 @@ export function TrafficReport({
     1,
     ...ordered.map(([, r]) => Math.max(r.views, r.added, r.units)),
   );
-  const sourceList = useRef<HTMLElement>(null);
-  const packList = useRef<HTMLElement>(null);
+  const sourceList = useRef<HTMLDivElement>(null);
+  const packList = useRef<HTMLDivElement>(null);
   const [previewRows, setPreviewRows] = useState(3);
   useEffect(() => {
     const source = sourceList.current,
@@ -116,7 +116,12 @@ export function TrafficReport({
     const first = packs?.querySelector("li");
     if (!source || !packs || !first) return;
     const measure = () => {
-      if (source.offsetTop !== packs.offsetTop) {
+      if (
+        Math.abs(
+          source.getBoundingClientRect().top -
+            packs.getBoundingClientRect().top,
+        ) > 1
+      ) {
         setPreviewRows(3);
         return;
       }
@@ -235,6 +240,7 @@ export function TrafficReport({
         <AnalyticsList
           heading="h3"
           panelRef={packList}
+          footerDisclosure
           limit={previewRows}
           title="Інтерес до фасувань"
           help="Перегляди й додані одиниці — з GA4 після згоди. Куплені одиниці — з підтверджених оплат. Відсоток порівнює кількості за період. Охоплення джерел різне, тому співвідношення може перевищувати 100 %. 0 — дій не зафіксовано, — дані недоступні, ≥ — відома лише частина."

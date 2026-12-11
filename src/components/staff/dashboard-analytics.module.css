@@ -39,30 +39,15 @@
 .periods {
   composes: periodTabs from "./seo/seo.module.css";
 }
-.mask {
-  position: relative;
-  isolation: isolate;
-  min-height: 154px;
-  display: grid;
-  place-items: center;
-  background:
-    linear-gradient(transparent, var(--card)),
-    repeating-linear-gradient(to bottom, transparent 0 35px, var(--border) 36px);
-}
 .traffic,
 .breakdown {
   display: grid;
   gap: 10px;
   min-width: 0;
 }
-.traffic {
-  padding-block-end: 12px;
-  border-bottom: 1px solid var(--border);
-}
 .panel,
 .list,
-.checkout,
-.metrics > div {
+.checkout {
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -78,8 +63,7 @@
   justify-content: flex-start;
   gap: 14px;
 }
-.details,
-.metrics {
+.details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
@@ -186,9 +170,6 @@
 }
 .chartHeader {
   composes: chartHeader from "./catalog/catalog.module.css";
-}
-.traffic .details {
-  align-items: start;
 }
 @media (pointer: coarse) {
   .strip button {
@@ -333,8 +314,7 @@
   }
   .panel,
   .list,
-  .checkout,
-  .metrics > div {
+  .checkout {
     padding: 9px;
   }
 }
@@ -355,4 +335,126 @@
   width: max-content;
   max-width: min(234px, 77vw);
   line-height: 1.4;
+}
+
+.packPreview {
+  position: relative;
+}
+.packPreview::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 28px;
+  background: linear-gradient(transparent, var(--card));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.packPreview[data-fade]:not(:focus-within):not(:has([data-active]))::after {
+  opacity: 1;
+}
+.packExtra {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms ease;
+}
+.packExtra[data-expanded="true"] {
+  grid-template-rows: 1fr;
+}
+.packExtra > ul {
+  min-block-size: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.packExtra[data-expanded="true"] > ul {
+  opacity: 1;
+  animation: pack-extra-overflow 240ms step-end both;
+}
+@keyframes pack-extra-overflow {
+  from {
+    overflow: hidden;
+  }
+  to {
+    overflow: visible;
+  }
+}
+.packFooter {
+  display: flex;
+  justify-content: center;
+  margin-block-start: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .packPreview::after,
+  .packExtra,
+  .packExtra > ul {
+    transition: none;
+  }
+  .packExtra[data-expanded="true"] > ul {
+    animation: none;
+    overflow: visible;
+  }
+}
+
+.paymentPlotHeader,
+.paymentTotals,
+.paymentTotals > div {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.paymentPlotHeader {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.paymentTotals {
+  flex-wrap: wrap;
+  margin: 0 0 0 auto;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.paymentTotals dd {
+  color: var(--ink);
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+@container staff-chart (max-width: 540px) {
+  .paymentTotals {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}
+
+.periods button {
+  font-size: 0.73rem;
+  padding: 5px 11px;
+}
+.surface .listDetail {
+  font-size: 0.69rem;
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.paymentRowValue {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.paymentRowValue b {
+  color: var(--ink);
+}
+.paymentTotals > div + div {
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--border);
+}
+.paymentTotals dd {
+  white-space: nowrap;
+}
+.paymentTotals > div:first-child dd {
+  color: var(--muted);
+  font-weight: 400;
+}
+.paymentTotals b {
+  color: var(--ink);
+  font-weight: 650;
 }

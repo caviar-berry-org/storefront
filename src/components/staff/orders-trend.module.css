@@ -11,6 +11,11 @@
   composes: periodTabs from "./seo/seo.module.css";
 }
 
+.periodTabs button {
+  font-size: 0.73rem;
+  padding: 5px 11px;
+}
+
 .range,
 .empty {
   margin: 0;
@@ -354,5 +359,49 @@
 @media (prefers-reduced-motion: no-preference) {
   .lines g {
     transition: opacity 140ms ease;
+  }
+}
+
+.mask,
+.entrance {
+  min-block-size: 154px;
+}
+.mask {
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(transparent, var(--card)),
+    repeating-linear-gradient(to bottom, transparent 0 35px, var(--border) 36px);
+}
+.entrance {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-inline-size: 0;
+}
+.entrance > div {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .entrance {
+    animation: chart-entrance 250ms ease-out;
+  }
+  @keyframes chart-entrance {
+    0% {
+      grid-template-rows: 0fr;
+      overflow: clip;
+      opacity: 0;
+    }
+    99.99% {
+      overflow: clip;
+    }
+    100% {
+      grid-template-rows: 1fr;
+      overflow: visible;
+      opacity: 1;
+    }
   }
 }

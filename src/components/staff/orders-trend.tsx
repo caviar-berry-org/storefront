@@ -23,7 +23,7 @@ import {
 } from "@/app/(staff)/admin/actions";
 import { staffCopy } from "@/i18n/staff-uk";
 import { CatalogGroup } from "./catalog/catalog-group";
-import { ChartReveal } from "./chart-reveal";
+import { ChartEntrance, ChartMask } from "./chart-reveal";
 import { StaffNotice, StaffSpinner } from "./staff-feedback";
 import styles from "./orders-trend.module.css";
 
@@ -436,43 +436,47 @@ export function OrdersTrendPanel() {
         )
       }
     >
-      <div className={styles.frame} ref={frame}>
-        {sheet ? (
-          <ChartSheet
-            model={sheet}
-            period={period}
-            lines={Boolean(model && !model.empty)}
-          >
-            {!opened ? (
-              <ChartReveal
-                label={copy.revealLabel}
-                onReveal={() => {
-                  setOpened(true);
-                  void load("week", loaded);
-                }}
+      {opened ? (
+        <ChartEntrance>
+          <div className={styles.frame} ref={frame}>
+            {sheet ? (
+              <ChartSheet
+                model={sheet}
+                period={period}
+                lines={Boolean(model && !model.empty)}
+              >
+                {busy && !model ? (
+                  <StaffSpinner />
+                ) : !model ? (
+                  notice
+                ) : model.empty ? (
+                  <p className={styles.empty}>{copy.empty}</p>
+                ) : null}
+              </ChartSheet>
+            ) : (
+              <div
+                className={styles.placeholder}
+                style={{ blockSize: `${chartHeight - 12}px` }}
               />
-            ) : busy && !model ? (
-              <StaffSpinner />
-            ) : !model ? (
-              notice
-            ) : model.empty ? (
-              <p className={styles.empty}>{copy.empty}</p>
-            ) : null}
-          </ChartSheet>
-        ) : (
-          <div
-            className={styles.placeholder}
-            style={{ blockSize: `${chartHeight - 12}px` }}
-          />
-        )}
-        {busy && model && (
-          <span className={styles.refreshing}>
-            <StaffSpinner />
-          </span>
-        )}
-      </div>
-      {model && !model.empty && <TrendBreakdown model={model} />}
-      {model && notice}
+            )}
+            {busy && model && (
+              <span className={styles.refreshing}>
+                <StaffSpinner />
+              </span>
+            )}
+          </div>
+          {model && !model.empty && <TrendBreakdown model={model} />}
+          {model && notice}
+        </ChartEntrance>
+      ) : (
+        <ChartMask
+          label={copy.revealLabel}
+          onReveal={() => {
+            setOpened(true);
+            void load("week", loaded);
+          }}
+        />
+      )}
     </CatalogGroup>
   );
 }

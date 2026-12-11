@@ -1,3 +1,4 @@
+import type { ComponentProps, ReactNode } from "react";
 import { staffCopy } from "@/i18n/staff-uk";
 import { StaffIcon } from "./staff-icon";
 import styles from "./orders-trend.module.css";
@@ -23,5 +24,21 @@ export function ChartReveal({
         {staffCopy.dashboard.trend.reveal}
       </span>
     </button>
+  );
+}
+
+export function ChartMask(props: ComponentProps<typeof ChartReveal>) {
+  return (
+    <div className={styles.mask}>
+      <ChartReveal {...props} />
+    </div>
+  );
+}
+
+export function ChartEntrance({ children }: { children: ReactNode }) {
+  return (
+    <div className={styles.entrance}>
+      <div>{children}</div>
+    </div>
   );
 }
