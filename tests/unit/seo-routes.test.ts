@@ -113,9 +113,14 @@ test("the sitemap carries language pairs and images, and never a hidden product"
   assert.ok(!urls.some((url) => url.endsWith("/offer")));
   // Staff may expose a test item without making it a search landing page.
   assert.ok(!urls.some((url) => url.includes("checkout-test")));
+  const { journal } = serverModule<
+    typeof import("../../src/content/journal.ts")
+  >("src/content/journal.ts", {});
   for (const entry of entries) {
-    // Build time does not establish when a page's contents changed.
-    assert.equal(entry.lastModified, undefined);
+    const article = journal.find(({ slug }) =>
+      entry.url.endsWith(`/journal/${slug}`),
+    );
+    assert.equal(entry.lastModified, article?.updated);
     assert.equal(
       entry.alternates?.languages?.uk,
       entry.url.replace("/en", "/ua"),

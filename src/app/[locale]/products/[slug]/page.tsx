@@ -1,48 +1,23 @@
 import { ui } from "@/components/ui/styles";
 import { getTranslator } from "@/i18n";
-import { isLocale } from "@/i18n/routing";
-import { notFound } from "next/navigation";
 import { StorefrontLink } from "@/components/store/storefront-link";
-import { isTestProduct, requestedVariantId } from "@/domain/catalog";
-import { storefrontCaviar } from "@/lib/server/catalog/storefront";
-import { pageMetadata } from "@/lib/metadata";
+import { requestedVariantId } from "@/domain/catalog";
+import {
+  generateProductMetadata,
+  storefrontProduct,
+} from "@/lib/server/catalog/product-page";
 import { productGraph } from "@/lib/seo-graph";
-import { searchDescription } from "@/lib/product-listing";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ProductDetails } from "@/components/store/product-details";
 import { PageVisit } from "@/components/ui/page-visit";
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ locale: string; slug: string }>;
-}) {
-  const { locale, slug } = await params;
-  if (!isLocale(locale)) notFound();
-  const product = (await storefrontCaviar(locale)).find(
-    (item) => item.slug === slug,
-  );
-  if (!product) return {};
-  const metadata = pageMetadata(
-    locale,
-    product.seo?.title?.trim() || product.name,
-    searchDescription(product, locale),
-    `/products/${product.slug}`,
-    product.seo?.image || product.variants[0]?.image,
-  );
-  return isTestProduct(product)
-    ? { ...metadata, robots: { index: false, follow: false } }
-    : metadata;
-}
+
+export const generateMetadata = generateProductMetadata;
+
 export default async function ProductPage({
   params,
   searchParams,
 }: PageProps<"/[locale]/products/[slug]">) {
-  const { locale, slug } = await params;
-  if (!isLocale(locale)) notFound();
-  const product = (await storefrontCaviar(locale)).find(
-    (item) => item.slug === slug,
-  );
-  if (!product) notFound();
+  const { locale, product } = await storefrontProduct(params);
   const initialVariantId = requestedVariantId(
     product,
     (await searchParams).variant,

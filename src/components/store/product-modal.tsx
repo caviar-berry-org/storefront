@@ -26,6 +26,7 @@ export function ProductModal({
         key={`${locale}:${product.id}:${initialVariantId ?? ""}`}
         product={product}
         initialVariantId={initialVariantId}
+        heading="h2"
       />
     </Dialog>
   );

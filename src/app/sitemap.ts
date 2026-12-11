@@ -10,6 +10,7 @@ type Entry = {
   changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"];
   priority: number;
   images?: string[];
+  lastModified?: string;
 };
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -32,6 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "yearly" as const,
       priority: 0.5,
       images: [article.image],
+      lastModified: article.updated,
     })),
   ];
   return entries.flatMap((entry) => {
@@ -41,6 +43,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: locale === "ua" ? uk : en,
       changeFrequency: entry.changeFrequency,
       priority: entry.priority,
+      lastModified: entry.lastModified,
       alternates: { languages: { uk, en, "x-default": uk } },
       ...(entry.images?.length && {
         images: entry.images.map((image) => new URL(image, site.url).href),

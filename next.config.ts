@@ -105,6 +105,11 @@ const config: NextConfig = {
     ]);
     return [
       ...moved.map((rule) => ({ ...rule, permanent: true })),
+      {
+        source: "/uk/:kind(page|post)-sitemap.xml",
+        destination: "/sitemap.xml",
+        permanent: true,
+      },
       // Everything else those locales served. Last, so the named pages win.
       { source: "/:locale(uk|ru)", destination: "/ua", permanent: true },
       { source: "/:locale(uk|ru)/:path*", destination: "/ua", permanent: true },
