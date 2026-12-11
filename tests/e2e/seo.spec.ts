@@ -18,6 +18,57 @@ const facts = {
 } as const;
 
 for (const locale of ["ua", "en"] as const) {
+  test(`the ${locale} catalogue dialog uses the product page metadata`, async ({
+    page,
+  }) => {
+    const path = `/${locale}/products/trout`;
+    const metadata = () =>
+      page.evaluate(() =>
+        Array.from(
+          document.querySelectorAll(
+            'title, meta[name="description"], link[rel="canonical"], link[hreflang], meta[property^="og:"], meta[name^="twitter:"]',
+          ),
+          (element) => element.outerHTML,
+        ).sort(),
+      );
+
+    await page.goto(path);
+    const productMetadata = await metadata();
+    const productName = (await page.locator("h1").textContent())!;
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      new RegExp(`${path}$`),
+    );
+
+    await page.goto(`/${locale}`);
+    const homeMetadata = await metadata();
+    await page.locator(`#ikra .cc-foot a[href="${path}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    const dialog = page.getByRole("dialog", { name: productName });
+    await expect(dialog).toBeVisible();
+    await expect.poll(metadata).toEqual(productMetadata);
+    await expect(
+      dialog.getByRole("heading", { level: 2, name: productName }),
+    ).toBeVisible();
+    await expect(page.locator("h1")).toHaveCount(1);
+
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect.poll(metadata).toEqual(homeMetadata);
+    await page.goForward();
+    await expect(dialog).toBeVisible();
+    await expect.poll(metadata).toEqual(productMetadata);
+
+    await page.reload();
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole("heading", { level: 1, name: productName }),
+    ).toBeVisible();
+    await expect.poll(metadata).toEqual(productMetadata);
+  });
+}
+
+for (const locale of ["ua", "en"] as const) {
   test(`the ${locale} species label reads exactly as it is stored`, async ({
     page,
   }) => {
@@ -287,7 +338,8 @@ for (const locale of ["ua", "en"] as const) {
 test("an article declares its dates, its author and its own preview", async ({
   request,
 }) => {
-  const html = await (await request.get("/ua/journal/sturgeon-species")).text();
+  const response = await request.get("/ua/journal/sturgeon-species");
+  const html = await response.text();
   const graph = JSON.parse(
     html
       .match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!
@@ -302,9 +354,11 @@ test("an article declares its dates, its author and its own preview", async ({
     .match(/<h1[^>]*>([\s\S]*?)<\/h1>/)![1]!
     .replace(/<[^>]+>/g, "");
   expect(article.headline).toBe(h1.trim());
-  expect(html).toContain(
-    'property="og:image" content="http://127.0.0.1:3100/assets/img/social/journal-sturgeon-species.jpg"',
+  const image = new URL(
+    "/assets/img/social/journal-sturgeon-species.jpg",
+    response.url(),
   );
+  expect(html).toContain(`property="og:image" content="${image.href}"`);
 });
 
 type ProductNode = {

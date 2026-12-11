@@ -252,7 +252,7 @@ test("language switching keeps the position inside product details", async ({
   await expect(product).toBeVisible();
   const narrow = (page.viewportSize()?.width ?? 0) <= 640;
   const mobileNav = (page.viewportSize()?.width ?? 0) <= 1180;
-  const selector = narrow ? "h1" : ".pp-photo:nth-child(2)";
+  const selector = narrow ? ".pp-name" : ".pp-photo:nth-child(2)";
   // Capture only once the panel has stopped growing: a measurement taken while
   // its photos still arrive records an offset the restore cannot reproduce.
   await expect

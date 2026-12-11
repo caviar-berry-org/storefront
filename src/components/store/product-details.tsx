@@ -32,9 +32,11 @@ const minimumCheckingDuration = 600;
 export function ProductDetails({
   product: initial,
   initialVariantId,
+  heading: Heading = "h1",
 }: {
   product: Product;
   initialVariantId?: string;
+  heading?: "h1" | "h2";
 }) {
   const {
     variantUpdates,
@@ -188,11 +190,11 @@ export function ProductDetails({
               {premiumNote && "*"}
             </p>
           )}
-          <h1
+          <Heading
             className={`pp-name [font-family:var(--b-cond)] font-normal uppercase text-[clamp(30px,_3.2vw,_48px)] leading-[1.05] tracking-[0.02em]`}
           >
             {product.name}
-          </h1>
+          </Heading>
           {product.season && (
             <p className={`b-label ${ui.bLabel} cc-season`}>
               {t("catalog.season")}
