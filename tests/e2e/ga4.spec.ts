@@ -91,6 +91,79 @@ async function events(page: Page, name: string) {
     .map(([, , payload]) => payload);
 }
 
+test("attributes a tagged landing only on the first view after analytics consent", async ({
+  page,
+}) => {
+  const campaign =
+    "utm_source=instagram&utm_medium=social&utm_campaign=Winter-2026";
+  await page.goto(
+    `${origin}/en/offer?${campaign}&email=private%40example.com&srsltid=unrelated#cookies`,
+  );
+  const banner = page.locator("#cookie-banner");
+  await expect(banner).toBeVisible();
+  expect(await commands(page)).toEqual([]);
+
+  await page
+    .locator("#cookies")
+    .getByRole("button", { name: "Cookie settings" })
+    .click();
+  await banner
+    .getByRole("checkbox", { name: "Analytics", exact: true })
+    .check();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await expect
+    .poll(() => events(page, "page_view"))
+    .toEqual([
+      expect.objectContaining({
+        page_location: `${origin}/en/offer?${campaign}`,
+      }),
+    ]);
+
+  await page
+    .getByRole("link", { name: "Back to the storefront", exact: false })
+    .click();
+  await expect
+    .poll(() => events(page, "page_view"))
+    .toEqual([
+      expect.objectContaining({
+        page_location: `${origin}/en/offer?${campaign}`,
+      }),
+      expect.objectContaining({
+        page_location: `${origin}/en`,
+        page_referrer: `${origin}/en/offer`,
+      }),
+    ]);
+});
+
+test("carries valid campaign fields across storefront navigation before consent", async ({
+  page,
+}) => {
+  await page.goto(
+    `${origin}/en?utm_source=partner.example&utm_medium=private%40example.com&utm_campaign=Winter`,
+  );
+  const banner = page.locator("#cookie-banner");
+  await expect(banner).toBeVisible();
+  await page.locator('footer a[href="/en/offer"]').first().click();
+  await expect(page).toHaveURL(`${origin}/en/offer`);
+  expect(await commands(page)).toEqual([]);
+
+  await page
+    .locator("#cookies")
+    .getByRole("button", { name: "Cookie settings" })
+    .click();
+  await banner
+    .getByRole("checkbox", { name: "Analytics", exact: true })
+    .check();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await expect
+    .poll(() => events(page, "page_view"))
+    .toEqual([
+      expect.objectContaining({
+        page_location: `${origin}/en/offer?utm_source=partner.example&utm_campaign=Winter`,
+      }),
+    ]);
+});
+
 test("records only the current product after opt-in and stops after withdrawal", async ({
   page,
 }) => {

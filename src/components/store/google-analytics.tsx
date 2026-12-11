@@ -18,6 +18,9 @@ import {
 
 const { measurementId, origin } = tracking.google;
 const disabled = `ga-disable-${measurementId}` as const;
+const campaignKeys = ["utm_source", "utm_medium", "utm_campaign"] as const;
+const campaignValue = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const campaignStorage = "ucb-ga4-campaign";
 const denied = {
   analytics_storage: "denied",
   ad_storage: "denied",
@@ -37,6 +40,7 @@ let configured = false;
 let analyticsGranted = false;
 let lastView = "";
 let previousPage = "";
+let pendingCampaign = "";
 let page:
   | {
       pathname: string;
@@ -213,6 +217,38 @@ function referrer(paths: readonly string[]) {
   return paths.includes(url.pathname) ? origin + url.pathname : "";
 }
 
+function landingCampaign(search: string) {
+  const query = new URLSearchParams(search);
+  const campaign = new URLSearchParams();
+  for (const key of campaignKeys) {
+    const value = query.get(key);
+    if (value && campaignValue.test(value) && /[a-z]/i.test(value))
+      campaign.set(key, value);
+  }
+  return campaign.has("utm_source") ? campaign.toString() : "";
+}
+
+function rememberCampaign(search: string) {
+  if (pendingCampaign) return;
+  const current = landingCampaign(search);
+  try {
+    const saved = landingCampaign(
+      sessionStorage.getItem(campaignStorage) ?? "",
+    );
+    pendingCampaign = saved || current;
+    if (!saved && current) sessionStorage.setItem(campaignStorage, current);
+  } catch {
+    pendingCampaign = current;
+  }
+}
+
+function clearCampaign() {
+  pendingCampaign = "";
+  try {
+    sessionStorage.removeItem(campaignStorage);
+  } catch {}
+}
+
 function recordPage(
   browser: GoogleWindow,
   tag: Tag,
@@ -246,7 +282,14 @@ function recordPage(
     });
     configured = true;
   }
-  tag("event", "page_view", { ...page, send_to: measurementId });
+  tag("event", "page_view", {
+    ...page,
+    ...(pendingCampaign && {
+      page_location: `${page.page_location}?${pendingCampaign}`,
+    }),
+    send_to: measurementId,
+  });
+  if (pendingCampaign) clearCampaign();
   lastView = pathname;
   previousPage = page.page_location;
 }
@@ -259,18 +302,27 @@ export function GoogleAnalytics({ paths }: { paths: readonly string[] }) {
   useLayoutEffect(() => {
     if (location.origin !== origin) return;
     return subscribeToConsent(() => {
-      if (!getCurrentConsent()?.analytics) revoke(window);
+      const consent = getCurrentConsent();
+      if (!consent?.analytics) {
+        if (consent || page) clearCampaign();
+        revoke(window);
+      }
     });
   }, []);
 
   useLayoutEffect(() => {
     const browser: GoogleWindow = window;
     if (location.origin !== origin) return;
-    if (!analytics || !getCurrentConsent()?.analytics) {
+    const consent = getCurrentConsent();
+    const publicPage = !staticPage && paths.includes(pathname);
+    if (publicPage && (!consent || consent.analytics))
+      rememberCampaign(location.search);
+    if (!analytics || !consent?.analytics) {
+      if (consent && !consent.analytics) clearCampaign();
       revoke(browser);
       return;
     }
-    if (staticPage || !paths.includes(pathname)) {
+    if (!publicPage) {
       browser[disabled] = true;
       lastView = "";
       return;
