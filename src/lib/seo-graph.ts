@@ -1,6 +1,6 @@
 import { getTranslator } from "@/i18n";
 import type { Locale } from "@/i18n/routing";
-import { localizedPath } from "@/i18n/routing";
+import { documentLanguage, localizedPath } from "@/i18n/routing";
 import { contacts } from "@/content/contacts";
 import { isTestProduct, type Product } from "@/domain/catalog";
 import type { GiftView } from "@/domain/managed-catalog";
@@ -11,8 +11,10 @@ import {
   organizationSchema,
   productSchema,
   websiteSchema,
+  websiteId,
   type Schema,
 } from "@/domain/structured-data";
+import { giftPath, type giftListing } from "./gift-listing";
 import { site } from "./metadata";
 
 /** Questions and answers as the FAQ section renders them: text{n+1} answers paragraph{n}. */
@@ -82,13 +84,39 @@ export function homeGraph(
             path: `${localizedPath(locale, "")}#gifts`,
             name: t("header.text3"),
             gifts: gifts.map((gift) => ({
-              key: gift.key,
+              path: localizedPath(locale, giftPath(gift.key)),
               name: gift.name,
               ...(gift.image && { image: gift.image }),
             })),
           }),
         ]
       : []),
+  ];
+}
+
+export function giftGraph(
+  locale: Locale,
+  { path, title, description, image }: ReturnType<typeof giftListing>,
+): Schema[] {
+  const origin = site.url.origin;
+  const localized = localizedPath(locale, path);
+  const url = new URL(localized, origin).href;
+  return [
+    ...identityGraph(locale),
+    {
+      "@type": "ItemPage",
+      "@id": url,
+      name: title,
+      description,
+      url,
+      inLanguage: documentLanguage(locale),
+      isPartOf: { "@id": websiteId(origin, locale) },
+      ...(image && { image: new URL(image, origin).href }),
+    },
+    breadcrumbSchema(origin, [
+      { name: brandName, path: localizedPath(locale, "") },
+      { name: title, path: localized },
+    ]),
   ];
 }
 

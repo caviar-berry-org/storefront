@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import products from "../../src/content/products.json" with { type: "json" };
+import { initialGifts } from "../../src/lib/catalog-fixtures";
+import { getTranslator } from "../../src/i18n";
 
 /**
  * Assistants were measured ignoring facts that live only in machine-readable
@@ -18,6 +20,82 @@ const facts = {
 } as const;
 
 for (const locale of ["ua", "en"] as const) {
+  test(`published ${locale} gift sets have crawlable details and the inquiry opens`, async ({
+    page,
+    request,
+  }) => {
+    const sets = initialGifts();
+    const tasting = sets.find(({ id }) => id === "tasting")!;
+    const t = getTranslator(locale);
+    const other = locale === "ua" ? "en" : "ua";
+    await page.goto(`/${locale}#gifts`);
+    for (const { id, data } of sets) {
+      const path = `/${locale}/gifts/${id}`;
+      await expect(page.locator(`#gifts h3 a[href="${path}"]`)).toHaveCount(1);
+      const result = await request.get(`${path}?utm_source=test`);
+      expect(result.ok()).toBeTruthy();
+      const html = await result.text();
+      expect(html).toContain("ItemPage");
+      expect(html).toContain("BreadcrumbList");
+      expect(html).not.toContain('"@type":"Offer"');
+      for (const item of data.items) expect(html).toContain(item[locale]);
+    }
+    expect(
+      (await request.get(`/${locale}/gifts/unpublished-set`)).status(),
+    ).toBe(404);
+    await page.locator(`#gifts h3 a[href="/${locale}/gifts/tasting"]`).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/gifts/tasting$`));
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      locale === "ua" ? "Дегустація" : "Tasting",
+    );
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      new RegExp(`/${locale}/gifts/tasting$`),
+    );
+    for (const [language, segment] of [
+      ["uk", "ua"],
+      ["en", "en"],
+      ["x-default", "ua"],
+    ]) {
+      await expect(
+        page.locator(`link[hreflang="${language}"]`),
+      ).toHaveAttribute("href", new RegExp(`/${segment}/gifts/tasting$`));
+    }
+    const contents = page.locator("main article ul li");
+    await expect(contents).toHaveText(
+      tasting.data.items.map((item) => item[locale]),
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      /\/assets\/img\//,
+    );
+    await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+      "content",
+      tasting.data.alt[locale],
+    );
+    await page
+      .getByRole("button", { name: t("gifts.text6"), exact: true })
+      .click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+
+    const openMenu = page.getByRole("button", { name: t("header.ariaLabel2") });
+    if (await openMenu.isVisible()) await openMenu.click();
+    await page
+      .getByRole("link", { name: other.toUpperCase(), exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/${other}/gifts/tasting$`));
+    const translation = getTranslator(other);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      translation("gifts.detailTitle", { name: tasting.data.name[other] }),
+    );
+    await page
+      .getByRole("link", { name: translation("gifts.detailBack") })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/${other}#gifts$`));
+  });
+
   test(`the ${locale} catalogue dialog uses the product page metadata`, async ({
     page,
   }) => {

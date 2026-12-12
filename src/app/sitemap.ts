@@ -2,8 +2,12 @@ import type { MetadataRoute } from "next";
 import { isTestProduct } from "@/domain/catalog";
 import { journal } from "@/content/journal";
 import { localizedPath, locales } from "@/i18n/routing";
+import { giftListing } from "@/lib/gift-listing";
 import { site } from "@/lib/metadata";
-import { storefrontCaviar } from "@/lib/server/catalog/storefront";
+import {
+  storefrontCaviar,
+  storefrontGifts,
+} from "@/lib/server/catalog/storefront";
 
 type Entry = {
   path: string;
@@ -15,9 +19,11 @@ type Entry = {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (!site.production) return [];
-  const products = (await storefrontCaviar("ua")).filter(
-    (product) => !isTestProduct(product),
-  );
+  const [caviar, gifts] = await Promise.all([
+    storefrontCaviar("ua"),
+    storefrontGifts("ua"),
+  ]);
+  const products = caviar.filter((product) => !isTestProduct(product));
   const entries: Entry[] = [
     { path: "", changeFrequency: "weekly", priority: 1 },
     ...products.map((product) => ({
@@ -28,6 +34,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         (image): image is string => Boolean(image),
       ),
     })),
+    ...gifts.map((gift) => {
+      const { path, image } = giftListing(gift, "ua");
+      return {
+        path,
+        changeFrequency: "weekly" as const,
+        priority: 0.8,
+        images: image ? [image] : undefined,
+      };
+    }),
     ...journal.map((article) => ({
       path: `/journal/${article.slug}`,
       changeFrequency: "yearly" as const,

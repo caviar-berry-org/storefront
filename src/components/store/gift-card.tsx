@@ -1,9 +1,11 @@
 import { getTranslator } from "@/i18n";
-import { type Locale } from "@/i18n/routing";
+import { localizedPath, type Locale } from "@/i18n/routing";
+import Link from "next/link";
 import { ui } from "@/components/ui/styles";
 import { Photo } from "@/components/ui/photo";
 import { Action } from "./action";
 import type { GiftView } from "@/domain/managed-catalog";
+import { giftPath } from "@/lib/gift-listing";
 export function GiftCard({
   gift,
   locale,
@@ -37,7 +39,19 @@ export function GiftCard({
           {gift.price}
         </span>
       </div>
-      <h3 className={`tc-name ${ui.tcName}`}>{gift.name}</h3>
+      <h3 className={`tc-name ${ui.tcName}`}>
+        {preview ? (
+          gift.name
+        ) : (
+          <Link
+            href={localizedPath(locale, giftPath(gift.key))}
+            prefetch={false}
+            className="no-underline hover:underline focus-visible:underline"
+          >
+            {gift.name}
+          </Link>
+        )}
+      </h3>
       <ul className={`b-p ${ui.bP} grid flex-1 content-start`} role="list">
         {gift.items.map((item, i) => (
           <li key={i}>{item}</li>

@@ -178,5 +178,5 @@ function invalidate(kind: CatalogKind) {
   if (kind === "caviar")
     revalidatePath("/admin/products/inventory/[id]/[pack]", "page");
   revalidatePath("/[locale]", "layout");
-  if (kind === "caviar") revalidatePath("/sitemap.xml");
+  revalidatePath("/sitemap.xml");
 }

@@ -1,4 +1,5 @@
 import type { Product } from "./catalog.ts";
+import { productCharacteristics } from "./product-characteristics.ts";
 import { caviarBrand, productVariantListing } from "../lib/product-listing.ts";
 
 /**
@@ -125,18 +126,22 @@ export function productSchema(input: {
   const url = absolute(origin, input.path);
   const description = product.seo?.description?.trim() || product.description;
   const species = product.latin?.trim();
+  const characteristics = productCharacteristics(product, input.locale);
+  if (species && !characteristics.some(({ value }) => value === species)) {
+    characteristics.unshift({
+      name: input.locale === "ua" ? "Вид" : "Species",
+      value: species,
+    });
+  }
   const common = {
     brand: { "@type": "Brand", name: caviarBrand },
     category: "Food > Fish & Seafood > Caviar",
     description,
-    ...(species && {
-      additionalProperty: [
-        {
-          "@type": "PropertyValue",
-          name: input.locale === "ua" ? "Вид" : "Species",
-          value: species,
-        },
-      ],
+    ...(characteristics.length > 0 && {
+      additionalProperty: characteristics.map((property) => ({
+        "@type": "PropertyValue",
+        ...property,
+      })),
     }),
   };
   const variants = product.variants.map((variant) => {
@@ -231,7 +236,7 @@ export function giftListSchema(input: {
   origin: string;
   path: string;
   name: string;
-  gifts: readonly { key: string; name: string; image?: string }[];
+  gifts: readonly { path: string; name: string; image?: string }[];
 }): Schema {
   return {
     "@type": "ItemList",
@@ -246,6 +251,7 @@ export function giftListSchema(input: {
       "@type": "ListItem",
       position: index + 1,
       name: gift.name,
+      url: absolute(input.origin, gift.path),
       ...(gift.image && { image: absolute(input.origin, gift.image) }),
     })),
   };
