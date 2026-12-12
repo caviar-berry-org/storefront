@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import { isVariantAvailable, type Product } from "@/domain/catalog";
+import { productCharacteristics } from "@/domain/product-characteristics";
 import { catalogEcommerceItem } from "@/domain/ecommerce";
 import { quantityLimit } from "@/domain/cart";
 import { formatMoney } from "@/lib/format-money";
@@ -354,23 +355,14 @@ export function ProductDetails({
               title={t("productDetails.title1")}
             >
               <dl>
-                {[
-                  [
-                    product.fishLabel ?? t("productDetails.text4"),
-                    product.fish,
-                  ],
-                  [t("productDetails.text5"), product.grain],
-                  [t("productDetails.text6"), product.ingredients],
-                  [t("productDetails.text7"), product.allergen],
-                  [t("productDetails.text8"), product.storage],
-                ]
-                  .filter(([, value]) => value)
-                  .map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
+                {productCharacteristics(product, locale).map(
+                  ({ name, value }) => (
+                    <div key={name}>
+                      <dt>{name}</dt>
                       <dd>{value}</dd>
                     </div>
-                  ))}
+                  ),
+                )}
               </dl>
             </Accordion>
             <Accordion

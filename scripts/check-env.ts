@@ -115,19 +115,16 @@ function checkEnvironment(
   if (followup && !["true", "false"].includes(followup))
     issues.push("CHECKOUT_DELIVERY_FOLLOWUP_ENABLED must be true or false.");
   if (followup === "true") {
-    for (const key of ["TELEGRAM_TOPIC_ERROR", "TELEGRAM_TOPIC_ORDER"]) {
-      if (
-        !/^[1-9]\d*$/.test(env[key]?.trim() ?? "") ||
-        !Number.isSafeInteger(Number(env[key]))
-      )
-        issues.push(
-          `${key} must be a positive topic ID for checkout follow-up.`,
-        );
-    }
-    if (env.TELEGRAM_TOPIC_ERROR?.trim() === env.TELEGRAM_TOPIC_ORDER?.trim())
+    const errorsTopic = env.TELEGRAM_TOPIC_ERROR?.trim() ?? "";
+    if (
+      !/^[1-9]\d*$/.test(errorsTopic) ||
+      !Number.isSafeInteger(Number(errorsTopic))
+    )
       issues.push(
-        "Checkout follow-up requires distinct Errors and Orders topics.",
+        "TELEGRAM_TOPIC_ERROR must be a positive topic ID for checkout follow-up.",
       );
+    if (errorsTopic && errorsTopic === env.TELEGRAM_TOPIC_ORDER?.trim())
+      issues.push("Telegram Errors and Orders topics must be distinct.");
     if (!has("TELEGRAM_BOT_TOKEN") || !has("TELEGRAM_CHAT_ID"))
       issues.push(
         "Checkout follow-up requires a configured Telegram bot and chat.",

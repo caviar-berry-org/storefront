@@ -83,7 +83,7 @@ function ticket(
   };
   const control = id.startsWith("NP-TEST-");
   const footer = control
-    ? "Звірте ID з темою Errors і видаліть контрольне повідомлення."
+    ? "Звірте ID з технічним сповіщенням вище й видаліть контрольне повідомлення."
     : [
         "Перевірте останні замовлення в адмін-панелі.",
         "Якщо замовлення досі немає, за потреби зателефонуйте покупцю й запропонуйте допомогу з оформленням.",
@@ -236,11 +236,8 @@ export async function checkDeliveryIncident(id: string) {
     return;
   }
   if (claim === undefined) return;
-  const ordersTopic = process.env.TELEGRAM_TOPIC_ORDER?.trim();
   const result = await sendTopicMessage(
-    ordersTopic === process.env.TELEGRAM_TOPIC_ERROR?.trim()
-      ? undefined
-      : ordersTopic,
+    process.env.TELEGRAM_TOPIC_ERROR?.trim(),
     ticket(claim.row, id, products ?? []),
   );
   if (

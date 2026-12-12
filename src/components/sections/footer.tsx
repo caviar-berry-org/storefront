@@ -1,4 +1,3 @@
-import { ConsentLink } from "@/components/store/consent/consent-link";
 import { contacts } from "@/content/contacts";
 import { ui } from "@/components/ui/styles";
 import { SplitText } from "@/components/ui/typography";
@@ -78,7 +77,6 @@ export function FooterSection({ locale }: { locale: Locale }) {
               <Link href={localizedPath(locale, "/offer")}>
                 {t("legal.privacy")}
               </Link>
-              <ConsentLink />
               <a
                 href={contacts.social.instagram}
                 target="_blank"

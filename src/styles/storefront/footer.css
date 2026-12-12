@@ -89,7 +89,7 @@
   grid-column: 1/5;
   color: rgba(242, 242, 242, 0.85);
 }
-.fb-col :is(a, .consent-link) {
+.fb-col a {
   text-align: start;
   cursor: pointer;
   display: inline-flex;
@@ -98,7 +98,7 @@
   text-decoration: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  .fb-col :is(a, .consent-link):hover {
+  .fb-col a:hover {
     text-decoration: underline;
   }
 }

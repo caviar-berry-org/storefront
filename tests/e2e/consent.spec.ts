@@ -46,15 +46,37 @@ for (const accepted of [true, false]) {
       marketing: accepted,
     });
     await page.goto("/en");
-    await expect(page.locator(".cookie-launcher")).toBeHidden();
-    const settings = page
-      .locator(".fb nav")
-      .getByRole("button", { name: "Cookie settings" });
-    await settings.scrollIntoViewIfNeeded();
-    await expect(page.locator(".cookie-launcher")).toHaveAttribute(
-      "data-tone",
-      "dark",
+    const launcher = page.locator(".cookie-launcher");
+    await expect(launcher).toBeHidden();
+    await expect(
+      page.locator("footer").getByRole("button", { name: "Cookie settings" }),
+    ).toHaveCount(0);
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
     );
+    await expect(launcher).toBeVisible();
+    await expect(launcher).toHaveAttribute("data-tone", "dark");
+    await expect
+      .poll(() =>
+        launcher
+          .evaluate((button) => ({
+            button: Math.round(button.getBoundingClientRect().bottom),
+            contacts: Math.round(
+              document.querySelector(".fb-about")!.getBoundingClientRect().top,
+            ),
+          }))
+          .then(({ button, contacts }) => contacts - button),
+      )
+      .toBeGreaterThanOrEqual(10);
+    await launcher.click();
+    await expect(banner).toBeFocused();
+    await expect(banner.getByRole("checkbox")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(launcher).toBeFocused();
+    await page.goto("/en/offer#cookies");
+    const settings = page
+      .locator("#cookies")
+      .getByRole("button", { name: "Cookie settings" });
     await settings.click();
     await expect(banner.getByRole("checkbox")).toHaveCount(
       process.env.CAVIAR_GA4_PURCHASE_SMOKE === "1" ? 3 : 2,
@@ -64,7 +86,10 @@ for (const accepted of [true, false]) {
     );
     await page.keyboard.press("Escape");
     await expect(settings).toBeFocused();
-    await page.locator(".cookie-launcher").click();
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+    );
+    await launcher.click();
     await banner
       .getByRole("button", {
         name: accepted ? "Decline" : "Accept",

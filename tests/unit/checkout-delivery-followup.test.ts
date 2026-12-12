@@ -15,7 +15,7 @@ function fixture(
 ) {
   const memory = memoryFirestore();
   const writes: { id: string; dueAt: number }[] = [];
-  const messages: (TopicMessage & { topic: string })[] = [];
+  const messages: (TopicMessage & { topic: string | undefined })[] = [];
   const logs: { event: string; fields: Record<string, unknown> }[] = [];
   let queueFailure: Error | undefined;
   let confirmationUnavailable = false;
@@ -91,7 +91,7 @@ function fixture(
     },
     "../notify/telegram": {
       sendTopicMessage: async (
-        topic: string,
+        topic: string | undefined,
         message: string | TopicMessage,
       ) => {
         messages.push({
@@ -100,7 +100,8 @@ function fixture(
             ? { text: message, entities: [] }
             : message),
         });
-        return topic === "123" ? { state: "sent" } : delivery;
+        if (!topic) return { state: "unrouted" };
+        return typeof message === "string" ? { state: "sent" } : delivery;
       },
     },
     "../observability": {
@@ -166,6 +167,8 @@ function fixture(
     memory,
     writes,
     messages,
+    managerMessages: () =>
+      messages.filter((message) => message.entities.length > 0),
     logs,
     input,
     record,
@@ -201,7 +204,7 @@ function fixture(
   };
 }
 
-test("an outage schedules one 30-minute check from the first failure and one Orders ticket across replays", async (t) => {
+test("an outage schedules one 30-minute check from the first failure and one manager ticket in Errors across replays", async (t) => {
   const f = fixture(t);
   const id = await f.record();
   assert.match(id, /^NP-[\dA-F]{18}$/);
@@ -240,7 +243,7 @@ test("an outage schedules one 30-minute check from the first failure and one Ord
   assert.equal(f.row(id).state, "sent");
   assert.deepEqual(
     f.messages.map((m) => m.topic),
-    ["123", "456"],
+    ["123", "123"],
   );
   for (const value of [
     id,
@@ -258,7 +261,7 @@ test("an outage schedules one 30-minute check from the first failure and one Ord
     assert.ok(f.messages[1]!.text.includes(value), value);
 });
 
-test("the Orders ticket makes contacts and order details bold, keeping long carts readable", async (t) => {
+test("the manager ticket makes contacts and order details bold, keeping long carts readable", async (t) => {
   const f = fixture(t);
   const input = {
     ...f.input,
@@ -339,10 +342,7 @@ test("a checkout with a new key can start another follow-up after the previous o
   f.setTime(f.due + 45 * 60_000);
   await f.check(next);
   assert.equal(f.row(next).state, "sent");
-  assert.equal(
-    f.messages.filter((message) => message.topic === "456").length,
-    1,
-  );
+  assert.equal(f.managerMessages().length, 1);
 });
 
 test("daily cleanup removes only expired incident and group records, including when the feature is off", async (t) => {
@@ -571,6 +571,7 @@ test("uncertain delivery and missing route are terminal, rate limits recheck ord
           state: "sending",
           sendingAt: f.due - 61000,
         });
+      if (mode === "unrouted") delete process.env.TELEGRAM_TOPIC_ERROR;
       f.setDelivery({ state: mode, afterSeconds: 60 });
       if (mode === "retry") {
         await assert.rejects(f.check(id), { seconds: 60 });
@@ -587,7 +588,7 @@ test("uncertain delivery and missing route are terminal, rate limits recheck ord
         mode === "retry" ? "resolved" : mode === "sending" ? "unknown" : mode,
       );
       assert.equal(
-        f.messages.filter((m) => m.topic === "456").length,
+        f.managerMessages().length,
         ["retry", "unknown", "unrouted"].includes(mode) ? 1 : 0,
       );
     });
@@ -632,7 +633,7 @@ test(
     await f.check(id);
     row = await row.ref.get();
     assert.equal(row.get("state"), "resolved");
-    assert.equal(f.messages.filter((m) => m.topic === "456").length, 0);
+    assert.equal(f.managerMessages().length, 0);
     const second = {
       ...f.input,
       key: randomUUID(),
@@ -655,7 +656,7 @@ test(
       ).get("state"),
       "sent",
     );
-    assert.equal(f.messages.filter((m) => m.topic === "456").length, 1);
+    assert.equal(f.managerMessages().length, 1);
     assert.match(f.messages.at(-1)!.text, /Тестове відділення/);
     const { purgeExpiredDeliveryIncidents } = serverModule<
       typeof import("../../src/lib/server/checkout/delivery-retention.ts")
@@ -671,7 +672,7 @@ test(
   },
 );
 
-test("control events mark both topics and never instruct staff to contact a customer", async (t) => {
+test("control events mark both Errors messages and never instruct staff to contact a customer", async (t) => {
   const f = fixture(t);
   const id = await f.record({ ...f.input, control: true });
   f.setTime(f.due);
@@ -679,6 +680,7 @@ test("control events mark both topics and never instruct staff to contact a cust
   assert.match(id, /^NP-TEST-/);
   assert.equal(f.messages.length, 2);
   for (const message of f.messages) {
+    assert.equal(message.topic, "123");
     assert.match(message.text, /^\[TEST\] ТЕСТОВЕ СПОВІЩЕННЯ\n/);
     assert.ok(message.text.includes(id));
   }
@@ -697,7 +699,7 @@ test("confirmed Telegram refusals stop after three checked attempts", async (t) 
   await f.check(id);
   await f.check(id);
   assert.equal(f.row(id).state, "rejected");
-  assert.equal(f.messages.filter((m) => m.topic === "456").length, 3);
+  assert.equal(f.managerMessages().length, 3);
 });
 
 test("a pinned production task reads the current flag before it tries to send", async (t) => {
@@ -741,10 +743,7 @@ test("a pinned production task reads the current flag before it tries to send", 
   await f.check(next);
   assert.equal(fetchFlag.mock.callCount(), 3);
   assert.equal(f.row(next).state, "sent");
-  assert.equal(
-    f.messages.filter((message) => message.topic === "456").length,
-    1,
-  );
+  assert.equal(f.managerMessages().length, 1);
 });
 
 test("the queue carries only the incident ID and preserves the original due time on republication", async (t) => {

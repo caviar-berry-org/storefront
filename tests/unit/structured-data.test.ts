@@ -63,11 +63,13 @@ const product = {
 } as unknown as Product;
 
 test("every pack is a Product with a direct link and an exact Offer", () => {
+  const shippingServiceId = `${origin}/ua#delivery`;
   const schema = productSchema({
     origin,
     locale: "ua",
     product,
     path: "/ua/products/sterlet",
+    shippingServiceId,
   });
   assert.equal(schema["@type"], "ProductGroup");
   assert.equal(schema.productGroupID, "sterlet");
@@ -103,6 +105,10 @@ test("every pack is a Product with a direct link and an exact Offer", () => {
               : "https://schema.org/OutOfStock",
           itemCondition: "https://schema.org/NewCondition",
           seller: { "@id": `${origin}/#organization` },
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            hasShippingService: { "@id": shippingServiceId },
+          },
           hasMerchantReturnPolicy: {
             "@type": "MerchantReturnPolicy",
             applicableCountry: "UA",
@@ -144,6 +150,47 @@ test("the species reaches JSON-LD exactly as staff entered it", () => {
     assert.equal(species.name, locale === "ua" ? "Вид" : "Species");
     assert.equal(species.value, latin);
   }
+});
+
+test("confirmed catalogue characteristics reach structured data and the XML feed", () => {
+  const withDetails = {
+    ...product,
+    fish: "Стерлядь",
+    grain: "1,5–2 мм",
+    ingredients: "Ікра стерляді та сіль",
+    allergen: "Риба & рибні продукти",
+    storage: " ",
+    description: "Ікра стерляді, зерно 1,5–2 мм.",
+  };
+  const schema = productSchema({
+    origin,
+    locale: "ua",
+    product: withDetails,
+    path: "/ua/products/sterlet",
+  });
+  assert.deepEqual(
+    (schema.additionalProperty as { value: string }[]).map(
+      ({ value }) => value,
+    ),
+    [
+      product.latin,
+      withDetails.fish,
+      withDetails.grain,
+      withDetails.ingredients,
+      withDetails.allergen,
+    ],
+  );
+  const feed = googleMerchantFeed(origin, [withDetails]);
+  assert.match(
+    feed,
+    /<g:product_type>Ікра &gt; Ікра стерляді<\/g:product_type>/,
+  );
+  assert.match(
+    feed,
+    /<g:attribute_value>Риба &amp; рибні продукти<\/g:attribute_value>/,
+  );
+  assert.doesNotMatch(feed, /<g:attribute_value>1,5–2 мм<\/g:attribute_value>/);
+  assert.doesNotMatch(feed, /<g:attribute_name>Зберігання<\/g:attribute_name>/);
 });
 
 test("only a single SKU belonging to the product overrides the default", () => {
@@ -230,7 +277,13 @@ test("questions, crumbs and gifts describe only what the page really offers", ()
     origin,
     path: "/ua#gifts",
     name: "Подарунки",
-    gifts: [{ key: "tasting", name: "Дегустаційний набір", image: "/a.webp" }],
+    gifts: [
+      {
+        path: "/ua/gifts/tasting",
+        name: "Дегустаційний набір",
+        image: "/a.webp",
+      },
+    ],
   });
   assert.equal(gifts.numberOfItems, 1);
   const serialized = JSON.stringify(gifts);
@@ -241,6 +294,7 @@ test("questions, crumbs and gifts describe only what the page really offers", ()
   assert.ok(!serialized.includes("Product"), serialized);
   const first = (gifts.itemListElement as Record<string, unknown>[])[0]!;
   assert.equal(first.name, "Дегустаційний набір");
+  assert.equal(first.url, `${origin}/ua/gifts/tasting`);
 });
 
 test("an article states when it was published, when it changed and who wrote it", () => {

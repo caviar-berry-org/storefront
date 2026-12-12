@@ -65,7 +65,7 @@ main > section[data-block][id] h2 {
   max-width: none;
   height: var(--emblem-render-height);
 }
-@media (prefers-reduced-motion: no-preference) {
+@media (width > 640px) and (prefers-reduced-motion: no-preference) {
   #hdr .header-emblem {
     animation: 1.4s ease 0.5s both var(--hero-intro-state, running);
     animation-name: var(--hero-fade, none);

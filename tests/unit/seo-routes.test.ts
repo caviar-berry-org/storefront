@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { serverModule } from "../helpers/server-module.ts";
 import type { Product } from "../../src/domain/catalog.ts";
+import { giftView } from "../../src/domain/managed-catalog.ts";
+import { initialGifts } from "../../src/lib/catalog-fixtures.ts";
 
 const origin = "https://caviar.net.ua";
 const productionSite = {
@@ -31,6 +33,8 @@ function routes(products: Product[] = catalogue) {
     [resolve("src/lib/metadata.ts")]: productionSite,
     [resolve("src/lib/server/catalog/storefront.ts")]: {
       storefrontCaviar: async () => products,
+      storefrontGifts: async () =>
+        initialGifts().map(({ id, data }) => giftView(id, data, "ua")),
     },
   };
   return {
@@ -108,6 +112,19 @@ test("the sitemap carries language pairs and images, and never a hidden product"
   assert.ok(urls.includes(`${origin}/en`));
   assert.ok(urls.includes(`${origin}/ua/products/sterlet`));
   assert.ok(urls.includes(`${origin}/ua/journal/serving-caviar`));
+  for (const { id, data } of initialGifts()) {
+    const uk = `${origin}/ua/gifts/${id}`;
+    const en = `${origin}/en/gifts/${id}`;
+    for (const url of [uk, en]) {
+      const gift = entries.find((entry) => entry.url === url);
+      assert.deepEqual(gift?.alternates?.languages, {
+        uk,
+        en,
+        "x-default": uk,
+      });
+      assert.deepEqual(gift?.images, [new URL(data.image, origin).href]);
+    }
+  }
   // The offer renders `noindex`, so listing it here would ask Search to index
   // what the page itself refuses — Search Console reports the contradiction.
   assert.ok(!urls.some((url) => url.endsWith("/offer")));

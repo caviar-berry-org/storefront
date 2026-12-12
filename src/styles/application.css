@@ -182,6 +182,51 @@ dialog.layer--side {
   color: var(--muted);
   margin-top: 24px;
 }
+body:has(> .status-page--error)
+  > :is(.store-header, .floating-contact, .cookie-launcher, .cookie-banner) {
+  display: none;
+}
+.status-page--error {
+  gap: clamp(24px, 5svh, 48px);
+  padding-block: 90px 64px;
+}
+.status-emblem {
+  display: block;
+  width: clamp(92px, 10vw, 122px);
+}
+.status-emblem img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.status-message {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.status-message .status-code {
+  font: 500 14px/1.5 var(--b-sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: 0.2em;
+  color: var(--b-gold-d);
+}
+.status-message h1 {
+  max-inline-size: 16ch;
+  font: 400 clamp(36px, 5.5vw, 64px) / 1.03 var(--b-cond);
+  text-wrap: balance;
+}
+.status-recovery {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.status-recovery .b-link {
+  justify-self: center;
+}
+.status-recovery .return-countdown {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
 
 @media (max-width: 640px) {
   .about-toggle .acc-ico {

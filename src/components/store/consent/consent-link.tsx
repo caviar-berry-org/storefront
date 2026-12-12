@@ -20,11 +20,7 @@ function SettingsButton({ className }: { className: string }) {
   );
 }
 
-export function ConsentLink({
-  className = "consent-link",
-}: {
-  className?: string;
-}) {
+export function ConsentLink({ className }: { className: string }) {
   return (
     <Suspense fallback={null}>
       <SettingsButton className={className} />

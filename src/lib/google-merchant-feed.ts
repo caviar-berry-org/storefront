@@ -1,4 +1,5 @@
 import { isTestProduct, type Product } from "../domain/catalog.ts";
+import { productCharacteristics } from "../domain/product-characteristics.ts";
 import { getTranslator } from "../i18n/index.ts";
 import { caviarBrand, productVariantListing } from "./product-listing.ts";
 
@@ -22,8 +23,23 @@ export function googleMerchantFeed(
   const t = getTranslator("ua");
   const items = products
     .filter((product) => !isTestProduct(product))
-    .flatMap((product) =>
-      product.variants.map((variant) => {
+    .flatMap((product) => {
+      const details = productCharacteristics(product, "ua")
+        .filter(
+          ({ name, value }) =>
+            name.length <= 140 &&
+            name.length + value.length <= 150 &&
+            !product.description.includes(value),
+        )
+        .map(
+          ({ name, value }) => `
+      <g:product_detail>
+        <g:attribute_name>${xml(name)}</g:attribute_name>
+        <g:attribute_value>${xml(value)}</g:attribute_value>
+      </g:product_detail>`,
+        )
+        .join("");
+      return product.variants.map((variant) => {
         const listing = productVariantListing(origin, "ua", product, variant);
         if (!listing.image.startsWith("https://")) {
           throw new Error(
@@ -39,7 +55,8 @@ export function googleMerchantFeed(
       <g:price>${listing.price} UAH</g:price>
       <g:availability>${listing.inStock ? "in_stock" : "out_of_stock"}</g:availability>
       <g:condition>new</g:condition>
-      <g:brand>${xml(caviarBrand)}</g:brand>${
+      <g:brand>${xml(caviarBrand)}</g:brand>
+      <g:product_type>${xml(`Ікра > ${product.name}`)}</g:product_type>${details}${
         product.variants.length > 1
           ? `
       <g:item_group_id>${xml(product.id)}</g:item_group_id>
@@ -52,8 +69,8 @@ export function googleMerchantFeed(
           : ""
       }
     </item>`;
-      }),
-    );
+      });
+    });
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">

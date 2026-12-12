@@ -1,6 +1,6 @@
 import { getTranslator } from "@/i18n";
 import type { Locale } from "@/i18n/routing";
-import { localizedPath } from "@/i18n/routing";
+import { documentLanguage, localizedPath } from "@/i18n/routing";
 import { contacts } from "@/content/contacts";
 import { isTestProduct, type Product } from "@/domain/catalog";
 import type { GiftView } from "@/domain/managed-catalog";
@@ -11,16 +11,23 @@ import {
   organizationSchema,
   productSchema,
   websiteSchema,
+  websiteId,
   type Schema,
 } from "@/domain/structured-data";
+import { giftPath, type giftListing } from "./gift-listing";
 import { site } from "./metadata";
 
 /** Questions and answers as the FAQ section renders them: text{n+1} answers paragraph{n}. */
 const faqCount = 8;
+const paidOrderDispatchMaxDays = 2;
 
 export const brandName = "Ukrainian Caviar Berry";
 
-export function identityGraph(locale: Locale): Schema[] {
+function shippingServiceId(locale: Locale) {
+  return `${site.url.origin}${localizedPath(locale, "")}#delivery`;
+}
+
+export function identityGraph(locale: Locale, shippingId?: string): Schema[] {
   const t = getTranslator(locale);
   const origin = site.url.origin;
   return [
@@ -37,6 +44,14 @@ export function identityGraph(locale: Locale): Schema[] {
         locality: contacts.address.locality[locale],
         country: contacts.address.country,
       },
+      shipping: shippingId
+        ? {
+            id: shippingId,
+            name: t("delivery.text2"),
+            description: t("delivery.paragraph1"),
+            dispatchMaxDays: paidOrderDispatchMaxDays,
+          }
+        : undefined,
     }),
     websiteSchema({
       origin,
@@ -60,7 +75,7 @@ export function homeGraph(
     return [question, answer] as const;
   }).filter(([question, answer]) => Boolean(question && answer));
   return [
-    ...identityGraph(locale),
+    ...identityGraph(locale, shippingServiceId(locale)),
     ...(pairs.length ? [faqSchema(pairs)] : []),
     ...(gifts.length
       ? [
@@ -69,7 +84,7 @@ export function homeGraph(
             path: `${localizedPath(locale, "")}#gifts`,
             name: t("header.text3"),
             gifts: gifts.map((gift) => ({
-              key: gift.key,
+              path: localizedPath(locale, giftPath(gift.key)),
               name: gift.name,
               ...(gift.image && { image: gift.image }),
             })),
@@ -79,13 +94,50 @@ export function homeGraph(
   ];
 }
 
+export function giftGraph(
+  locale: Locale,
+  { path, title, description, image }: ReturnType<typeof giftListing>,
+): Schema[] {
+  const origin = site.url.origin;
+  const localized = localizedPath(locale, path);
+  const url = new URL(localized, origin).href;
+  return [
+    ...identityGraph(locale),
+    {
+      "@type": "ItemPage",
+      "@id": url,
+      name: title,
+      description,
+      url,
+      inLanguage: documentLanguage(locale),
+      isPartOf: { "@id": websiteId(origin, locale) },
+      ...(image && { image: new URL(image, origin).href }),
+    },
+    breadcrumbSchema(origin, [
+      { name: brandName, path: localizedPath(locale, "") },
+      { name: title, path: localized },
+    ]),
+  ];
+}
+
 export function productGraph(locale: Locale, product: Product): Schema[] {
   const origin = site.url.origin;
   const path = localizedPath(locale, `/products/${product.slug}`);
+  const shippingId = isTestProduct(product)
+    ? undefined
+    : shippingServiceId(locale);
   return [
-    ...identityGraph(locale),
-    ...(!isTestProduct(product)
-      ? [productSchema({ origin, locale, product, path })]
+    ...identityGraph(locale, shippingId),
+    ...(shippingId
+      ? [
+          productSchema({
+            origin,
+            locale,
+            product,
+            path,
+            shippingServiceId: shippingId,
+          }),
+        ]
       : []),
     breadcrumbSchema(origin, [
       { name: brandName, path: localizedPath(locale, "") },

@@ -331,7 +331,7 @@ async function technicalNotice(
     `Код НП: ${error.providerCode ?? "відсутній"}`,
   ].join("\n");
   const result = await sendTopicMessage(
-    process.env.TELEGRAM_TOPIC_ERROR,
+    process.env.TELEGRAM_TOPIC_ERROR?.trim(),
     text,
     throttleKey,
   );

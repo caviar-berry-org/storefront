@@ -1,4 +1,5 @@
 import type { Product } from "./catalog.ts";
+import { productCharacteristics } from "./product-characteristics.ts";
 import { caviarBrand, productVariantListing } from "../lib/product-listing.ts";
 
 /**
@@ -24,7 +25,14 @@ export function organizationSchema(input: {
   phones: readonly string[];
   social: readonly string[];
   address: { street: string; locality: string; country: string };
+  shipping?: {
+    id: string;
+    name: string;
+    description: string;
+    dispatchMaxDays: number;
+  };
 }): Schema {
+  const { shipping } = input;
   return {
     "@type": "Organization",
     "@id": `${input.origin}/#organization`,
@@ -49,6 +57,30 @@ export function organizationSchema(input: {
       addressLocality: input.address.locality,
       addressCountry: input.address.country,
     },
+    ...(shipping && {
+      hasShippingService: {
+        "@type": "ShippingService",
+        "@id": shipping.id,
+        name: shipping.name,
+        description: shipping.description,
+        fulfillmentType: "https://schema.org/FulfillmentTypeDelivery",
+        handlingTime: {
+          "@type": "ServicePeriod",
+          duration: {
+            "@type": "QuantitativeValue",
+            maxValue: shipping.dispatchMaxDays,
+            unitCode: "DAY",
+          },
+        },
+        shippingConditions: {
+          "@type": "ShippingConditions",
+          shippingDestination: {
+            "@type": "DefinedRegion",
+            addressCountry: "UA",
+          },
+        },
+      },
+    }),
   };
 }
 
@@ -74,11 +106,7 @@ export function websiteSchema(input: {
   };
 }
 
-/**
- * Food of proper quality is not returnable under the published offer (§9.1), so
- * that is what the markup says. Shipping is deliberately absent: the carrier is
- * paid by the recipient, and a rate we do not charge must not be declared.
- */
+// The published offer (§9.1) exempts food of proper quality from returns.
 function returnPolicy(): Schema {
   return {
     "@type": "MerchantReturnPolicy",
@@ -92,23 +120,28 @@ export function productSchema(input: {
   locale: "ua" | "en";
   product: Product;
   path: string;
+  shippingServiceId?: string;
 }): Schema {
-  const { origin, product } = input;
+  const { origin, product, shippingServiceId } = input;
   const url = absolute(origin, input.path);
   const description = product.seo?.description?.trim() || product.description;
   const species = product.latin?.trim();
+  const characteristics = productCharacteristics(product, input.locale);
+  if (species && !characteristics.some(({ value }) => value === species)) {
+    characteristics.unshift({
+      name: input.locale === "ua" ? "Вид" : "Species",
+      value: species,
+    });
+  }
   const common = {
     brand: { "@type": "Brand", name: caviarBrand },
     category: "Food > Fish & Seafood > Caviar",
     description,
-    ...(species && {
-      additionalProperty: [
-        {
-          "@type": "PropertyValue",
-          name: input.locale === "ua" ? "Вид" : "Species",
-          value: species,
-        },
-      ],
+    ...(characteristics.length > 0 && {
+      additionalProperty: characteristics.map((property) => ({
+        "@type": "PropertyValue",
+        ...property,
+      })),
     }),
   };
   const variants = product.variants.map((variant) => {
@@ -142,6 +175,12 @@ export function productSchema(input: {
           : "https://schema.org/OutOfStock",
         itemCondition: "https://schema.org/NewCondition",
         seller: { "@id": `${origin}/#organization` },
+        ...(shippingServiceId && {
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            hasShippingService: { "@id": shippingServiceId },
+          },
+        }),
         hasMerchantReturnPolicy: returnPolicy(),
       },
     };
@@ -197,7 +236,7 @@ export function giftListSchema(input: {
   origin: string;
   path: string;
   name: string;
-  gifts: readonly { key: string; name: string; image?: string }[];
+  gifts: readonly { path: string; name: string; image?: string }[];
 }): Schema {
   return {
     "@type": "ItemList",
@@ -212,6 +251,7 @@ export function giftListSchema(input: {
       "@type": "ListItem",
       position: index + 1,
       name: gift.name,
+      url: absolute(input.origin, gift.path),
       ...(gift.image && { image: absolute(input.origin, gift.image) }),
     })),
   };
