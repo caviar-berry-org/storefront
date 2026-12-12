@@ -7,12 +7,18 @@ import { contactLookupTerms } from "../../src/domain/customer-directory.ts";
 import type { IncidentInput } from "../../src/lib/server/checkout/delivery-incident.ts";
 
 const start = Date.UTC(2026, 11, 12, 10, 20);
-function fixture(t: TestContext, database?: unknown) {
+function fixture(
+  t: TestContext,
+  database?: unknown,
+  immediatePublishTimeout = false,
+) {
   const memory = memoryFirestore();
   const writes: { id: string; dueAt: number }[] = [];
   const messages: { topic: string; text: string }[] = [];
   const logs: { event: string; fields: Record<string, unknown> }[] = [];
   let queueUnavailable = false;
+  let queueStalled = false;
+  let storageDelay = 0;
   let databaseUnavailable = false;
   let delivery: { state: string; afterSeconds?: number } = { state: "sent" };
   let clock = start;
@@ -33,16 +39,33 @@ function fixture(t: TestContext, database?: unknown) {
     });
   }
   const mocks = {
+    ...(immediatePublishTimeout && {
+      "node:timers/promises": { setTimeout: async () => {} },
+    }),
     "../firestore": {
       firebaseAdminDatabase: () => {
         if (databaseUnavailable) throw new Error("Unavailable");
-        return database ?? memory.db;
+        return (
+          database ?? {
+            ...memory.db,
+            runTransaction: async (
+              run: Parameters<typeof memory.db.runTransaction>[0],
+            ) => {
+              if (storageDelay)
+                await new Promise((resolve) =>
+                  setTimeout(resolve, storageDelay),
+                );
+              return memory.db.runTransaction(run);
+            },
+          }
+        );
       },
     },
     "./followup-queue": {
       enqueueFollowup: async (id: string, dueAt: number) => {
         writes.push({ id, dueAt });
         if (queueUnavailable) throw new Error("Unavailable");
+        if (queueStalled) await new Promise(() => {});
       },
     },
     "../notify/telegram": {
@@ -123,6 +146,12 @@ function fixture(t: TestContext, database?: unknown) {
     setTime: (value: number) => {
       clock = value;
     },
+    stallQueue: () => {
+      queueStalled = true;
+    },
+    delayStorage: (ms: number) => {
+      storageDelay = ms;
+    },
     failQueue: (value: boolean) => {
       queueUnavailable = value;
     },
@@ -183,6 +212,128 @@ test("an outage schedules one 30-minute check from the first failure and one Ord
     "7 днів",
   ])
     assert.ok(f.messages[1]!.text.includes(value), value);
+});
+
+test("a retry with corrected email, address and payment keeps one check with the latest form", async (t) => {
+  const f = fixture(t);
+  const id = await f.record();
+  f.setTime(start + 32_000);
+  assert.equal(
+    await f.record({
+      ...f.input,
+      key: randomUUID(),
+      contact: {
+        ...f.input.contact,
+        email: "corrected@example.test",
+        house: "8",
+        payment: "transfer",
+      },
+    }),
+    id,
+  );
+  assert.deepEqual(f.writes, [{ id, dueAt: f.due }]);
+  f.setTime(f.due);
+  await f.check(id);
+  assert.equal(f.messages.length, 2);
+  assert.match(f.messages[1]!.text, /corrected@example\.test/);
+  assert.match(f.messages[1]!.text, /Тестова, 8/);
+  assert.match(f.messages[1]!.text, /Переказ за реквізитами/);
+  assert.ok(!f.messages[1]!.text.includes(f.input.contact.email));
+});
+
+test("a checkout with a new key can start another follow-up after the previous order resolved", async (t) => {
+  const f = fixture(t);
+  const previous = await f.record();
+  f.memory.rows.set(
+    "orderBooks/development/orders/" + f.row(previous).orderId,
+    {},
+  );
+  f.setTime(f.due);
+  await f.check(previous);
+  assert.equal(f.row(previous).state, "resolved");
+  f.setTime(f.due + 15 * 60_000);
+  assert.equal(await f.record(), previous);
+  const next = await f.record({ ...f.input, key: randomUUID() });
+  assert.notEqual(next, previous);
+  assert.equal(f.row(next).state, "pending");
+  f.setTime(f.due + 45 * 60_000);
+  await f.check(next);
+  assert.equal(f.row(next).state, "sent");
+  assert.equal(
+    f.messages.filter((message) => message.topic === "456").length,
+    1,
+  );
+});
+
+test("daily cleanup removes only expired incident and group records, including when the feature is off", async (t) => {
+  const f = fixture(t);
+  const expiration = new Date(start + 7 * 86400_000);
+  const id = await f.record();
+  const { purgeExpiredDeliveryIncidents } = serverModule<
+    typeof import("../../src/lib/server/checkout/delivery-retention.ts")
+  >("src/lib/server/checkout/delivery-retention.ts", {
+    "../firestore": { firebaseAdminDatabase: () => f.memory.db },
+  });
+  for (const collection of [
+    "checkoutDeliveryIncidents",
+    "checkoutDeliveryGroups",
+  ]) {
+    f.memory.rows.set(collection + "/future", {
+      expiresAt: new Date(expiration.valueOf() + 1),
+    });
+    f.memory.rows.set(collection + "/undated", {});
+  }
+  f.memory.rows.set("orderBooks/development/orders/keep", {
+    expiresAt: expiration,
+  });
+  process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED = "false";
+  await purgeExpiredDeliveryIncidents(expiration.valueOf() - 1);
+  assert.ok(f.row(id));
+  await purgeExpiredDeliveryIncidents(expiration.valueOf());
+  await purgeExpiredDeliveryIncidents(expiration.valueOf());
+  assert.deepEqual([...f.memory.rows.keys()].sort(), [
+    "checkoutDeliveryGroups/future",
+    "checkoutDeliveryGroups/undated",
+    "checkoutDeliveryIncidents/future",
+    "checkoutDeliveryIncidents/undated",
+    "orderBooks/development/orders/keep",
+  ]);
+});
+
+test("the hosted test accepts only cron auth and its fixed synthetic checkout", async (t) => {
+  fixture(t);
+  const inputs: IncidentInput[] = [];
+  const { POST } = serverModule<
+    typeof import("../../src/app/api/internal/checkout-delivery-test/route.ts")
+  >("src/app/api/internal/checkout-delivery-test/route.ts", {
+    "@/lib/server/checkout/delivery-incident": {
+      followupEnabled: () =>
+        process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED === "true",
+      recordDeliveryFailure: async (input: IncidentInput) => {
+        inputs.push(input);
+        return "NP-TEST-1234567890ABCDEF12";
+      },
+    },
+  });
+  const auth = "Bearer " + process.env.CRON_SECRET;
+  const post = (authorization: string) =>
+    POST(
+      new Request("https://example.test/api/internal/checkout-delivery-test", {
+        method: "POST",
+        headers: { authorization },
+        body: JSON.stringify({ email: "ignored@example.test" }),
+      }),
+    );
+  assert.equal((await post("Bearer wrong")).status, 401);
+  assert.equal((await post(auth)).status, 404);
+  process.env.APP_ENV = "production";
+  process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED = "false";
+  assert.equal((await post(auth)).status, 404);
+  process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED = "true";
+  assert.equal((await post(auth)).status, 202);
+  assert.equal(inputs.length, 1);
+  assert.equal(inputs[0]!.control, true);
+  assert.equal(inputs[0]!.contact.email, "np-test@example.invalid");
 });
 
 test("exact, reloaded, parallel and partial orders all suppress the ticket", async (t) => {
@@ -252,6 +403,34 @@ test("storage and queue outages preserve technical diagnostics and recover on re
   f.failDb(false);
   await f.check(id);
   assert.equal(f.row(id).state, "sent");
+});
+
+test("a stalled queue attempts publication three times and records an unconfirmed send", async (t) => {
+  const f = fixture(t, undefined, true);
+  f.stallQueue();
+  const id = await f.record();
+  assert.deepEqual(
+    f.writes.map((write) => write.id),
+    [id, id, id],
+  );
+  assert.equal(f.row(id).queued, false);
+  assert.equal(f.row(id).publishLeaseUntil, 0);
+  assert.ok(f.logs.some((log) => log.fields.reason === "queue_unconfirmed"));
+});
+
+test("a slow repeat across the former time bucket uses the canonical Errors ID", async (t) => {
+  const f = fixture(t);
+  const boundary = Date.UTC(2026, 11, 12, 12);
+  f.setTime(boundary - 16_000);
+  const id = await f.record();
+  f.setTime(boundary + 16_000);
+  f.delayStorage(1550);
+  assert.equal(await f.record({ ...f.input, key: randomUUID() }), id);
+  assert.deepEqual(
+    f.messages.map((message) => message.topic),
+    ["123"],
+  );
+  assert.ok(f.messages[0]!.text.includes(id));
 });
 
 test("uncertain delivery and missing route are terminal, rate limits recheck orders, stale and disabled tasks stop", async (t) => {
@@ -360,6 +539,17 @@ test(
     );
     assert.equal(f.messages.filter((m) => m.topic === "456").length, 1);
     assert.match(f.messages.at(-1)!.text, /Тестове відділення/);
+    const { purgeExpiredDeliveryIncidents } = serverModule<
+      typeof import("../../src/lib/server/checkout/delivery-retention.ts")
+    >("src/lib/server/checkout/delivery-retention.ts", {
+      "../firestore": { firebaseAdminDatabase: () => db },
+    });
+    await purgeExpiredDeliveryIncidents(start + 7 * 86400_000);
+    assert.equal((await row.ref.get()).exists, false);
+    assert.ok(
+      (await db.collection("checkoutDeliveryIncidents").doc(secondId).get())
+        .exists,
+    );
   },
 );
 
@@ -371,7 +561,7 @@ test("control events mark both topics and never instruct staff to contact a cust
   assert.match(id, /^NP-TEST-/);
   assert.equal(f.messages.length, 2);
   for (const message of f.messages) {
-    assert.match(message.text, /КОНТРОЛЬНА ПОДІЯ/);
+    assert.match(message.text, /^\[TEST\] ТЕСТОВЕ СПОВІЩЕННЯ\n/);
     assert.ok(message.text.includes(id));
   }
   assert.doesNotMatch(f.messages[1]!.text, /зателефонуйте/);

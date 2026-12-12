@@ -14,6 +14,7 @@ import {
   followupWindow,
   incidentCollection,
   kyivTime,
+  testNotice,
   type FollowupIncident,
 } from "./delivery-incident";
 
@@ -29,7 +30,13 @@ async function orderMatch(
   row: FollowupIncident,
 ) {
   const orders = orderCollection(db);
-  if ((await tx.get(orders.doc(row.orderId))).exists) return "resolved";
+  const ids = [...new Set([row.orderId, row.lastOrderId ?? row.orderId])];
+  if (
+    (await tx.getAll(...ids.map((id) => orders.doc(id)))).some(
+      (doc) => doc.exists,
+    )
+  )
+    return "resolved";
   const terms = [row.contact.email, row.contact.phone].map(customerSearchTerm);
   const limit = 12;
   const matches = await Promise.all(
@@ -61,8 +68,11 @@ async function orderMatch(
   return "ambiguous";
 }
 
-async function ticket(row: FollowupIncident, id: string) {
-  const products = await storefrontCaviar("ua").catch(() => []);
+function ticket(
+  row: FollowupIncident,
+  id: string,
+  products: Awaited<ReturnType<typeof storefrontCaviar>>,
+) {
   const lines = row.items.map((line) => {
     const match = findVariant(products, line.variantId);
     const label = match
@@ -76,9 +86,7 @@ async function ticket(row: FollowupIncident, id: string) {
     invoice: "Рахунок для компанії",
   };
   const head = [
-    ...(id.startsWith("NP-TEST-")
-      ? ["🧪 КОНТРОЛЬНА ПОДІЯ · вигадані дані · НЕ ТЕЛЕФОНУВАТИ"]
-      : []),
+    ...(id.startsWith("NP-TEST-") ? [testNotice] : []),
     "🔴 Помилка оформлення · замовлення не сформовано",
     `${id} · ${row.locale.toUpperCase()} · перевірено о ${kyivTime(Date.now())} за Києвом`,
     `О ${kyivTime(row.firstAt)} не вдалося підтвердити доставку НП (${row.stage}). Відповідного замовлення не знайдено.`,
@@ -116,12 +124,12 @@ export async function checkDeliveryIncident(id: string) {
       Math.ceil(((initial.nextAt ?? initial.dueAt) - now) / 1000),
     );
   }
-  const message =
+  const products =
     active &&
     initial.state === "pending" &&
     now < initial.firstAt + followupWindow
-      ? await ticket(initial, id)
-      : "";
+      ? await storefrontCaviar("ua").catch(() => [])
+      : undefined;
   const claim = await db.runTransaction(async (tx) => {
     const row = (await tx.get(ref)).data() as FollowupIncident | undefined;
     if (!row) return;
@@ -138,7 +146,7 @@ export async function checkDeliveryIncident(id: string) {
     }
     const due = row.nextAt ?? row.dueAt;
     if (at < due) throw new FollowupRetry(Math.ceil((due - at) / 1000));
-    if (!message) throw new FollowupRetry(1);
+    if (!products) throw new FollowupRetry(1);
     const match = await orderMatch(db, tx, row);
     if (match) {
       tx.update(ref, { state: match });
@@ -146,7 +154,7 @@ export async function checkDeliveryIncident(id: string) {
     }
     const attempts = row.attempts + 1;
     tx.update(ref, { state: "sending", sendingAt: at, attempts });
-    return attempts;
+    return { row, attempts };
   });
   if (claim === "unknown") {
     followupProblem(id, "telegram_unknown");
@@ -158,11 +166,11 @@ export async function checkDeliveryIncident(id: string) {
     ordersTopic === process.env.TELEGRAM_TOPIC_ERROR?.trim()
       ? undefined
       : ordersTopic,
-    message,
+    ticket(claim.row, id, products ?? []),
   );
   if (
     result.state === "retry" &&
-    claim < 3 &&
+    claim.attempts < 3 &&
     Date.now() + result.afterSeconds * 1000 < initial.firstAt + followupWindow
   ) {
     await ref.update({

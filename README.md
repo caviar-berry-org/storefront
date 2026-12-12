@@ -116,12 +116,15 @@ The storefront Meta Pixel is inactive pending marketing consent controls. Once w
 30 хвилин. Перед дзвінком перевірте останні замовлення в адмін-панелі.
 Менеджер видаляє повідомлення з контактами протягом 7 днів.
 
-Перед увімкненням застосуйте політики TTL з `firestore.indexes.json` для
-`checkoutDeliveryIncidents.expiresAt` та `checkoutDeliveryGroups.expiresAt`
-й дочекайтеся активного стану. Строк TTL — 7 днів від першої відмови.
-Перевірте окремі `TELEGRAM_TOPIC_ERROR` і `TELEGRAM_TOPIC_ORDER`, конфігурацію
-бота та тригер Vercel Queues `checkout-delivery` з `vercel.json`. Для вимкнення
+Щоденний `/api/internal/reconcile` видаляє прострочені записи обох службових
+колекцій після спливу 7 днів, до 100 записів на колекцію за запуск. Перед увімкненням перевірте
+окремі `TELEGRAM_TOPIC_ERROR` і `TELEGRAM_TOPIC_ORDER`, конфігурацію бота та
+тригер Vercel Queues `checkout-delivery` з `vercel.json`. Для вимкнення
 розгорніть версію з прапорцем `false`. Фоновий обробник також перевіряє прапорець.
+
+Бойовий контрольний `POST /api/internal/checkout-delivery-test` авторизується
+чинним `CRON_SECRET`. Виклик використовує вигадані дані й додає
+«[TEST] ТЕСТОВЕ СПОВІЩЕННЯ» в обидві теми.
 
 ## Further reading
 

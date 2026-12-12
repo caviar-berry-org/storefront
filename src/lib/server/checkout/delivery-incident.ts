@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CartLine } from "@/domain/cart";
 import type { CheckoutInput } from "@/domain/checkout";
@@ -14,6 +14,8 @@ export const incidentIdPattern = /^NP-(?:TEST-)?[0-9A-F]{18}$/;
 export const followupDelay = 30 * 60_000;
 export const followupWindow = 2 * 3600_000;
 export const incidentCollection = "checkoutDeliveryIncidents";
+export const incidentGroups = "checkoutDeliveryGroups";
+export const testNotice = "[TEST] ТЕСТОВЕ СПОВІЩЕННЯ";
 export const followupEnabled = () =>
   process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED === "true";
 export const kyivTime = (at: number) =>
@@ -50,6 +52,7 @@ export type FollowupIncident = {
   queued: boolean;
   publishLeaseUntil: number;
   orderId: string;
+  lastOrderId?: string;
   locale: Locale;
   stage: string;
   contact: Pick<CheckoutInput, "name" | "phone" | "email">;
@@ -87,46 +90,96 @@ export function followupProblem(id: string, reason: string) {
   });
 }
 
+function formSnapshot(input: IncidentInput) {
+  const contact = input.contact;
+  return {
+    locale: input.locale,
+    contact: { name: contact.name, email: contact.email, phone: contact.phone },
+    destination: [
+      contact.delivery === "branch" ? "Відділення" : "Кур’єр",
+      contact.city,
+      contact.delivery === "branch"
+        ? contact.address
+        : [
+            [contact.street, contact.house].join(", "),
+            contact.apartment && "кв. " + contact.apartment,
+            contact.entrance && "під’їзд " + contact.entrance,
+            contact.floor && "поверх " + contact.floor,
+            contact.courierComment &&
+              "Коментар кур’єру: " + contact.courierComment,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+    ].join(" · "),
+    payment: contact.payment ?? ("online" as const),
+    items: input.items.map(({ variantId, quantity }) => ({
+      variantId,
+      quantity,
+    })),
+    totalMinor: input.totalMinor,
+  };
+}
+
+const contactBasketId = (fields: unknown[]) =>
+  createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+
 async function saveIncident(
   id: string,
   input: IncidentInput,
   stage: string,
   at: number,
-  identity: string,
 ) {
   const db = firebaseAdminDatabase();
-  const contact = input.contact;
-  const group = db.collection("checkoutDeliveryGroups").doc(identity);
+  const groups = db.collection(incidentGroups);
+  const basket = basketKey(input.items);
+  const group = groups.doc(
+    contactBasketId([input.control === true, input.contact.phone, basket]),
+  );
+  const legacy = groups.doc(
+    contactBasketId([
+      input.control === true,
+      input.contact.email,
+      input.contact.phone,
+      basket,
+    ]),
+  );
   const incidents = db.collection(incidentCollection);
-  const now = Date.now();
-  const publishLeaseUntil = now + 60_000;
+  const orderId = checkoutOrderId(input.key);
+  const form = formSnapshot(input);
   return db.runTransaction(async (tx) => {
     const current = (await tx.get(group)).data();
-    if (current && at < current.firstAt + followupWindow) {
-      const ref = incidents.doc(current.id);
+    const pointer = current ?? (await tx.get(legacy)).data();
+    const now = Date.now();
+    const publishLeaseUntil = now + 60_000;
+    if (pointer && at < pointer.firstAt + followupWindow) {
+      const ref = incidents.doc(pointer.id);
       const previous = (await tx.get(ref)).data() as
         FollowupIncident | undefined;
-      if (previous) {
+      const newCheckout =
+        previous?.state === "resolved" &&
+        at >= previous.lastAt &&
+        orderId !== previous.orderId &&
+        orderId !== previous.lastOrderId;
+      if (previous && !newCheckout) {
         const publish =
           !previous.queued &&
           previous.state === "pending" &&
           previous.publishLeaseUntil <= now;
         tx.update(ref, {
           ...(publish && { publishLeaseUntil }),
+          ...(previous.state === "pending" &&
+            at >= previous.lastAt && { ...form, lastOrderId: orderId }),
           lastAt: Math.max(at, previous.lastAt),
           failures: previous.failures + 1,
         });
-        return {
-          id: ref.id,
-          first: false,
-          publish,
-          dueAt: previous.dueAt,
-        };
+        if (!current) tx.set(group, pointer);
+        return { id: ref.id, first: false, publish, dueAt: previous.dueAt };
       }
     }
     const expiresAt = new Date(at + 7 * 86400_000);
     const dueAt = at + followupDelay;
     const row: FollowupIncident = {
+      ...form,
       firstAt: at,
       lastAt: at,
       dueAt,
@@ -135,36 +188,8 @@ async function saveIncident(
       state: "pending",
       queued: false,
       publishLeaseUntil,
-      orderId: checkoutOrderId(input.key),
+      orderId,
       stage,
-      locale: input.locale,
-      contact: {
-        name: contact.name,
-        email: contact.email,
-        phone: contact.phone,
-      },
-      destination: [
-        contact.delivery === "branch" ? "Відділення" : "Кур’єр",
-        contact.city,
-        contact.delivery === "branch"
-          ? contact.address
-          : [
-              [contact.street, contact.house].join(", "),
-              contact.apartment && "кв. " + contact.apartment,
-              contact.entrance && "під’їзд " + contact.entrance,
-              contact.floor && "поверх " + contact.floor,
-              contact.courierComment &&
-                "Коментар кур’єру: " + contact.courierComment,
-            ]
-              .filter(Boolean)
-              .join(" · "),
-      ].join(" · "),
-      payment: contact.payment ?? "online",
-      items: input.items.map(({ variantId, quantity }) => ({
-        variantId,
-        quantity,
-      })),
-      totalMinor: input.totalMinor,
     };
     tx.create(incidents.doc(id), { ...row, expiresAt });
     tx.set(group, { id, firstAt: at, expiresAt });
@@ -172,26 +197,43 @@ async function saveIncident(
   });
 }
 
+async function withinPublishBudget(work: Promise<unknown>) {
+  const controller = new AbortController();
+  try {
+    await Promise.race([
+      work,
+      pause(4000, undefined, { signal: controller.signal }).then(() => {
+        throw new Error("Checkout follow-up publish timed out");
+      }),
+    ]);
+  } finally {
+    controller.abort();
+  }
+}
+
 async function publish(id: string, dueAt: number) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const { enqueueFollowup } = await import("./followup-queue");
-      await enqueueFollowup(id, dueAt);
-      await firebaseAdminDatabase()
-        .collection(incidentCollection)
-        .doc(id)
-        .update({ queued: true });
+      await withinPublishBudget(enqueueFollowup(id, dueAt));
+      await withinPublishBudget(
+        firebaseAdminDatabase()
+          .collection(incidentCollection)
+          .doc(id)
+          .update({ queued: true }),
+      );
       return;
     } catch {
       if (attempt < 2) await pause(200 * (attempt + 1));
     }
   }
   followupProblem(id, "queue_unconfirmed");
-  await firebaseAdminDatabase()
-    .collection(incidentCollection)
-    .doc(id)
-    .update({ publishLeaseUntil: 0 })
-    .catch(() => {});
+  await withinPublishBudget(
+    firebaseAdminDatabase()
+      .collection(incidentCollection)
+      .doc(id)
+      .update({ publishLeaseUntil: 0 }),
+  ).catch(() => {});
 }
 
 function logFailure(
@@ -199,7 +241,6 @@ function logFailure(
   input: IncidentInput,
   error: DirectoryFailure,
   at: number,
-  alias?: string,
 ) {
   const stage = stages[error.method];
   logCommerce(
@@ -207,7 +248,6 @@ function logFailure(
     "checkout.delivery_unavailable",
     {
       incident: id,
-      ...(alias && { attempt: alias }),
       timeKyiv: kyivTime(at),
       locale: input.locale,
       delivery: input.contact.delivery,
@@ -233,7 +273,7 @@ async function technicalNotice(
   const stage = stages[error.method];
 
   const text = [
-    ...(input.control ? ["🧪 КОНТРОЛЬНА ПОДІЯ · вигадані дані"] : []),
+    ...(input.control ? [testNotice] : []),
     "🔴 Checkout · не вдалося підтвердити доставку",
     `${id} · ${kyivTime(at)} за Києвом · ${input.locale.toUpperCase()}`,
     `${stage} · ${error.method} · ${reasons[error.reason] ?? "помилка HTTP"} · автоматичний повтор: ${error.retried ? "так" : "ні"}.`,
@@ -258,26 +298,9 @@ export async function recordDeliveryFailure(
   error: DirectoryFailure,
   at: number,
 ) {
-  const identity = createHash("sha256")
-    .update(
-      JSON.stringify([
-        input.control === true,
-        input.contact.email,
-        input.contact.phone,
-        basketKey(input.items),
-      ]),
-    )
-    .digest("hex");
-  const secret = process.env.CRON_SECRET;
-  const nonce = secret
-    ? createHmac("sha256", secret)
-        .update(
-          `checkout-delivery:${identity}:${Math.floor(at / followupWindow)}`,
-        )
-        .digest("hex")
-        .slice(0, 18)
-    : randomBytes(9).toString("hex");
-  const id = (input.control ? "NP-TEST-" : "NP-") + nonce.toUpperCase();
+  const id =
+    (input.control ? "NP-TEST-" : "NP-") +
+    randomBytes(9).toString("hex").toUpperCase();
   const fallbackKey = "checkout.delivery_unavailable:" + error.method;
   if (!followupEnabled()) {
     logFailure(id, input, error, at);
@@ -285,31 +308,24 @@ export async function recordDeliveryFailure(
     return id;
   }
 
-  let fallback: Promise<void> | undefined;
-  const reportWithoutStorage = () => {
-    if (!fallback) {
-      logFailure(id, input, error, at);
-      fallback = technicalNotice(id, input, error, at, id);
-    }
-    return fallback;
-  };
-  // A stalled Firestore connection must not hold the Errors alert until the function times out.
-  const timer = setTimeout(reportWithoutStorage, 1500);
+  const timer = setTimeout(
+    () => followupProblem(id, "incident_write_slow"),
+    8000,
+  );
   let saved: Awaited<ReturnType<typeof saveIncident>>;
   try {
-    saved = await saveIncident(id, input, stages[error.method], at, identity);
+    saved = await saveIncident(id, input, stages[error.method], at);
   } catch {
     followupProblem(id, "incident_write_failed");
-    await reportWithoutStorage();
+    logFailure(id, input, error, at);
+    await technicalNotice(id, input, error, at, fallbackKey);
     return id;
   } finally {
     clearTimeout(timer);
   }
-  if (!fallback || saved.id !== id)
-    logFailure(saved.id, input, error, at, fallback ? id : undefined);
+  logFailure(saved.id, input, error, at);
   await Promise.all([
-    fallback ??
-      (saved.first && technicalNotice(saved.id, input, error, at, saved.id)),
+    saved.first && technicalNotice(saved.id, input, error, at, saved.id),
     saved.publish && publish(saved.id, saved.dueAt),
   ]);
   return saved.id;
