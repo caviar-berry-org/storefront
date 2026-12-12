@@ -1,0 +1,91 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import styles from "./dashboard-analytics.module.css";
+
+export type MetricStrip = {
+  key: string;
+  label: string;
+  count: string;
+  width: number | null;
+  detail?: ReactNode;
+};
+
+export const metricPercent = new Intl.NumberFormat("uk-UA", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+
+export function MetricStrips({
+  name,
+  bars,
+}: {
+  name: string;
+  bars: MetricStrip[];
+}) {
+  const [active, setActive] = useState<string>();
+  const tipId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!active) return;
+    function dismiss(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setActive(undefined);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") setActive(undefined);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [active]);
+
+  return (
+    <div className={styles.strips} ref={root}>
+      {bars.map(({ key, label, count, width, detail }) => (
+        <div className={styles.strip} key={key}>
+          <button
+            type="button"
+            aria-label={name + " · " + label + " · " + count}
+            aria-describedby={active === key ? tipId : undefined}
+            data-active={active === key || undefined}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") setActive(key);
+            }}
+            onPointerLeave={(event) => {
+              if (
+                event.pointerType === "mouse" &&
+                document.activeElement !== event.currentTarget
+              )
+                setActive(undefined);
+            }}
+            onFocus={() => setActive(key)}
+            onBlur={() => setActive(undefined)}
+            onClick={() => setActive(key)}
+          >
+            <span
+              className={styles.track}
+              data-missing={width === null || undefined}
+              aria-hidden="true"
+            >
+              <i
+                className={styles.bar}
+                data-kind={key}
+                style={{ width: (width ?? 0) + "%" }}
+              />
+            </span>
+            <b>{count}</b>
+          </button>
+          {active === key && (
+            <div id={tipId} role="tooltip" className={styles.packTip}>
+              <strong>{width === null ? label : label + " · " + count}</strong>
+              {width === null ? <span>Дані недоступні</span> : detail}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}

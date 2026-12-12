@@ -84,7 +84,7 @@ test("the report authorizes staff before accessing the server snapshot", async (
     "@/lib/server/payment-report": {
       readPaymentReport: async () => {
         reads++;
-        return { at: 42 };
+        return { at: 42, to: 99, periods: {}, legacyCities: [["private", 1]] };
       },
     },
   });
@@ -97,6 +97,8 @@ test("the report authorizes staff before accessing the server snapshot", async (
   authorized = true;
   assert.deepEqual(await loadDashboardPayments(), {
     at: 42,
+    to: 99,
+    periods: {},
     catalog: [{ sku: "trout-100", productId: "trout", name: "Форель · 100 г" }],
   });
   assert.equal(reads, 1);

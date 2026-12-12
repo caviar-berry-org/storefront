@@ -1,8 +1,5 @@
 .section {
-  margin-block: 16px;
-  padding-block-start: 16px;
-  border-block-start: 1px solid var(--border);
-  min-width: 0;
+  composes: dashboardSection from "./staff.module.css";
 }
 .surface {
   composes: card from "./staff.module.css";
@@ -76,6 +73,22 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+.details:has(> [data-list-expanded="true"]):has(
+    > [data-list-expanded="false"]
+  ) {
+  align-items: start;
+}
+.breakdown .packPreview::after {
+  block-size: 6px;
+}
+.list,
+.list > div {
+  display: flex;
+  flex-direction: column;
+}
+.list > div {
+  flex: 1;
 }
 .list ul {
   list-style: none;
@@ -231,8 +244,9 @@
   composes: toolAction from "./staff.module.css";
 }
 .more {
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 32px;
+  min-height: 30px;
+  padding: 2px 6px;
 }
 .more svg {
   width: 18px;
@@ -355,7 +369,7 @@
   content: "";
   position: absolute;
   inset: auto 0 0;
-  block-size: 28px;
+  block-size: 10px;
   background: linear-gradient(transparent, var(--card));
   pointer-events: none;
   opacity: 0;
@@ -393,7 +407,8 @@
 .packFooter {
   display: flex;
   justify-content: center;
-  margin-block-start: 6px;
+  margin-block-start: auto;
+  padding-block-start: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
   .packPreview::after,
@@ -468,4 +483,25 @@
 .paymentTotals b {
   color: var(--ink);
   font-weight: 650;
+}
+
+.geoRow {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 10px;
+}
+.geoRow .track {
+  height: 7px;
+}
+.list:has(.geoRow) .packPreview::after {
+  block-size: 5px;
+}
+
+@media (pointer: coarse) {
+  .more {
+    min-width: 34px;
+    min-height: 34px;
+  }
 }

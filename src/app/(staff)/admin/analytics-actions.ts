@@ -24,7 +24,8 @@ export async function loadDashboardPayments() {
       )
       .catch(() => null),
   ]);
-  return { ...report, catalog };
+  if (report.error) return { error: report.error, catalog };
+  return { periods: report.periods, at: report.at, to: report.to, catalog };
 }
 
 export type DashboardPaymentResult = Awaited<

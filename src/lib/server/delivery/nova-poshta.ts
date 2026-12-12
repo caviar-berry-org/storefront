@@ -6,10 +6,14 @@ import {
   type DeliveryOption,
 } from "@/domain/delivery";
 
-async function directory(method: string, properties: Record<string, string>) {
+async function directory(
+  method: string,
+  properties: Record<string, string>,
+  attempts = 3,
+) {
   if (!process.env.NOVA_POSHTA_API_KEY)
     throw new Error("Delivery unavailable.");
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const response = await fetch("https://api.novaposhta.ua/v2.0/json/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -20,13 +24,13 @@ async function directory(method: string, properties: Record<string, string>) {
         methodProperties: properties,
       }),
       cache: "no-store",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(attempts === 1 ? 2500 : 8000),
     });
     const result = response.ok ? await response.json() : null;
     if (
       (response.status === 429 ||
         result?.errorCodes?.includes("20000401501")) &&
-      attempt < 2
+      attempt + 1 < attempts
     ) {
       await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
       continue;
@@ -56,6 +60,22 @@ const branches = unstable_cache(
   ["nova-branches-v1"],
   { revalidate: 600 },
 );
+function cityRegion(city: Record<string, unknown>) {
+  if (city.Description === "Київ" || city.Description === "Севастополь")
+    return city.Description;
+  return typeof city.AreaDescription === "string" ? city.AreaDescription : null;
+}
+
+export const readDeliveryRegion = unstable_cache(
+  async (ref: string) => {
+    const cities = await directory("getCities", { Ref: ref, Limit: "1" }, 1);
+    const city = cities.find((row) => row.Ref === ref);
+    return city ? cityRegion(city) : null;
+  },
+  ["nova-delivery-region-v1"],
+  { revalidate: 2592000 },
+);
+
 export async function deliveryOptions(
   kind: string,
   query: string,
@@ -106,6 +126,7 @@ export async function resolveDelivery(input: {
   const rows = await directory("getCities", { Ref: input.cityRef, Limit: "1" });
   const city = rows.find((r) => r.Ref === input.cityRef);
   if (!city) return null;
+  const region = cityRegion(city);
   if (input.delivery === "courier") {
     if (
       !isDeliveryRef(input.streetRef) ||
@@ -130,6 +151,7 @@ export async function resolveDelivery(input: {
     };
     return {
       city: String(city.Description),
+      ...(region && { region }),
       cityRef: input.cityRef,
       destination: `${street.StreetsType ?? ""} ${fields.street}, ${fields.house}${fields.apartment ? `, кв. ${fields.apartment}` : ""}`,
       ...fields,
@@ -150,6 +172,7 @@ export async function resolveDelivery(input: {
   return branch
     ? {
         city: String(city.Description),
+        ...(region && { region }),
         cityRef: input.cityRef,
         destination: String(branch.Description),
         branchRef: input.branchRef,
