@@ -26,6 +26,7 @@ import {
   createOrder,
   CheckoutFailure,
 } from "@/lib/server/checkout/create-order";
+import { DirectoryFailure } from "@/lib/server/delivery/directory-client";
 import { ensureInvoice } from "@/lib/server/checkout/payment";
 import { errorLabel, logCommerce } from "@/lib/server/observability";
 import { notify } from "@/lib/server/notify/telegram";
@@ -234,6 +235,20 @@ export async function POST(request: Request) {
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
+    if (error instanceof DirectoryFailure) {
+      logCommerce("error", "checkout.delivery_unavailable", {
+        method: error.method,
+        reason: error.reason,
+        retried: error.retried,
+        delivery: normalized.delivery,
+      });
+      return formError(
+        t,
+        503,
+        "DELIVERY_UNAVAILABLE",
+        "checkout.deliveryUnavailable",
+      );
+    }
     if (error instanceof CheckoutFailure) {
       if (error.code === "DELIVERY")
         return formError(

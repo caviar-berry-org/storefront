@@ -125,8 +125,8 @@ export async function createOrder(
     !unpaidCapacity(await outstandingUnpaid(db), input.expectedTotalMinor)
   )
     throw new CheckoutFailure("UNPAID", "outstanding");
-  const delivery = await resolveDelivery(input.contact);
-  if (!delivery) throw new CheckoutFailure("DELIVERY");
+  if (!(await resolveDelivery(input.contact)))
+    throw new CheckoutFailure("DELIVERY");
   const publicProducts = await freshCaviar(input.locale);
   const productIds = [
     ...new Set(
@@ -164,6 +164,8 @@ export async function createOrder(
         throw new CheckoutFailure("CONFLICT");
       return { ...existing, replayed: true as const };
     }
+    const delivery = await resolveDelivery(input.contact, tx);
+    if (!delivery) throw new CheckoutFailure("DELIVERY");
     const records = (await tx.getAll(...refs)).map(
       (snap) => snap.data() as CatalogRecord<"caviar"> | undefined,
     );

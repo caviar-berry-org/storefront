@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { resolve } from "node:path";
+import { memoryFirestore } from "../helpers/firestore.ts";
 import { serverModule } from "../helpers/server-module.ts";
 import { eligibleBranch } from "../../src/domain/delivery.ts";
 import { invoiceBasket } from "../../src/domain/payment.ts";
@@ -20,6 +21,9 @@ test("delivery accepts working branches and rejects lockers and disabled branche
     { ...branch, TypeOfWarehouse: "f9316480-5f2d-425d-bc2c-ac7cd29decf0" },
     { ...branch, WarehouseStatus: "Closed" },
     { ...branch, DenyToSelect: "1" },
+    { ...branch, DenyToSelect: 1 },
+    { ...branch, DenyToSelect: undefined },
+    { ...branch, TypeOfWarehouse: undefined },
   ])
     assert.equal(eligibleBranch(row), false);
 });
@@ -159,9 +163,15 @@ test("Nova Poshta HTTP/API failure fails closed and exact validation rejects an 
     else process.env.NOVA_POSHTA_API_KEY = token;
   });
   const cache = { unstable_cache: (fn: unknown) => fn };
+  const memory = memoryFirestore();
   const { resolveDelivery } = serverModule<
     typeof import("../../src/lib/server/delivery/nova-poshta.ts")
-  >("src/lib/server/delivery/nova-poshta.ts", { "next/cache": cache });
+  >("src/lib/server/delivery/nova-poshta.ts", {
+    "next/cache": cache,
+    [resolve("src/lib/server/firestore.ts")]: {
+      firebaseAdminDatabase: () => memory.db,
+    },
+  });
   const city = "8d5a980d-391c-11dd-90d9-001a92567626";
   const warehouse = "1ec09d88-e1c2-11e3-8c4a-0050568002cf";
   globalThis.fetch = async (_url, options) => {
@@ -191,6 +201,7 @@ test("Nova Poshta HTTP/API failure fails closed and exact validation rejects an 
     }),
     null,
   );
+  memory.rows.clear();
   globalThis.fetch = async () =>
     Response.json({ success: false, errors: ["invalid key"] });
   await assert.rejects(

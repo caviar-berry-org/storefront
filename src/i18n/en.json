@@ -227,6 +227,7 @@
   "forms.tooLarge": "The request is too large. Shorten your text and try again.",
   "cart.invalidPromo": "Enter up to 40 Latin letters, digits, hyphens or underscores.",
   "checkout.invalidCart": "Check the items and quantities in your cart, then try again.",
+  "checkout.deliveryUnavailable": "We couldn’t confirm delivery with Nova Poshta. Your details are still in the form. Please try again in a minute.",
   "checkout.unavailable": "Checkout is temporarily unavailable. Your cart and form details are still here.",
   "checkout.text3": "We could not complete checkout. Your details remain in this form. Please try again.",
   "checkout.text4": "We didn’t receive a response. Try again. Your cart and details are still here.",

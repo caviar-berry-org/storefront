@@ -279,3 +279,53 @@ test("undo preserves the line and timeout removes it without touching the other 
     cart.getByRole("button", { name: "Оформити замовлення" }),
   ).toBeEnabled();
 });
+
+for (const locale of ["ua", "en"] as const) {
+  test(`Nova Poshta outage preserves the checkout and retry key in ${locale}`, async ({
+    page,
+  }) => {
+    const english = locale === "en";
+    await page.goto("/" + locale);
+    await page
+      .locator("#hdr")
+      .getByRole("button", { name: english ? /Cart/ : /Кошик/ })
+      .click();
+    await page.locator("#cart .cart-foot > button.btn--block").click();
+    const checkout = page.locator("#checkout");
+    await checkout.locator("#checkout-name").fill("Test Shopper");
+    await checkout.locator("#checkout-phone").fill("098 111 22 33");
+    await checkout.locator("#checkout-email").fill("shopper@example.com");
+    await chooseBranch(checkout);
+    if (english) {
+      await checkout.getByRole("radio", { name: "Courier" }).check();
+      await checkout.locator("#checkout-street").fill("Test");
+      await checkout.getByRole("option", { name: "Test Street" }).click();
+      await checkout.locator("#checkout-house").fill("12");
+    }
+    await checkout.getByRole("checkbox").check();
+    const keys: string[] = [];
+    await page.route("**/api/checkout", async (route) => {
+      keys.push(route.request().headers()["idempotency-key"] ?? "");
+      await route.fulfill({
+        status: 503,
+        json: { code: "DELIVERY_UNAVAILABLE" },
+      });
+    });
+    const message = english
+      ? "We couldn’t confirm delivery with Nova Poshta."
+      : "Не вдалося підтвердити доставку через Нову пошту.";
+    for (const count of [1, 2]) {
+      await checkout.locator("button[type=submit]").click();
+      await expect(checkout.getByRole("alert")).toContainText(message);
+      await expect.poll(() => keys.length).toBe(count);
+      await expect(checkout.locator("#checkout-email")).toHaveValue(
+        "shopper@example.com",
+      );
+      await expect(
+        checkout.locator(english ? "#checkout-house" : "#checkout-address"),
+      ).toHaveValue(english ? "12" : "Branch 1");
+    }
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+}
