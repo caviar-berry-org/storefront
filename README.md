@@ -120,7 +120,7 @@ The storefront Meta Pixel is inactive pending marketing consent controls. Once w
 колекцій після спливу 7 днів, до 100 записів на колекцію за запуск. Перед увімкненням перевірте
 окремі `TELEGRAM_TOPIC_ERROR` і `TELEGRAM_TOPIC_ORDER`, конфігурацію бота та
 тригер Vercel Queues `checkout-delivery` з `vercel.json`. Для вимкнення
-розгорніть версію з прапорцем `false`. Фоновий обробник також перевіряє прапорець.
+розгорніть версію з прапорцем `false`. Фоновий обробник перевіряє прапорець поточного бойового деплою.
 
 Бойовий контрольний `POST /api/internal/checkout-delivery-test` авторизується
 чинним `CRON_SECRET`. Виклик використовує вигадані дані й додає

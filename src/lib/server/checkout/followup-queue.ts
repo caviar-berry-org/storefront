@@ -1,7 +1,7 @@
 import "server-only";
 import { Queue } from "@vercel/queue";
 
-export const followupQueue = new Queue({ routing: "follow" });
+export const followupQueue = new Queue({ routing: "pin" });
 export const followupTopic = "checkout-delivery";
 
 export async function enqueueFollowup(id: string, dueAt: number) {
