@@ -68,6 +68,11 @@
   cursor: pointer;
 }
 .cookie-launcher {
+  bottom: max(
+    16px,
+    env(safe-area-inset-bottom),
+    min(calc(100% - 120px), calc(100% - var(--cookie-contact-top, 100%) + 12px))
+  );
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -123,9 +128,6 @@ body:has(dialog[open]) .cookie-launcher {
     );
     bottom: var(--purchase-height, 180px);
     max-height: var(--cookie-available-height);
-  }
-  body:has(.cookie-launcher[data-visible="true"]) .fb-in {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
 }
 @media (max-width: 560px) {

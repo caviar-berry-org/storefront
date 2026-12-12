@@ -138,7 +138,7 @@ export function GeoReport({
           <h2 id={id} ref={heading} tabIndex={-1}>
             Географія
           </h2>
-          <small>{data ? spanLabel(data.first, data.last) : "30 днів"}</small>
+          {data && <small>{spanLabel(data.first, data.last)}</small>}
           <StaffHelp
             label="Про географію"
             text="Останні 30 завершених днів. Рейтинг упорядковано за переглядами, за однакової кількості — за оплатами. Географія відвідування і доставки може різнитися."

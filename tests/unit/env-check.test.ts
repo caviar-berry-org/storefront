@@ -55,3 +55,26 @@ test("the site domain is refused as an SMTP host in development too", () => {
     new RegExp(message),
   );
 });
+
+test("checkout follow-up needs an Errors topic; Orders is independent", () => {
+  const env = {
+    CHECKOUT_DELIVERY_FOLLOWUP_ENABLED: "true",
+    TELEGRAM_BOT_TOKEN: "offline-test-only",
+    TELEGRAM_CHAT_ID: "-1001234",
+  };
+  const issue = /TELEGRAM_TOPIC_ERROR must be a positive topic ID/;
+  assert.match(checkLocal(env), issue);
+  assert.match(checkLocal({ ...env, TELEGRAM_TOPIC_ERROR: "0" }), issue);
+  assert.doesNotMatch(
+    checkLocal({ ...env, TELEGRAM_TOPIC_ERROR: "123" }),
+    /checkout follow-up|TELEGRAM_TOPIC_ORDER/i,
+  );
+  assert.match(
+    checkLocal({
+      ...env,
+      TELEGRAM_TOPIC_ERROR: "123",
+      TELEGRAM_TOPIC_ORDER: "123",
+    }),
+    /Telegram Errors and Orders topics must be distinct/,
+  );
+});

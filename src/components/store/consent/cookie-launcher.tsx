@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslator } from "@/i18n/client";
 import { useConsent } from "./consent-provider";
 
@@ -17,17 +17,40 @@ export function CookieLauncher({
 }) {
   const t = useTranslator();
   const { open } = useConsent();
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const [end, setEnd] = useState({ visible: false, dark: false });
 
   useEffect(() => {
     const main = document.querySelector("main");
-    if (!main) return;
+    const button = buttonRef.current;
+    if (!main || !button) return;
     const footer = document.querySelector(".fb");
+    const contacts = footer?.querySelector(".fb-about");
     const sentinel = footer ? null : document.createElement("span");
     if (sentinel) {
       sentinel.className = "cookie-end";
       sentinel.setAttribute("aria-hidden", "true");
       main.append(sentinel);
+    }
+    let frame = 0;
+    function schedulePosition() {
+      if (frame || !contacts || !button) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        button.style.setProperty(
+          "--cookie-contact-top",
+          `${contacts.getBoundingClientRect().top}px`,
+        );
+      });
+    }
+    const resize =
+      footer && contacts ? new ResizeObserver(schedulePosition) : null;
+    function stopPositioning() {
+      window.removeEventListener("scroll", schedulePosition);
+      resize?.disconnect();
+      cancelAnimationFrame(frame);
+      frame = 0;
+      button?.style.removeProperty("--cookie-contact-top");
     }
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry) return;
@@ -37,16 +60,26 @@ export function CookieLauncher({
           entry.isIntersecting &&
           entry.target.getAttribute("data-tone") === "dark",
       });
+      if (entry.isIntersecting && footer && contacts) {
+        window.addEventListener("scroll", schedulePosition, { passive: true });
+        resize?.observe(footer);
+        resize?.observe(contacts);
+        schedulePosition();
+      } else {
+        stopPositioning();
+      }
     });
     observer.observe(footer ?? sentinel!);
     return () => {
       observer.disconnect();
+      stopPositioning();
       sentinel?.remove();
     };
   }, [path]);
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       className="cookie-launcher"
       data-visible={!expanded && (collapsed || (decided && end.visible))}
