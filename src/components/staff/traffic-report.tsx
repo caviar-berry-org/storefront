@@ -260,6 +260,7 @@ export function TrafficReport({
           }))}
         >
           {ga && !ga.sources.length && <small>Немає даних за період.</small>}
+          {error && <small>Дані джерел недоступні.</small>}
         </AnalyticsList>
         <AnalyticsList
           heading="h3"

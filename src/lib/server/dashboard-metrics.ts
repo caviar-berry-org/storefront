@@ -150,17 +150,8 @@ async function inRounds<T>(jobs: readonly (() => Promise<T>)[], size: number) {
   return results;
 }
 
-/**
- * Orders and received money per acquisition channel over one reporting window.
- *
- * One count-and-sum aggregation per source rather than a scan: an aggregation
- * bills a fraction of the documents it covers, so the cost stays flat as the
- * order book grows, while reading the documents would not. Only the window the
- * staff member is looking at is queried, and the result is cached per window.
- */
 const channelOrders = unstable_cache(
   async (period: AnalyticsPeriod, from: number, to: number) => {
-    // One source failing must not blank the whole panel.
     const results = await Promise.allSettled(
       utmSources.map(async (source) => {
         const window = orderCollection()
@@ -183,9 +174,7 @@ const channelOrders = unstable_cache(
       }),
     );
     const failure = results.find((result) => result.status === "rejected");
-    // Every failure leaves the cache empty, the missing index included: a
-    // rejected promise is not stored, so the next request asks Firestore again
-    // instead of replaying the failure for the rest of the cache window.
+    // Reject partial results so the cache only stores complete channel totals.
     if (failure) throw failure.reason;
     return {
       period,

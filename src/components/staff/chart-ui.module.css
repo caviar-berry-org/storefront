@@ -1,0 +1,9 @@
+.readout {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 4px 14px rgb(23 24 27 / 12%);
+}

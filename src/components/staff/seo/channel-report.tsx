@@ -11,21 +11,30 @@ import {
   type AnalyticsPeriod,
   type AnalyticsWindow,
 } from "@/domain/analytics-window";
+import { spanLabel } from "@/domain/chart";
 import type { ChannelMetric } from "@/domain/channel-chart";
 import { seoStaffCopy, utmHelpSection } from "@/i18n/seo-staff-uk";
 import { staffCopy } from "@/i18n/staff-uk";
 import { AdminLink } from "../admin-link";
 import { CatalogGroup } from "../catalog/catalog-group";
 import { ChartReveal } from "../chart-reveal";
+import { useChartHeight } from "../use-chart-height";
 import { StaffBusy, StaffNotice } from "../staff-feedback";
 import { ChannelBreakdown, ChannelChart } from "./channel-chart";
 import styles from "./seo.module.css";
 
 const copy = seoStaffCopy.utm;
-const date = new Intl.DateTimeFormat("uk-UA", {
-  dateStyle: "long",
+const dateWithYear = new Intl.DateTimeFormat("uk-UA", {
+  dateStyle: "short",
   timeZone: "Europe/Kyiv",
 });
+function rangeLabel({ firstDay, lastDay }: AnalyticsWindow) {
+  if (firstDay.slice(0, 4) === lastDay.slice(0, 4))
+    return spanLabel(firstDay, lastDay);
+  const format = (day: string) =>
+    dateWithYear.format(new Date(day + "T12:00:00Z"));
+  return format(firstDay) + " – " + format(lastDay);
+}
 const metricLabels = {
   orders: copy.chartOrders,
   paid: copy.chartPaid,
@@ -38,19 +47,6 @@ const failures = {
   unavailable: copy.unavailable,
 } as const;
 
-function PeriodRange({ window }: { window: AnalyticsWindow }) {
-  const formatDay = (day: string) => date.format(new Date(day + "T12:00:00Z"));
-  return (
-    <p className={styles.chartRange}>
-      {copy.rangeFrom}{" "}
-      <time dateTime={window.firstDay}>{formatDay(window.firstDay)}</time>{" "}
-      {copy.rangeTo}{" "}
-      <time dateTime={window.lastDay}>{formatDay(window.lastDay)}</time>{" "}
-      {copy.rangeInclusive}
-    </p>
-  );
-}
-
 export function ChannelReport({
   initialWindow,
   loadAction,
@@ -62,6 +58,7 @@ export function ChannelReport({
   const [metric, setMetric] = useState<ChannelMetric>("orders");
   const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
+  const reportHeight = useChartHeight(busy);
   const [failure, setFailure] = useState<keyof typeof failures | null>(null);
   const [loaded, setLoaded] = useState<
     Partial<Record<AnalyticsPeriod, ChannelReportData>>
@@ -184,38 +181,42 @@ export function ChannelReport({
         </div>
       }
     >
-      <div
-        className={styles.periodTabs}
-        role="group"
-        aria-label={copy.periodLabel}
-      >
-        {analyticsPeriods.map((option) => (
-          <button
-            key={option}
-            type="button"
-            ref={period === option ? activePeriod : undefined}
-            aria-pressed={period === option}
-            aria-disabled={busy || undefined}
-            onClick={() => selectPeriod(option)}
+      <div className={styles.channelBody} ref={reportHeight} aria-busy={busy}>
+        <div className={styles.channelControls}>
+          <div
+            className={styles.periodTabs}
+            role="group"
+            aria-label={copy.periodLabel}
           >
-            {copy.periods[option]}
-          </button>
-        ))}
-      </div>
-      <ChannelChart
-        windowStart={periodWindow.from}
-        rows={data?.rows ?? []}
-        metric={metric}
-        overlay={overlay}
-      />
-      <PeriodRange key={periodWindow.from} window={periodWindow} />
-      {!!data?.rows.length && (
-        <ChannelBreakdown
-          rows={data.rows}
-          orders={data.orders}
-          revenue={data.revenue}
+            {analyticsPeriods.map((option) => (
+              <button
+                key={option}
+                type="button"
+                ref={period === option ? activePeriod : undefined}
+                aria-pressed={period === option}
+                aria-disabled={busy || undefined}
+                onClick={() => selectPeriod(option)}
+              >
+                {copy.periods[option]}
+              </button>
+            ))}
+          </div>
+          <p className={styles.chartRange}>{rangeLabel(periodWindow)}</p>
+        </div>
+        <ChannelChart
+          windowStart={periodWindow.from}
+          rows={data?.rows ?? []}
+          metric={metric}
+          overlay={overlay}
         />
-      )}
+        {!!data?.rows.length && (
+          <ChannelBreakdown
+            rows={data.rows}
+            orders={data.orders}
+            revenue={data.revenue}
+          />
+        )}
+      </div>
     </CatalogGroup>
   );
 }

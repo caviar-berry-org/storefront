@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { ChannelShare } from "@/domain/analytics-window";
 import { channelChartModel, type ChannelMetric } from "@/domain/channel-chart";
-import { chartHeight } from "@/domain/chart";
+import { compactChartHeight } from "@/domain/chart";
 import { formatMoney } from "@/lib/format-money";
 import { seoStaffCopy } from "@/i18n/seo-staff-uk";
 import styles from "./seo.module.css";
@@ -22,6 +22,13 @@ const channelName = (source: string) =>
   copy.channels[source as keyof typeof copy.channels] ?? source;
 
 const rowShare = (share: number) => number.format(share) + "%";
+const plural = new Intl.PluralRules("uk-UA");
+function orderCount(count: number) {
+  return (
+    number.format(count) +
+    (plural.select(count) === "many" ? " замовлень" : " замовлення")
+  );
+}
 
 function ChannelReadout({
   row,
@@ -149,8 +156,13 @@ export function ChannelChart({
           key={windowStart}
           className={styles.chartScroll}
           data-covered={Boolean(overlay) || undefined}
-          style={{ minHeight: chartHeight }}
-          onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}
+          inert={!!overlay}
+          style={{ minHeight: compactChartHeight }}
+          onScroll={(event) => {
+            setScrollLeft(event.currentTarget.scrollLeft);
+            setHover(null);
+            setPinned(null);
+          }}
         >
           {model && (
             <div className={styles.chartCanvas} style={{ width: model.width }}>
@@ -198,6 +210,7 @@ export function ChannelChart({
                       <g
                         key={row.source}
                         data-active={active === row.source || undefined}
+                        data-focused={focus === row.source || undefined}
                       >
                         {height > 0 && (
                           <g className={styles.chartBar}>
@@ -253,44 +266,62 @@ export function ChannelChart({
                   )}
                 </g>
               </svg>
-              {model.columns.map((column) => {
-                const { row } = column;
-                return (
-                  <button
-                    key={row.source}
-                    type="button"
-                    className={styles.chartHit}
-                    style={{
-                      left: column.center - model.pitch / 2,
-                      top: model.plot.top - 8,
-                      width: model.pitch,
-                      height: chartHeight - model.plot.top + 4,
-                    }}
-                    aria-label={[
-                      channelName(row.source),
-                      copy.orders + " " + number.format(row.count),
-                      copy.markedShare + " " + rowShare(row.share),
-                      copy.revenue + " " + formatMoney(row.total, "ua"),
-                    ].join(", ")}
-                    aria-pressed={pinned === row.source}
-                    onPointerEnter={(event) => {
-                      if (event.pointerType !== "touch") setHover(row.source);
-                    }}
-                    onFocus={(event) => {
-                      if (event.currentTarget.matches(":focus-visible")) {
-                        setHover(null);
-                        setFocus(row.source);
-                      }
-                    }}
-                    onBlur={() => setFocus(null)}
-                    onClick={() =>
-                      setPinned((current) =>
-                        current === row.source ? null : row.source,
-                      )
-                    }
-                  />
-                );
-              })}
+              {!model.empty &&
+                model.columns.map((column) => {
+                  const { row } = column;
+                  const hitWidth = Math.max(40, column.width);
+                  const hitTop = Math.min(column.y, model.plot.bottom - 24);
+                  return (
+                    <button
+                      key={row.source}
+                      type="button"
+                      className={styles.chartHit}
+                      style={{
+                        left: column.center - hitWidth / 2,
+                        top: hitTop,
+                        width: hitWidth,
+                        height: model.plot.bottom + 22 - hitTop,
+                      }}
+                      aria-label={[
+                        channelName(row.source),
+                        copy.orders + " " + number.format(row.count),
+                        copy.markedShare + " " + rowShare(row.share),
+                        copy.revenue + " " + formatMoney(row.total, "ua"),
+                      ].join(", ")}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse") {
+                          setPinned(null);
+                          setFocus(null);
+                          setHover(row.source);
+                        }
+                      }}
+                      onPointerLeave={(event) => {
+                        if (event.pointerType === "mouse") setHover(null);
+                      }}
+                      onFocus={(event) => {
+                        if (event.currentTarget.matches(":focus-visible")) {
+                          setHover(null);
+                          setPinned(null);
+                          setFocus(row.source);
+                        }
+                      }}
+                      onBlur={() => setFocus(null)}
+                      onPointerUp={(event) => {
+                        if (
+                          event.pointerType === "touch" ||
+                          event.pointerType === "pen"
+                        ) {
+                          setPinned((current) =>
+                            current === row.source ? null : row.source,
+                          );
+                        }
+                      }}
+                      onClick={(event) => {
+                        if (event.detail === 0) setFocus(row.source);
+                      }}
+                    />
+                  );
+                })}
             </div>
           )}
         </div>
@@ -301,7 +332,7 @@ export function ChannelChart({
             center={center}
             frameWidth={width}
             barWidth={selected.width}
-            top={Math.min(selected.y + 6, model.plot.bottom - 112)}
+            top={Math.max(8, Math.min(selected.y + 6, model.plot.bottom - 102))}
           />
         )}
         {overlay && <div className={styles.chartOverlay}>{overlay}</div>}
@@ -333,9 +364,7 @@ export function ChannelBreakdown({
           <span className={styles.breakdownName}>
             {channelName(row.source)}
           </span>
-          <span className={styles.breakdownCount}>
-            {copy.ordersCount.replace("{count}", number.format(row.count))}
-          </span>
+          <span className={styles.breakdownCount}>{orderCount(row.count)}</span>
           <span className={styles.breakdownShare}>{rowShare(row.share)}</span>
           <span className={styles.breakdownRevenue}>
             {formatMoney(row.total, "ua")}
@@ -344,9 +373,7 @@ export function ChannelBreakdown({
       ))}
       <li className={styles.breakdownTotal}>
         <span className={styles.breakdownName}>{copy.totalLabel}</span>
-        <span className={styles.breakdownCount}>
-          {copy.ordersCount.replace("{count}", number.format(orders))}
-        </span>
+        <span className={styles.breakdownCount}>{orderCount(orders)}</span>
         <span className={styles.breakdownShare}>100%</span>
         <span className={styles.breakdownRevenue}>
           {formatMoney(revenue, "ua")}

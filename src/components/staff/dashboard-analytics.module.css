@@ -320,18 +320,12 @@
   outline-offset: -2px;
 }
 .tip {
-  position: absolute;
-  pointer-events: none;
-  z-index: 2;
+  composes: readout from "./chart-ui.module.css";
   display: grid;
   gap: 2px;
   max-width: 166px;
   padding: 6px 9px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--card);
   color: var(--ink);
-  box-shadow: 0 3px 12px #30261718;
   font-size: 0.76rem;
 }
 @media (max-width: 700px) {

@@ -1,5 +1,5 @@
 import type { ChannelShare } from "./analytics-window.ts";
-import { chartHeight, niceScale, plotBox, tickLabel } from "./chart.ts";
+import { compactChartHeight, niceScale, plotBox, tickLabel } from "./chart.ts";
 
 export type ChannelMetric = "orders" | "paid";
 
@@ -12,7 +12,7 @@ export function channelChartModel(
     metric === "orders" ? row.count : row.total / 100;
   const peak = Math.max(0, ...rows.map(value));
   const scale = niceScale(Math.max(2, Math.ceil(peak)));
-  const axisHeight = chartHeight - 18;
+  const axisHeight = compactChartHeight - 18;
   const axis = plotBox(containerWidth, axisHeight, scale.values);
   const minPitch = Math.max(
     92,
@@ -33,7 +33,7 @@ export function channelChartModel(
 
   return {
     width,
-    height: chartHeight,
+    height: compactChartHeight,
     plot,
     pitch,
     ticks: scale.values.map((amount) => ({
