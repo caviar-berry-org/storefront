@@ -44,9 +44,13 @@ export function Gallery({
             aria-pressed={selected === index}
             onClick={() => setSelection({ variantId, index })}
           >
-            <span className={`ph-b ph-img${index === 1 ? " ph-food" : ""}`}>
-              <Photo src={photo.src} alt="" sizes="72px" />
-            </span>
+            <div className={`ph-b ph-img${index === 1 ? " ph-food" : ""}`}>
+              {index === 0 ? (
+                <FadingPhoto src={photo.src} alt="" sizes="72px" />
+              ) : (
+                <Photo src={photo.src} alt="" sizes="72px" />
+              )}
+            </div>
           </button>
         ))}
       </div>

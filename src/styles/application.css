@@ -53,15 +53,13 @@ dialog.layer--side {
   clip-path: none;
 }
 .product-page {
-  padding-top: calc(88px + env(safe-area-inset-top));
+  padding-top: var(--detail-header-clearance);
 }
 .product-back {
   margin: 0 16px 20px;
 }
-@media (max-width: 640px) {
-  .product-page {
-    padding-top: calc(48px + env(safe-area-inset-top));
-  }
+.product-page > .pp {
+  border-top: 0;
 }
 .product-packs {
   width: 100%;

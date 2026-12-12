@@ -31,7 +31,7 @@ for (const locale of ["ua", "en"] as const) {
     await page.goto(`/${locale}#gifts`);
     for (const { id, data } of sets) {
       const path = `/${locale}/gifts/${id}`;
-      await expect(page.locator(`#gifts h3 a[href="${path}"]`)).toHaveCount(1);
+      await expect(page.locator(`#gifts a[href="${path}"]`)).toHaveCount(1);
       const result = await request.get(`${path}?utm_source=test`);
       expect(result.ok()).toBeTruthy();
       const html = await result.text();
@@ -43,7 +43,7 @@ for (const locale of ["ua", "en"] as const) {
     expect(
       (await request.get(`/${locale}/gifts/unpublished-set`)).status(),
     ).toBe(404);
-    await page.locator(`#gifts h3 a[href="/${locale}/gifts/tasting"]`).click();
+    await page.locator(`#gifts a[href="/${locale}/gifts/tasting"] img`).click();
     await expect(page).toHaveURL(new RegExp(`/${locale}/gifts/tasting$`));
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       locale === "ua" ? "Дегустація" : "Tasting",
@@ -62,6 +62,10 @@ for (const locale of ["ua", "en"] as const) {
       ).toHaveAttribute("href", new RegExp(`/${segment}/gifts/tasting$`));
     }
     const contents = page.locator("main article ul li");
+    await expect(page.locator("#hdr")).toHaveClass(/\bis-compact\b/);
+    await expect(
+      page.locator("footer .fb--compact a[href^='mailto:']"),
+    ).toHaveCount(1);
     await expect(contents).toHaveText(
       tasting.data.items.map((item) => item[locale]),
     );

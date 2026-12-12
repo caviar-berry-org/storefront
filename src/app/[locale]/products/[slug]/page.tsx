@@ -1,6 +1,5 @@
-import { ui } from "@/components/ui/styles";
 import { getTranslator } from "@/i18n";
-import { StorefrontLink } from "@/components/store/storefront-link";
+import { StorefrontBackLink } from "@/components/store/storefront-back-link";
 import { requestedVariantId } from "@/domain/catalog";
 import {
   generateProductMetadata,
@@ -27,12 +26,11 @@ export default async function ProductPage({
     <main id="main-content" className="product-page">
       <JsonLd items={productGraph(locale, product)} />
       <PageVisit />
-      <StorefrontLink
-        className={`b-link ${ui.bLink} product-back`}
-        section="ikra"
-      >
-        {t("page.text3")}
-      </StorefrontLink>
+      <div className="product-back">
+        <StorefrontBackLink section="ikra">
+          {t("page.text3")}
+        </StorefrontBackLink>
+      </div>
       <ProductDetails
         key={`${product.id}:${initialVariantId ?? ""}`}
         product={product}

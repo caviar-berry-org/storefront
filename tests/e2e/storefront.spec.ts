@@ -374,8 +374,35 @@ test("variant photos update and Escape closes only the full-screen gallery", asy
   await page.goto("/ua");
   await page.locator(".cc-foot a[href='/ua/products/premium']").click();
   const product = page.locator("#pmodal");
-  await product.locator(".b-packs label").nth(1).click();
   const photo = product.locator(".pp-pack");
+  const firstThumb = product.locator(".pp-th").first();
+  const desktop = (page.viewportSize()?.width ?? 0) > 640;
+  const nextPack = /premium%2Fdetail-100g/;
+  let releaseImage!: () => void;
+  const pendingImage = new Promise<void>((resolve) => {
+    releaseImage = resolve;
+  });
+  await page.route(nextPack, async (route) => {
+    await pendingImage;
+    await route.continue();
+  });
+  try {
+    await product.locator(".b-packs label").nth(1).click();
+    const incoming = photo.locator(".photo-stack img").last();
+    await expect(incoming).toHaveAttribute("src", nextPack);
+    await expect(incoming).toHaveCSS("opacity", "0");
+    await expect(photo.locator(".photo-stack img").first()).toHaveCSS(
+      "opacity",
+      "1",
+    );
+    if (desktop) {
+      await expect(firstThumb.locator("img")).toHaveCount(2);
+      await expect(firstThumb.locator("img").first()).toHaveCSS("opacity", "1");
+      await expect(firstThumb.locator("img").last()).toHaveCSS("opacity", "0");
+    }
+  } finally {
+    releaseImage();
+  }
   await expect(photo.locator(".photo-stack img")).toHaveCount(1);
   await expect(photo.locator(".photo-stack img")).toHaveAttribute(
     "src",
@@ -383,7 +410,9 @@ test("variant photos update and Escape closes only the full-screen gallery", asy
   );
 
   const serving = product.locator(".pp-photo").nth(1);
-  if ((page.viewportSize()?.width ?? 0) > 640) {
+  if (desktop) {
+    await expect(firstThumb.locator("img")).toHaveCount(1);
+    await expect(firstThumb.locator("img")).toHaveAttribute("src", nextPack);
     const thumbnails = product.locator(".pp-th");
     await thumbnails.nth(1).click();
     await expect(serving).toBeVisible();

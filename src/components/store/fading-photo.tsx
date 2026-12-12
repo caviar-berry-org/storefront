@@ -55,7 +55,7 @@ export function FadingPhoto({
           }}
         />
       )}
-      {failed === src && (
+      {alt && failed === src && (
         <p className="photo-unavailable" role="status">
           {t("photo.unavailable")}
         </p>

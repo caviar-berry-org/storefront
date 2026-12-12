@@ -14,8 +14,10 @@ test("the splash plays once per session and the hero intro starts after it or on
   const title = page.locator(".hb-h1 .w").first();
   const subtitle = page.locator(".hb-sub .w").first();
   const action = page.locator(".hb-text > .b-link");
+  const mobile = (page.viewportSize()?.width ?? 0) <= 640;
   await expect(splash).toBeVisible();
-  await expect(emblem).toHaveCSS("animation-play-state", "paused");
+  if (mobile) await expect(emblem).toHaveCSS("animation-name", "none");
+  else await expect(emblem).toHaveCSS("animation-play-state", "paused");
   await expect(title).toHaveCSS("animation-play-state", "paused");
   await page
     .locator(".hb-roe")

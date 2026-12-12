@@ -2,6 +2,10 @@
   --compact-emblem-height: 54px;
   --compact-emblem-top: 5px;
   --header-nav-padding: 2px;
+  --detail-header-clearance: calc(
+    max(44px, var(--compact-emblem-height) + var(--compact-emblem-top)) + 2 *
+      var(--header-nav-padding) + env(safe-area-inset-top)
+  );
 }
 .store-header {
   --emblem-height: 70px;
@@ -28,14 +32,16 @@
 .store-header.hdr-dark {
   color: #f2f2f2;
 }
-.store-header.show-logo::before {
+.store-header.show-logo::before,
+body:not(:has(.hb)) #hdr::before {
   opacity: 1;
 }
 .store-header.show-logo.hdr-dark::before {
   background: #0b0b0b;
   border-color: #f2f2f229;
 }
-.store-header.is-compact {
+.store-header.is-compact,
+body:not(:has(.hb)) #hdr {
   --emblem-height: var(--compact-emblem-height);
   --emblem-top: var(--compact-emblem-top);
 }
@@ -66,7 +72,7 @@ main > section[data-block][id] h2 {
   height: var(--emblem-render-height);
 }
 @media (width > 640px) and (prefers-reduced-motion: no-preference) {
-  #hdr .header-emblem {
+  body:has(.hb) #hdr .header-emblem {
     animation: 1.4s ease 0.5s both var(--hero-intro-state, running);
     animation-name: var(--hero-fade, none);
   }
@@ -89,8 +95,7 @@ main > section[data-block][id] h2 {
   #hdr.show-logo::before {
     top: calc(-1 * max(var(--hdr-h), env(safe-area-inset-top)));
   }
-  .store-header,
-  .store-header.is-compact {
+  .store-header {
     --emblem-height: var(--compact-emblem-height);
     --emblem-top: var(--compact-emblem-top);
   }

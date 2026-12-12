@@ -151,7 +151,7 @@ export function Motion({
     function update() {
       frame = 0;
       const pageTop = storefrontScrollY();
-      header?.classList.toggle("is-compact", pageTop > 40);
+      header?.classList.toggle("is-compact", !hero || pageTop > 40);
       header?.classList.toggle(
         "show-logo",
         !hero || hero.getBoundingClientRect().bottom < 140,
