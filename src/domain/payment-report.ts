@@ -12,6 +12,8 @@ type Tally = { count: number; totalMinor: number };
 export type PaymentReportRow = {
   status?: string;
   paidAt?: number;
+  deliveryRegion?: string;
+  cityRef?: string;
   totalMinor?: number;
   source?: unknown;
   demo?: boolean;
@@ -45,6 +47,8 @@ export function summarizePayments(
     { sku: string; name: string; units: number }[]
   >();
   const missingSkuDays = new Set<string>();
+  const deliveryRegions = new Map<string, number>();
+  const legacyCities = new Map<string, number>();
   let incomplete = false;
   for (const row of rows) {
     if (row.status !== "paid" || row.demo) continue;
@@ -63,6 +67,9 @@ export function summarizePayments(
       continue;
     }
     if (row.paidAt! < window.from || row.paidAt! >= window.to) continue;
+    const counts = row.deliveryRegion ? deliveryRegions : legacyCities;
+    const key = row.deliveryRegion || row.cityRef || "";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
     const date = kyivDay(row.paidAt!);
     const items = purchases.get(date) ?? [];
     for (const line of row.lines) {
@@ -136,5 +143,10 @@ export function summarizePayments(
         ),
     };
   }
-  return { incomplete, periods: { 7: report(7), 30: report(30) } };
+  return {
+    incomplete,
+    deliveryRegions: [...deliveryRegions],
+    legacyCities: [...legacyCities],
+    periods: { 7: report(7), 30: report(30) },
+  };
 }

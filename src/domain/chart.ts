@@ -28,6 +28,7 @@ const dayMs = 86400000;
 
 /** Sheet height in CSS pixels. Fixed: only the width is measured. */
 export const chartHeight = 264;
+export const compactChartHeight = 214;
 
 const edge = { top: 16, right: 16, bottom: 30 };
 /** The axis never eats more of a narrow sheet than this. */

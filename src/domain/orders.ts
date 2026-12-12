@@ -97,6 +97,7 @@ export type Order = OrderSummary & {
     method: "branch" | "courier";
     city: string;
     cityRef?: string;
+    region?: string;
     branchRef?: string;
     street?: string;
     streetRef?: string;

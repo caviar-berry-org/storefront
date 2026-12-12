@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useId } from "react";
 import {
   calendarAxisLabels,
+  compactChartHeight,
   niceScale,
   plotBox,
   spanLabel,
@@ -47,7 +48,7 @@ export function AnalyticsSeries({
     observer.observe(target);
     return () => observer.disconnect();
   }, []);
-  const height = 214;
+  const height = compactChartHeight;
   const scale = niceScale(Math.max(0, ...days.map((day) => day.value ?? 0)));
   const box = plotBox(width, height, scale.values);
   const span = box.right - box.left;

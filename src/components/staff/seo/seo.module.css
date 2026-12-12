@@ -36,7 +36,7 @@
   grid-template-columns: minmax(0, 110px) minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px 14px;
-  padding: 9px 14px;
+  padding: 6px 10px;
   background: var(--card);
 }
 
@@ -180,10 +180,10 @@
   display: block;
   border: 0;
   border-radius: 999px;
-  padding: 6px 12px;
+  padding: 5px 11px;
   background: transparent;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.73rem;
   font-weight: 600;
   white-space: nowrap;
   transition:
@@ -225,10 +225,6 @@
   outline-offset: 2px;
 }
 
-.metricSwitch input:checked + span {
-  box-shadow: inset 0 0 0 1px var(--gold);
-}
-
 .range {
   margin: 0;
   color: var(--muted);
@@ -237,7 +233,22 @@
 
 .chartRange {
   composes: range;
-  animation: chartArrive 180ms ease-out both;
+  text-align: end;
+}
+
+.channelBody {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.channelControls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
 .chart {
@@ -310,18 +321,18 @@
 }
 
 .chartBase {
-  stroke: var(--ink);
-  stroke-width: 1.1;
+  stroke: color-mix(in srgb, var(--border) 78%, var(--accent-ink));
+  stroke-dasharray: 3 4;
 }
 
 .chartGrid {
-  stroke: var(--border);
-  stroke-dasharray: 2 5;
+  stroke: color-mix(in srgb, var(--border) 78%, var(--accent-ink));
+  stroke-dasharray: 3 4;
 }
 
 .chartEtch {
-  stroke: var(--accent-ink);
-  stroke-opacity: 0.18;
+  stroke: var(--card);
+  stroke-opacity: 0.42;
 }
 
 .chartMarks {
@@ -334,12 +345,16 @@
 
 .chartPipe {
   fill: var(--gold);
-  transition: stroke-width 160ms ease;
+  transition: fill 140ms ease;
 }
 
 .chartSvg [data-active] .chartPipe {
-  stroke: var(--accent-ink);
-  stroke-width: 2;
+  fill: var(--accent-ink);
+}
+
+.chartSvg [data-focused] .chartLabel {
+  fill: var(--accent-ink);
+  text-decoration: underline;
 }
 
 .chartTick,
@@ -373,31 +388,15 @@
   outline: none;
 }
 
-.chartHit:focus-visible::after {
-  position: absolute;
-  inset: auto auto 1px 50%;
-  inline-size: min(116px, calc(100% - 4px));
-  height: 43px;
-  translate: -50% 0;
-  border: 2px solid var(--accent-ink);
-  border-radius: 8px;
-  content: "";
-}
-
 .chartReadout {
-  position: absolute;
-  z-index: 1;
-  padding: 9px 11px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card);
-  box-shadow: 0 4px 14px rgb(23 24 27 / 12%);
+  composes: readout from "../chart-ui.module.css";
+  padding: 6px 9px;
   font-size: 0.75rem;
-  animation: chartReadoutIn 160ms ease-out both;
+  animation: chartReadoutIn 120ms ease-out both;
 }
 
 .chartReadout p {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   color: var(--ink);
   font-weight: 700;
 }
@@ -457,14 +456,7 @@
   }
 }
 
-@media (hover: none) {
-  .chartReadout {
-    pointer-events: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .chartRange,
   .chartOverlay > *,
   .chartMarks,
   .chartBar,
@@ -497,9 +489,9 @@
   grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: baseline;
   gap: 4px 14px;
-  padding: 9px 14px;
+  padding: 6px 10px;
   background: var(--card);
-  font-size: 0.86rem;
+  font-size: 0.8rem;
 }
 
 .breakdownName {

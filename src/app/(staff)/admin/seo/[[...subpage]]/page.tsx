@@ -164,13 +164,13 @@ function Utm({ period }: { period: AnalyticsPeriod }) {
       />
       <Tabs selected="utm" />
       <div className={styles.page}>
-        <CatalogGroup title={copy.builder}>
-          <UtmBuilder origin={site.url.origin} />
-        </CatalogGroup>
         <ChannelReport
           initialWindow={analyticsWindow(period)}
           loadAction={queryChannelReport}
         />
+        <CatalogGroup title={copy.builder}>
+          <UtmBuilder origin={site.url.origin} />
+        </CatalogGroup>
       </div>
     </>
   );

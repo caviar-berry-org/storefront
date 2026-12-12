@@ -11,6 +11,8 @@ import { requireStaffSession } from "@/lib/server/staff-session";
 
 import { loadDashboardPayments } from "./analytics-actions";
 
+import { GeoReport } from "@/components/staff/geo-report";
+import { loadGeoReport } from "./geo-action";
 import { loadTraffic } from "./traffic-action";
 
 export const metadata = {
@@ -36,6 +38,7 @@ export default async function AdminPage() {
       // The panel counts nothing until a staff member asks, and keeps every
       // window it has already fetched, so switching back costs no request.
       trend={<OrdersTrendPanel />}
+      geography={<GeoReport loadAction={loadGeoReport} />}
       analytics={
         <DashboardAnalytics
           canOpenInventory={managesCatalog(staff.role)}

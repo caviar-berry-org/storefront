@@ -25,6 +25,8 @@ const readWindow = unstable_cache(
         "attribution.source",
         "demo",
         "lines",
+        "delivery.region",
+        "delivery.cityRef",
       )
       .get();
     if (snapshot.size > maxRows) return { error: "limit" } as const;
@@ -35,23 +37,31 @@ const readWindow = unstable_cache(
       totalMinor: doc.get("totalMinor"),
       source: doc.get("attribution.source"),
       demo: doc.get("demo"),
+      deliveryRegion: doc.get("delivery.region"),
+      cityRef: doc.get("delivery.cityRef"),
       lines: doc.get("lines"),
     }));
     const summary = summarizePayments(rows, window);
     if (summary.incomplete) return { error: "incomplete" } as const;
-    return { periods: summary.periods, to: window.to, at: Date.now() };
+    return {
+      deliveryRegions: summary.deliveryRegions,
+      legacyCities: summary.legacyCities,
+      periods: summary.periods,
+      to: window.to,
+      at: Date.now(),
+    };
   },
   [
-    "staff-payment-report-v2",
+    "staff-payment-report-v3",
     process.env.APP_ENV ?? "",
     process.env.FIREBASE_PROJECT_ID ?? "",
   ],
   { revalidate: 3600 },
 );
 
-export async function readPaymentReport() {
+export async function readPaymentReport(window = closedCalendarWindow(30)) {
   try {
-    return await readWindow(closedCalendarWindow(30));
+    return await readWindow(window);
   } catch (error) {
     console.error("[staff.dashboard.payments]", { cause: errorLabel(error) });
     return { error: indexRequired(error) ? "index" : "unavailable" } as const;

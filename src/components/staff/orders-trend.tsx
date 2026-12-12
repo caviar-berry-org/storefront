@@ -12,6 +12,7 @@ import {
 import {
   emptyTrendBuckets,
   orderTrendModel,
+  orderTrendWindow,
   orderTrendPeriods,
   type OrderTrendModel,
   type OrderTrendPeriod,
@@ -24,6 +25,7 @@ import {
 import { staffCopy } from "@/i18n/staff-uk";
 import { CatalogGroup } from "./catalog/catalog-group";
 import { ChartEntrance, ChartMask } from "./chart-reveal";
+import { useChartHeight } from "./use-chart-height";
 import { StaffNotice, StaffSpinner } from "./staff-feedback";
 import styles from "./orders-trend.module.css";
 
@@ -63,7 +65,7 @@ function PeriodTabs({
           type="button"
           onClick={() => onSelect(period)}
           aria-pressed={period === selected}
-          disabled={busy && period !== selected}
+          disabled={busy}
         >
           {copy.periods[period]}
         </button>
@@ -72,9 +74,9 @@ function PeriodTabs({
   );
 }
 
-function PeriodRange({ data }: { data: OrderTrendData }) {
+function PeriodRange({ window }: { window: OrderTrendData["window"] }) {
   // Exact days, not "last month": staff compare these against the order list.
-  const { firstDay, lastDay } = data.window;
+  const { firstDay, lastDay } = window;
   return (
     <p className={styles.range}>
       {copy.rangeFrom}{" "}
@@ -362,6 +364,7 @@ export function OrdersTrendPanel() {
   const [loaded, setLoaded] = useState<Loaded>({});
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const reportHeight = useChartHeight(busy);
   const [opened, setOpened] = useState(false);
   const [width, setWidth] = useState(0);
   const frame = useRef<HTMLDivElement>(null);
@@ -372,9 +375,12 @@ export function OrdersTrendPanel() {
     wanted.current = next;
     setFailure(null);
     // Already in hand: no request, no spinner, no Firestore.
-    if (cached[next]) return;
+    if (cached[next]?.window.firstDay === orderTrendWindow(next).firstDay)
+      return;
     setBusy(true);
-    const result = await queryOrderTrend(next);
+    const result = await queryOrderTrend(next).catch(
+      () => ({ error: "unavailable" }) as const,
+    );
     // A slower answer for a window nobody is looking at any more is dropped.
     if (wanted.current !== next) return;
     setBusy(false);
@@ -431,43 +437,45 @@ export function OrdersTrendPanel() {
               busy={busy}
               onSelect={(next) => void load(next, loaded)}
             />
-            {data && <PeriodRange data={data} />}
+            <PeriodRange window={data?.window ?? orderTrendWindow(period)} />
           </>
         )
       }
     >
       {opened ? (
-        <ChartEntrance>
-          <div className={styles.frame} ref={frame}>
-            {sheet ? (
-              <ChartSheet
-                model={sheet}
-                period={period}
-                lines={Boolean(model && !model.empty)}
-              >
-                {busy && !model ? (
+        <div ref={reportHeight} aria-busy={busy}>
+          <ChartEntrance>
+            <div className={styles.frame} ref={frame}>
+              {sheet ? (
+                <ChartSheet
+                  model={sheet}
+                  period={period}
+                  lines={Boolean(model && !model.empty)}
+                >
+                  {busy && !model ? (
+                    <StaffSpinner />
+                  ) : !model ? (
+                    notice
+                  ) : model.empty ? (
+                    <p className={styles.empty}>{copy.empty}</p>
+                  ) : null}
+                </ChartSheet>
+              ) : (
+                <div
+                  className={styles.placeholder}
+                  style={{ blockSize: `${chartHeight - 12}px` }}
+                />
+              )}
+              {busy && model && (
+                <span className={styles.refreshing}>
                   <StaffSpinner />
-                ) : !model ? (
-                  notice
-                ) : model.empty ? (
-                  <p className={styles.empty}>{copy.empty}</p>
-                ) : null}
-              </ChartSheet>
-            ) : (
-              <div
-                className={styles.placeholder}
-                style={{ blockSize: `${chartHeight - 12}px` }}
-              />
-            )}
-            {busy && model && (
-              <span className={styles.refreshing}>
-                <StaffSpinner />
-              </span>
-            )}
-          </div>
-          {model && !model.empty && <TrendBreakdown model={model} />}
-          {model && notice}
-        </ChartEntrance>
+                </span>
+              )}
+            </div>
+            {model && !model.empty && <TrendBreakdown model={model} />}
+            {model && notice}
+          </ChartEntrance>
+        </div>
       ) : (
         <ChartMask
           label={copy.revealLabel}
