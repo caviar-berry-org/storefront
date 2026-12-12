@@ -321,9 +321,12 @@
 }
 .tip {
   composes: readout from "./chart-ui.module.css";
+  max-width: 166px;
+}
+.tip,
+.packTip {
   display: grid;
   gap: 2px;
-  max-width: 166px;
   padding: 6px 9px;
   color: var(--ink);
   font-size: 0.76rem;
@@ -348,12 +351,29 @@
 }
 
 .packTip {
-  composes: tip;
-  bottom: 100%;
-  right: 0;
+  composes: readout from "./chart-ui.module.css";
+  inset-block-end: calc(100% + 3px);
+  inset-inline-end: 0;
   width: max-content;
   max-width: min(234px, 77vw);
   line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .packTip {
+    animation: stripTipIn 140ms ease-out both;
+  }
+
+  @keyframes stripTipIn {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
 }
 
 .packPreview {

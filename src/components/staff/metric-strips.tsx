@@ -57,13 +57,21 @@ export function MetricStrips({
             onPointerLeave={(event) => {
               if (
                 event.pointerType === "mouse" &&
-                document.activeElement !== event.currentTarget
+                !event.currentTarget.matches(":focus-visible")
               )
                 setActive(undefined);
             }}
-            onFocus={() => setActive(key)}
+            onFocus={(event) => {
+              if (event.currentTarget.matches(":focus-visible")) setActive(key);
+            }}
             onBlur={() => setActive(undefined)}
-            onClick={() => setActive(key)}
+            onPointerUp={(event) => {
+              if (event.pointerType === "touch" || event.pointerType === "pen")
+                setActive((current) => (current === key ? undefined : key));
+            }}
+            onClick={(event) => {
+              if (event.detail === 0) setActive(key);
+            }}
           >
             <span
               className={styles.track}
