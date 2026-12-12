@@ -63,9 +63,11 @@ for (const locale of ["ua", "en"] as const) {
     }
     const contents = page.locator("main article ul li");
     await expect(page.locator("#hdr")).toHaveClass(/\bis-compact\b/);
-    await expect(
-      page.locator("footer .fb--compact a[href^='mailto:']"),
-    ).toHaveCount(1);
+    const footer = page.locator("footer");
+    await expect(footer.locator(".fb-bg img")).toHaveCount(1);
+    await expect(footer.locator(".fb-emblem img")).toHaveCount(1);
+    await expect(footer.locator(".fb-head h2")).toContainText(t("page.text1"));
+    await expect(footer.locator("a[href^='mailto:']")).toHaveCount(1);
     await expect(contents).toHaveText(
       tasting.data.items.map((item) => item[locale]),
     );

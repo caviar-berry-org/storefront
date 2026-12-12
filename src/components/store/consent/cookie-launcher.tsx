@@ -18,13 +18,13 @@ export function CookieLauncher({
   const t = useTranslator();
   const { open } = useConsent();
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const [end, setEnd] = useState({ visible: false, dark: false });
+  const [endVisible, setEndVisible] = useState(false);
 
   useEffect(() => {
     const main = document.querySelector("main");
     const button = buttonRef.current;
     if (!main || !button) return;
-    const footer = document.querySelector(".fb");
+    const footer = document.querySelector<HTMLElement>(".fb");
     const contacts = footer?.querySelector(".fb-about");
     const sentinel = footer ? null : document.createElement("span");
     if (sentinel) {
@@ -34,13 +34,22 @@ export function CookieLauncher({
     }
     let frame = 0;
     function schedulePosition() {
-      if (frame || !contacts || !button) return;
+      if (frame || !footer || !contacts || !button) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
+        const footerTop = footer.getBoundingClientRect().top;
         button.style.setProperty(
           "--cookie-contact-top",
           `${contacts.getBoundingClientRect().top}px`,
         );
+        if (
+          footer.dataset.tone === "dark" &&
+          button.getBoundingClientRect().top >= footerTop
+        ) {
+          button.dataset.tone = "dark";
+        } else {
+          delete button.dataset.tone;
+        }
       });
     }
     const resize =
@@ -51,15 +60,11 @@ export function CookieLauncher({
       cancelAnimationFrame(frame);
       frame = 0;
       button?.style.removeProperty("--cookie-contact-top");
+      button?.removeAttribute("data-tone");
     }
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry) return;
-      setEnd({
-        visible: entry.isIntersecting,
-        dark:
-          entry.isIntersecting &&
-          entry.target.getAttribute("data-tone") === "dark",
-      });
+      setEndVisible(entry.isIntersecting);
       if (entry.isIntersecting && footer && contacts) {
         window.addEventListener("scroll", schedulePosition, { passive: true });
         resize?.observe(footer);
@@ -82,8 +87,7 @@ export function CookieLauncher({
       ref={buttonRef}
       type="button"
       className="cookie-launcher"
-      data-visible={!expanded && (collapsed || (decided && end.visible))}
-      data-tone={end.dark ? "dark" : undefined}
+      data-visible={!expanded && (collapsed || (decided && endVisible))}
       aria-expanded={expanded}
       aria-controls="cookie-banner"
       aria-label={t("consent.settings")}

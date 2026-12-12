@@ -103,6 +103,60 @@ for (const accepted of [true, false]) {
   });
 }
 
+test("the gift footer keeps cookie settings in the corner until contacts approach", async ({
+  page,
+}) => {
+  const viewport = page.viewportSize()!;
+  if (viewport.width >= 900) {
+    await page.setViewportSize({ ...viewport, height: 440 });
+  }
+  await page.goto("/en/gifts/premium");
+  const footer = page.locator("footer .fb");
+  const banner = page.getByRole("region", { name: "Cookies" });
+  const launcher = page.getByRole("button", { name: "Cookie settings" });
+  await banner.getByRole("button", { name: "Decline", exact: true }).click();
+  await expect(launcher).toBeHidden();
+
+  async function scrollFooterIntoView(depth: number) {
+    await footer.evaluate((element, depth) => {
+      window.scrollTo({
+        top:
+          scrollY + element.getBoundingClientRect().top - innerHeight + depth,
+        behavior: "instant",
+      });
+    }, depth);
+  }
+  const bottomInset = () =>
+    launcher.evaluate((el) =>
+      Math.round(innerHeight - el.getBoundingClientRect().bottom),
+    );
+  await scrollFooterIntoView(8);
+  await expect(launcher).toBeVisible();
+  await expect.poll(bottomInset).toBe(16);
+  await expect(launcher).not.toHaveAttribute("data-tone", "dark");
+  await scrollFooterIntoView(100);
+  await expect(launcher).toHaveAttribute("data-tone", "dark");
+  await expect.poll(bottomInset).toBe(16);
+
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await expect
+    .poll(() =>
+      launcher.evaluate((el) =>
+        Math.round(
+          document.querySelector(".fb-about")!.getBoundingClientRect().top -
+            el.getBoundingClientRect().bottom,
+        ),
+      ),
+    )
+    .toBe(12);
+  await launcher.click();
+  await expect(banner).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(launcher).toBeFocused();
+});
+
 test("scroll collapses an ignored notice for this session without granting consent", async ({
   page,
   context,
