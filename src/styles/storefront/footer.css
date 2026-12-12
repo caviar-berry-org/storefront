@@ -5,6 +5,20 @@
   background: #0b0b0b;
   color: #f2f2f2;
 }
+.fb.fb--compact,
+.fb--compact .fb-in {
+  min-height: 0;
+}
+.fb--compact .fb-in {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  padding-top: clamp(28px, 4vw, 48px);
+}
+.fb--compact .fb-bottom {
+  align-items: start;
+}
 .fb-bg {
   position: absolute;
   inset: 0;
@@ -125,7 +139,7 @@
   min-height: 0 !important;
   max-height: none !important;
 }
-.static :is(.fb, .fb-in) {
+.static :is(.fb:not(.fb--compact), .fb:not(.fb--compact) .fb-in) {
   min-height: var(--svh) !important;
 }
 .static .b-split {

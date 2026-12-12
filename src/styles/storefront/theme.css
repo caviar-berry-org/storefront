@@ -186,3 +186,11 @@
 .b-link:focus-visible .arr {
   transform: translateX(6px);
 }
+.b-link.storefront-back:focus-visible .arr {
+  transform: translateX(-6px);
+}
+@media (hover: hover) and (pointer: fine) {
+  .b-link.storefront-back:hover .arr {
+    transform: translateX(-6px);
+  }
+}

@@ -16,8 +16,8 @@ export function GiftCard({
   preview?: boolean;
 }) {
   const t = getTranslator(locale);
-  return (
-    <article className="setb b-rv flex flex-col">
+  const lead = (
+    <>
       <div
         className={`setb-media b-img framed-export media-c relative aspect-[3/2] shrink-0 overflow-hidden${gift.key === "tasting" ? " setb-media--tasting" : ""}`}
       >
@@ -39,19 +39,23 @@ export function GiftCard({
           {gift.price}
         </span>
       </div>
-      <h3 className={`tc-name ${ui.tcName}`}>
-        {preview ? (
-          gift.name
-        ) : (
-          <Link
-            href={localizedPath(locale, giftPath(gift.key))}
-            prefetch={false}
-            className="no-underline hover:underline focus-visible:underline"
-          >
-            {gift.name}
-          </Link>
-        )}
-      </h3>
+      <h3 className={`tc-name ${ui.tcName}`}>{gift.name}</h3>
+    </>
+  );
+  return (
+    <article className="setb b-rv flex flex-col">
+      {preview ? (
+        lead
+      ) : (
+        <Link
+          href={localizedPath(locale, giftPath(gift.key))}
+          prefetch={false}
+          className="setb-link block no-underline"
+          aria-label={gift.name}
+        >
+          {lead}
+        </Link>
+      )}
       <ul className={`b-p ${ui.bP} grid flex-1 content-start`} role="list">
         {gift.items.map((item, i) => (
           <li key={i}>{item}</li>

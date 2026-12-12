@@ -1,6 +1,21 @@
 .setb .badge {
   border-radius: 0;
 }
+.setb-link .badge {
+  transition:
+    background-color 0.25s,
+    border-color 0.25s;
+}
+.setb-link:focus-visible .badge {
+  background-color: #0b0b0bd9;
+  border-color: var(--b-gold);
+}
+@media (hover: hover) and (pointer: fine) {
+  .setb-link:hover .badge {
+    background-color: #0b0b0bd9;
+    border-color: var(--b-gold);
+  }
+}
 .setb-media--tasting > .px {
   top: -2%;
   height: 104%;

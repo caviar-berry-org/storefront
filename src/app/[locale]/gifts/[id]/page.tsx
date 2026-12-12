@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
+import { FooterSection } from "@/components/sections/footer";
 import { Action } from "@/components/store/action";
-import { StorefrontLink } from "@/components/store/storefront-link";
+import { StorefrontBackLink } from "@/components/store/storefront-back-link";
 import { PageVisit } from "@/components/ui/page-visit";
 import { Photo } from "@/components/ui/photo";
 import { ui } from "@/components/ui/styles";
@@ -51,51 +52,64 @@ export default async function GiftPage({ params }: Props) {
   const t = getTranslator(locale);
   const listing = giftListing(gift, locale);
   return (
-    <main
-      id="main-content"
-      className="mx-auto min-h-svh max-w-7xl px-[clamp(16px,4vw,48px)] pt-[calc(var(--hdr-h)_+_28px)] pb-20"
-    >
-      <PageVisit />
-      <JsonLd items={giftGraph(locale, listing)} />
-      <StorefrontLink className={ui.bLink} section="gifts">
-        {t("gifts.detailBack")}
-      </StorefrontLink>
-      <article className="mt-7 grid items-start gap-[clamp(24px,4vw,56px)] min-[768px]:grid-cols-2">
-        {gift.image && (
-          <figure className="relative isolate aspect-[3/2] overflow-hidden min-[768px]:row-start-1">
-            <span className="ph-b ph-img">
-              <Photo
-                src={gift.image}
-                alt={gift.cap}
-                priority
-                sizes="(max-width: 767px) 92vw, (max-width: 1280px) 44vw, 560px"
-              />
-            </span>
-          </figure>
-        )}
-        <div className="grid max-w-lg justify-items-start gap-5">
-          <h1 className="text-[clamp(32px,4vw,52px)] leading-[1.08] font-normal text-balance [font-family:var(--b-cond)]">
-            {listing.title}
-          </h1>
-          <p className="text-xl">{gift.price}</p>
-          {gift.items.length > 0 && (
-            <section className="grid gap-2">
-              <h2 className="text-lg font-medium">
-                {t("gifts.detailContents")}
-              </h2>
-              <ul className="list-disc space-y-1 ps-5">
-                {gift.items.map((item, index) => (
-                  <li key={index}>{item}</li>
-                ))}
-              </ul>
-            </section>
+    <div className="flex min-h-svh flex-col">
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-7xl flex-1 px-[var(--gutter)] pt-[calc(var(--detail-header-clearance)_+_20px)] pb-[clamp(44px,6vw,80px)]"
+      >
+        <PageVisit />
+        <JsonLd items={giftGraph(locale, listing)} />
+        <StorefrontBackLink section="gifts">
+          {t("gifts.detailBack")}
+        </StorefrontBackLink>
+        <article
+          className={`mt-7 grid gap-[clamp(24px,4vw,56px)] ${gift.image ? "min-[900px]:grid-cols-2" : ""}`}
+        >
+          {gift.image && (
+            <figure className="relative isolate aspect-[3/2] overflow-hidden min-[900px]:min-h-80 min-[900px]:aspect-auto">
+              <span className="ph-b ph-img">
+                <Photo
+                  src={gift.image}
+                  alt={gift.cap}
+                  priority
+                  sizes="(max-width: 899px) 92vw, (max-width: 1280px) 44vw, 560px"
+                />
+              </span>
+            </figure>
           )}
-          <p className={ui.bP}>{t("gifts.detailInquiry")}</p>
-          <Action className={`b-btn ${ui.bBtn}`} action="gift" value={gift.key}>
-            {t("gifts.text6")}
-          </Action>
+          <div className="grid min-w-0 max-w-lg content-start justify-items-start gap-5">
+            <h1 className="text-[clamp(32px,4vw,52px)] leading-[1.08] font-normal text-balance [font-family:var(--b-cond)]">
+              {listing.title}
+            </h1>
+            <p className="text-xl">{gift.price}</p>
+            {gift.items.length > 0 && (
+              <section className="grid gap-2">
+                <h2 className="text-lg font-medium">
+                  {t("gifts.detailContents")}
+                </h2>
+                <ul className="list-disc space-y-1 ps-5">
+                  {gift.items.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <p className={ui.bP}>{t("gifts.detailInquiry")}</p>
+            <Action
+              className={`b-btn ${ui.bBtn}`}
+              action="gift"
+              value={gift.key}
+            >
+              {t("gifts.text6")}
+            </Action>
+          </div>
+        </article>
+      </main>
+      <footer data-block="footer" data-variant="b">
+        <div className="v-b">
+          <FooterSection locale={locale} compact />
         </div>
-      </article>
-    </main>
+      </footer>
+    </div>
   );
 }
