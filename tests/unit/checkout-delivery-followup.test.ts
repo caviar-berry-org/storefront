@@ -383,7 +383,7 @@ test("daily cleanup removes only expired incident and group records, including w
 test("the hosted test accepts only cron auth and its fixed synthetic checkout", async (t) => {
   fixture(t);
   const inputs: IncidentInput[] = [];
-  const { POST } = serverModule<
+  const { GET, POST } = serverModule<
     typeof import("../../src/app/api/internal/checkout-delivery-test/route.ts")
   >("src/app/api/internal/checkout-delivery-test/route.ts", {
     "@/lib/server/checkout/delivery-incident": {
@@ -404,12 +404,23 @@ test("the hosted test accepts only cron auth and its fixed synthetic checkout", 
         body: JSON.stringify({ email: "ignored@example.test" }),
       }),
     );
+  const flag = (authorization: string) =>
+    GET(
+      new Request("https://example.test/api/internal/checkout-delivery-test", {
+        headers: { authorization },
+      }),
+    );
+  assert.equal((await flag("Bearer wrong")).status, 401);
+  assert.deepEqual(await (await flag(auth)).json(), { enabled: false });
   assert.equal((await post("Bearer wrong")).status, 401);
   assert.equal((await post(auth)).status, 404);
   process.env.APP_ENV = "production";
   process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED = "false";
   assert.equal((await post(auth)).status, 404);
   process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED = "true";
+  const status = await flag(auth);
+  assert.equal(status.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await status.json(), { enabled: true });
   assert.equal((await post(auth)).status, 202);
   assert.equal(inputs.length, 1);
   assert.equal(inputs[0]!.control, true);
@@ -689,9 +700,59 @@ test("confirmed Telegram refusals stop after three checked attempts", async (t) 
   assert.equal(f.messages.filter((m) => m.topic === "456").length, 3);
 });
 
+test("a pinned production task reads the current flag before it tries to send", async (t) => {
+  const f = fixture(t);
+  const id = await f.record();
+  process.env.APP_ENV = "production";
+  f.setTime(f.due);
+  let response = Response.json({}, { status: 503 });
+  const fetchFlag = t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: URL, options: RequestInit) => {
+      assert.equal(
+        url.href,
+        "https://caviar.net.ua/api/internal/checkout-delivery-test",
+      );
+      assert.equal(
+        new Headers(options.headers).get("authorization"),
+        "Bearer " + process.env.CRON_SECRET,
+      );
+      assert.equal(options.redirect, "error");
+      assert.equal(options.cache, "no-store");
+      return response;
+    },
+  );
+  await assert.rejects(f.check(id), /production check failed/);
+  assert.equal(f.row(id).state, "pending");
+  assert.equal(f.row(id).attempts, 0);
+  response = Response.json({ enabled: false });
+  await f.check(id);
+  assert.equal(fetchFlag.mock.callCount(), 2);
+  assert.equal(f.row(id).state, "disabled");
+  assert.equal(f.messages.length, 1);
+  const next = await f.record({
+    ...f.input,
+    key: randomUUID(),
+    items: [{ variantId: "new-pack", quantity: 1 }],
+  });
+  f.setTime(f.due + 30 * 60_000);
+  response = Response.json({ enabled: true });
+  await f.check(next);
+  assert.equal(fetchFlag.mock.callCount(), 3);
+  assert.equal(f.row(next).state, "sent");
+  assert.equal(
+    f.messages.filter((message) => message.topic === "456").length,
+    1,
+  );
+});
+
 test("the queue carries only the incident ID and preserves the original due time on republication", async (t) => {
   const calls: unknown[][] = [];
   class Queue {
+    constructor(options: { routing: string }) {
+      assert.equal(options.routing, "pin");
+    }
     send(...args: unknown[]) {
       calls.push(args);
       return Promise.resolve({ messageId: null });

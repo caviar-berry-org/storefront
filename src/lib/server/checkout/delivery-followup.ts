@@ -1,4 +1,5 @@
 import "server-only";
+import { tracking } from "@/content/tracking";
 import { findVariant } from "@/domain/catalog";
 import { customerSearchTerm } from "@/domain/customer-directory";
 import { formatMoney } from "@/lib/format-money";
@@ -153,13 +154,36 @@ function ticket(
   return { text: text + "\n\n" + footer, entities };
 }
 
+async function currentProductionFollowupEnabled() {
+  if (process.env.APP_ENV !== "production") return true;
+  const secret = process.env.CRON_SECRET;
+  if (!secret || secret.length < 32)
+    throw new Error("Checkout follow-up production check is not configured");
+  const response = await fetch(
+    new URL("/api/internal/checkout-delivery-test", tracking.google.origin),
+    {
+      headers: { Authorization: `Bearer ${secret}` },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    },
+  );
+  if (response.status === 404) return false;
+  if (!response.ok)
+    throw new Error("Checkout follow-up production check failed");
+  const { enabled } = await response.json();
+  if (typeof enabled !== "boolean")
+    throw new Error("Checkout follow-up production check is invalid");
+  return enabled;
+}
+
 export async function checkDeliveryIncident(id: string) {
   if (!incidentIdPattern.test(id)) return;
   const db = firebaseAdminDatabase();
   const ref = db.collection(incidentCollection).doc(id);
   const initial = (await ref.get()).data() as FollowupIncident | undefined;
   if (!initial || !["pending", "sending"].includes(initial.state)) return;
-  const active = followupEnabled();
+  let active = followupEnabled();
   const now = Date.now();
   if (
     active &&
@@ -176,6 +200,7 @@ export async function checkDeliveryIncident(id: string) {
     now < initial.firstAt + followupWindow
       ? await storefrontCaviar("ua").catch(() => [])
       : undefined;
+  if (products) active = await currentProductionFollowupEnabled();
   const claim = await db.runTransaction(async (tx) => {
     const row = (await tx.get(ref)).data() as FollowupIncident | undefined;
     if (!row) return;
@@ -186,8 +211,12 @@ export async function checkDeliveryIncident(id: string) {
       return "unknown";
     }
     if (row.state !== "pending") return;
-    if (!followupEnabled() || at >= row.firstAt + followupWindow) {
-      tx.update(ref, { state: followupEnabled() ? "expired" : "disabled" });
+    if (!active || !followupEnabled()) {
+      tx.update(ref, { state: "disabled" });
+      return;
+    }
+    if (at >= row.firstAt + followupWindow) {
+      tx.update(ref, { state: "expired" });
       return;
     }
     const due = row.nextAt ?? row.dueAt;
