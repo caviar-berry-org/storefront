@@ -197,13 +197,15 @@ async function saveIncident(
   });
 }
 
+class PublishTimeout extends Error {}
+
 async function withinPublishBudget(work: Promise<unknown>) {
   const controller = new AbortController();
   try {
     await Promise.race([
       work,
       pause(4000, undefined, { signal: controller.signal }).then(() => {
-        throw new Error("Checkout follow-up publish timed out");
+        throw new PublishTimeout();
       }),
     ]);
   } finally {
@@ -211,11 +213,42 @@ async function withinPublishBudget(work: Promise<unknown>) {
   }
 }
 
+function publishCause(error: unknown) {
+  if (error instanceof PublishTimeout) return "timeout";
+  if (!(error instanceof Error)) return "unexpected";
+  if (error.message.startsWith("Failed to get OIDC token")) return "oidc";
+  if (error.message.startsWith("No deployment ID available"))
+    return "deployment_id_missing";
+  switch (error.name) {
+    case "UnauthorizedError":
+      return "unauthorized";
+    case "ForbiddenError":
+      return "forbidden";
+    case "BadRequestError":
+      return "bad_request";
+    case "ConsumerDiscoveryError":
+      return "consumer_discovery";
+    case "TooManyRequestsError":
+      return "rate_limited";
+    case "InternalServerError":
+      return "service_error";
+    case "TypeError":
+      return "transport_error";
+    default:
+      return "unexpected";
+  }
+}
+
 async function publish(id: string, dueAt: number) {
+  let accepted = false;
+  let cause = "unexpected";
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const { enqueueFollowup } = await import("./followup-queue");
-      await withinPublishBudget(enqueueFollowup(id, dueAt));
+      if (!accepted) {
+        const { enqueueFollowup } = await import("./followup-queue");
+        await withinPublishBudget(enqueueFollowup(id, dueAt));
+        accepted = true;
+      }
       await withinPublishBudget(
         firebaseAdminDatabase()
           .collection(incidentCollection)
@@ -223,11 +256,20 @@ async function publish(id: string, dueAt: number) {
           .update({ queued: true }),
       );
       return;
-    } catch {
+    } catch (error) {
+      cause =
+        accepted && !(error instanceof PublishTimeout)
+          ? "firestore_error"
+          : publishCause(error);
       if (attempt < 2) await pause(200 * (attempt + 1));
     }
   }
-  followupProblem(id, "queue_unconfirmed");
+  logCommerce("error", "checkout.followup_unavailable", {
+    incident: id,
+    reason: "queue_unconfirmed",
+    stage: accepted ? "firestore_confirmation" : "queue_publish",
+    cause,
+  });
   await withinPublishBudget(
     firebaseAdminDatabase()
       .collection(incidentCollection)
@@ -273,11 +315,20 @@ async function technicalNotice(
   const stage = stages[error.method];
 
   const text = [
-    ...(input.control ? [testNotice] : []),
+    ...(input.control ? [testNotice, ""] : []),
     "🔴 Checkout · не вдалося підтвердити доставку",
-    `${id} · ${kyivTime(at)} за Києвом · ${input.locale.toUpperCase()}`,
-    `${stage} · ${error.method} · ${reasons[error.reason] ?? "помилка HTTP"} · автоматичний повтор: ${error.retried ? "так" : "ні"}.`,
-    `Checkout HTTP 503 · НП HTTP: ${error.providerStatus ?? "відповіді немає"} · код НП: ${error.providerCode ?? "відсутній"}.`,
+    `Інцидент: ${id}`,
+    `Час: ${kyivTime(at)} за Києвом`,
+    `Мова: ${input.locale.toUpperCase()}`,
+    "",
+    `Етап: ${stage}`,
+    `Метод НП: ${error.method}`,
+    `Причина: ${reasons[error.reason] ?? "помилка HTTP"}`,
+    `Автоматичний повтор: ${error.retried ? "так" : "ні"}`,
+    "",
+    "Статус checkout: HTTP 503",
+    `Статус НП: ${error.providerStatus ? `HTTP ${error.providerStatus}` : "відповіді немає"}`,
+    `Код НП: ${error.providerCode ?? "відсутній"}`,
   ].join("\n");
   const result = await sendTopicMessage(
     process.env.TELEGRAM_TOPIC_ERROR,

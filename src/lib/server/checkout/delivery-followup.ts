@@ -4,7 +4,7 @@ import { customerSearchTerm } from "@/domain/customer-directory";
 import { formatMoney } from "@/lib/format-money";
 import { storefrontCaviar } from "../catalog/storefront";
 import { firebaseAdminDatabase } from "../firestore";
-import { sendTopicMessage } from "../notify/telegram";
+import { sendTopicMessage, type TopicMessage } from "../notify/telegram";
 import { orderCollection, orderData } from "../orders/storage";
 import {
   basketKey,
@@ -68,43 +68,89 @@ async function orderMatch(
   return "ambiguous";
 }
 
+const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
+
 function ticket(
   row: FollowupIncident,
   id: string,
   products: Awaited<ReturnType<typeof storefrontCaviar>>,
-) {
-  const lines = row.items.map((line) => {
-    const match = findVariant(products, line.variantId);
-    const label = match
-      ? `${match.product.name}, ${match.variant.weightGrams} г`
-      : line.variantId;
-    return `${label} × ${line.quantity}`;
-  });
+): TopicMessage {
   const payment = {
     online: "Карткою онлайн",
     transfer: "Переказ за реквізитами",
     invoice: "Рахунок для компанії",
   };
-  const head = [
-    ...(id.startsWith("NP-TEST-") ? [testNotice] : []),
-    "🔴 Помилка оформлення · замовлення не сформовано",
-    `${id} · ${row.locale.toUpperCase()} · перевірено о ${kyivTime(Date.now())} за Києвом`,
-    `О ${kyivTime(row.firstAt)} не вдалося підтвердити доставку НП (${row.stage}). Відповідного замовлення не знайдено.`,
-    `Покупець · ${row.contact.name} · ${row.contact.phone} · ${row.contact.email}`,
-    `Доставка з форми · ${row.destination}`,
-    `Обрана оплата · ${payment[row.payment]}`,
-    `Сума у формі · ${formatMoney(row.totalMinor, "ua")}`,
-  ].join("\n");
-  const footer = id.startsWith("NP-TEST-")
+  const control = id.startsWith("NP-TEST-");
+  const footer = control
     ? "Звірте ID з темою Errors і видаліть контрольне повідомлення."
-    : "Перевірте останні замовлення в адмін-панелі. Якщо замовлення досі немає, за потреби зателефонуйте покупцю й запропонуйте допомогу з оформленням. Видаліть це повідомлення протягом 7 днів.";
-  const cart = "Кошик · " + lines.join("\n");
-  const budget = 4096 - head.length - footer.length - 4;
-  return [
-    head,
-    cart.length <= budget ? cart : cart.slice(0, budget - 1) + "…",
-    footer,
-  ].join("\n\n");
+    : [
+        "Перевірте останні замовлення в адмін-панелі.",
+        "Якщо замовлення досі немає, за потреби зателефонуйте покупцю й запропонуйте допомогу з оформленням.",
+        "Видаліть це повідомлення протягом 7 днів.",
+      ].join("\n");
+
+  const lines: { text: string; bold?: true }[] = [];
+  if (control) lines.push({ text: testNotice }, { text: "" });
+  lines.push(
+    { text: "🔴 Помилка оформлення. Замовлення не сформовано", bold: true },
+    { text: `Інцидент: ${id}` },
+    { text: `Мова: ${row.locale.toUpperCase()}` },
+    { text: `Збій о ${kyivTime(row.firstAt)} за Києвом` },
+    { text: `Етап: ${row.stage}` },
+    { text: `Звірено о ${kyivTime(Date.now())} за Києвом` },
+    { text: "Відповідного замовлення не знайдено." },
+    { text: "" },
+    { text: `Покупець: ${oneLine(row.contact.name)}`, bold: true },
+    { text: `Телефон: ${oneLine(row.contact.phone)}`, bold: true },
+    { text: `Email: ${oneLine(row.contact.email)}`, bold: true },
+    { text: "" },
+    { text: "Доставка з форми", bold: true },
+    ...row.destination
+      .split(" · ")
+      .map((text) => ({ text: oneLine(text), bold: true as const })),
+    { text: "" },
+    { text: `Оплата: ${payment[row.payment]}`, bold: true },
+    { text: `Сума у формі: ${formatMoney(row.totalMinor, "ua")}`, bold: true },
+    { text: "" },
+    { text: "Кошик", bold: true },
+  );
+
+  let remaining =
+    4096 -
+    lines.reduce((size, line) => size + line.text.length + 1, 0) -
+    footer.length -
+    2;
+  for (const [index, line] of row.items.entries()) {
+    const match = findVariant(products, line.variantId);
+    const label = match
+      ? `${match.product.name}, ${match.variant.weightGrams} г`
+      : line.variantId;
+    const text = `• ${oneLine(label)} × ${line.quantity}`;
+    const omitted = `Ще позицій: ${row.items.length - index}`;
+    if (
+      text.length +
+        1 +
+        (index < row.items.length - 1 ? omitted.length + 1 : 0) >
+      remaining
+    ) {
+      lines.push({ text: omitted });
+      break;
+    }
+    lines.push({ text, bold: true });
+    remaining -= text.length + 1;
+  }
+
+  const entities: TopicMessage["entities"] = [];
+  let offset = 0;
+  const text = lines
+    .map((line) => {
+      if (line.bold && line.text)
+        entities.push({ type: "bold", offset, length: line.text.length });
+      offset += line.text.length + 1;
+      return line.text;
+    })
+    .join("\n");
+  return { text: text + "\n\n" + footer, entities };
 }
 
 export async function checkDeliveryIncident(id: string) {

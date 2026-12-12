@@ -29,7 +29,7 @@ import type { Order } from "../../src/domain/orders.ts";
 import { consentCookie, serializeConsent } from "../../src/domain/consent.ts";
 import { tracking } from "../../src/content/tracking.ts";
 
-function fixture() {
+function fixture(quantity = 2) {
   process.env.APP_ENV = "development";
   process.env.FIREBASE_PROJECT_ID = "caviar-berry-dev";
   process.env.CATALOG_SOURCE = "firestore";
@@ -44,7 +44,7 @@ function fixture() {
   pack.available = true;
   record.data.copy.en.variants[0]!.available = true;
   record.data.stock[pack.id] = {
-    quantity: 2,
+    quantity,
     reserved: 0,
     batches: [{ code: "TEST", expiresOn: "2099-12-31", quantity: 2 }],
   };
@@ -178,8 +178,8 @@ function purchaseHarness(
   return { analytics, token, context, report };
 }
 
-test("checkout logs a missing purchase grant or identifiers and still creates the invoice", async (t) => {
-  const f = fixture();
+test("checkout logs whether it saved purchase context without exposing checkout data", async (t) => {
+  const f = fixture(3);
   const analytics = serverModule<
     typeof import("../../src/lib/server/purchase-analytics.ts")
   >("src/lib/server/purchase-analytics.ts", f.mocks);
@@ -192,7 +192,7 @@ test("checkout logs a missing purchase grant or identifiers and still creates th
     "next/headers": {
       cookies: async () => ({
         get: (name: string) => ({ value: cookieValues.get(name) }),
-        set: () => {},
+        set: (name: string, value: string) => cookieValues.set(name, value),
       }),
     },
     "@/lib/server/purchase-analytics": {
@@ -202,16 +202,16 @@ test("checkout logs a missing purchase grant or identifiers and still creates th
   });
   const diagnostics = t.mock.method(console, "info", () => {});
   const origin = tracking.google.origin;
-  const checkout = () =>
+  const checkout = (key = randomUUID(), purchase?: object) =>
     POST(
       new Request(`${origin}/api/checkout`, {
         method: "POST",
         headers: {
           origin,
           "content-type": "application/json",
-          "idempotency-key": randomUUID(),
+          "idempotency-key": key,
         },
-        body: JSON.stringify(f.input),
+        body: JSON.stringify({ ...f.input, purchase }),
       }),
     );
 
@@ -227,12 +227,24 @@ test("checkout logs a missing purchase grant or identifiers and still creates th
     }),
   );
   assert.equal((await checkout()).status, 201);
-  assert.equal(f.invoices(), 2);
+  const key = randomUUID();
+  const purchase = {
+    grant: purchaseGrant,
+    clientId: "12345.67890",
+    sessionId: Math.floor(Date.now() / 1000),
+  };
+  const created = await checkout(key, purchase);
+  assert.equal(created.status, 201);
+  const { orderId } = await created.json();
+  assert.ok(cookieValues.get(analytics.purchaseCookieName(orderId)));
+  assert.equal((await checkout(key, purchase)).status, 201);
+  assert.equal(f.invoices(), 3);
   assert.deepEqual(
     diagnostics.mock.calls.map(({ arguments: args }) => args),
     [
       ["[ga4.purchase] skipped checkout grant_missing"],
       ["[ga4.purchase] skipped checkout identifiers_missing"],
+      ["[ga4.purchase] checkout context_saved"],
     ],
   );
 });

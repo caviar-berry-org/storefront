@@ -173,9 +173,14 @@ export type TopicResult =
   | { state: "sent" | "unknown" | "rejected" | "unrouted" | "throttled" }
   | { state: "retry"; afterSeconds: number };
 
+export type TopicMessage = {
+  text: string;
+  entities: { type: "bold"; offset: number; length: number }[];
+};
+
 export async function sendTopicMessage(
   topic: string | undefined,
-  text: string,
+  message: string | TopicMessage,
   throttleKey?: string,
 ): Promise<TopicResult> {
   if (
@@ -191,7 +196,7 @@ export async function sendTopicMessage(
     const response = await postMessage(process.env.TELEGRAM_BOT_TOKEN!.trim(), {
       chat_id: process.env.TELEGRAM_CHAT_ID!.trim(),
       message_thread_id: Number(topic),
-      text,
+      ...(typeof message === "string" ? { text: message } : message),
       disable_web_page_preview: true,
     });
     const result = await response.json();
