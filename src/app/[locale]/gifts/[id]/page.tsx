@@ -107,7 +107,7 @@ export default async function GiftPage({ params }: Props) {
       </main>
       <footer data-block="footer" data-variant="b">
         <div className="v-b">
-          <FooterSection locale={locale} compact />
+          <FooterSection locale={locale} />
         </div>
       </footer>
     </div>

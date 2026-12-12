@@ -9,50 +9,38 @@ import { Photo } from "@/components/ui/photo";
 import { NewsletterForm } from "@/components/store/newsletter-form";
 import { StorefrontLink } from "@/components/store/storefront-link";
 
-export function FooterSection({
-  locale,
-  compact = false,
-}: {
-  locale: Locale;
-  compact?: boolean;
-}) {
+export function FooterSection({ locale }: { locale: Locale }) {
   const t = getTranslator(locale);
   return (
     <>
-      <div className={compact ? "fb fb--compact" : "fb"} data-tone="dark">
-        {!compact && (
-          <div className="fb-bg">
-            <div className="px" data-px="">
-              <figure className="ph-b ph-img">
-                <Photo
-                  src="/assets/img/footer-bassano.jpg"
-                  alt={t("footer.alt1")}
-                  loading="lazy"
-                />
-              </figure>
-            </div>
-            <div className="fb-shade"></div>
+      <div className="fb" data-tone="dark">
+        <div className="fb-bg">
+          <div className="px" data-px="">
+            <figure className="ph-b ph-img">
+              <Photo
+                src="/assets/img/footer-bassano.jpg"
+                alt={t("footer.alt1")}
+                loading="lazy"
+              />
+            </figure>
           </div>
-        )}
+          <div className="fb-shade"></div>
+        </div>{" "}
         <div
           className={`fb-in relative z-[2] flex flex-col gap-[36px] min-h-[100svh] pt-[96px] pb-[18px] max-[640px]:gap-5 max-[640px]:pt-16 b-wrap ${ui.bWrap}`}
         >
-          {!compact && (
-            <>
-              <p className="fb-emblem">
-                <BrandEmblem />
-              </p>
-              <div className={`b-grid ${ui.bGrid}`}>
-                <div className={`fb-head [grid-column:1/8]`}>
-                  <SplitText as="h2" className={`b-h2 ${ui.bH2} fb-h`}>
-                    {t("page.text1")}
-                  </SplitText>
-                  <p className="slogan2 fb-slogan2">{t("footer.paragraph1")}</p>
-                </div>
-                <NewsletterForm />
-              </div>
-            </>
-          )}
+          <p className="fb-emblem">
+            <BrandEmblem />
+          </p>
+          <div className={`b-grid ${ui.bGrid}`}>
+            <div className={`fb-head [grid-column:1/8]`}>
+              <SplitText as="h2" className={`b-h2 ${ui.bH2} fb-h`}>
+                {t("page.text1")}
+              </SplitText>
+              <p className="slogan2 fb-slogan2">{t("footer.paragraph1")}</p>
+            </div>{" "}
+            <NewsletterForm />
+          </div>{" "}
           <div className={`b-grid ${ui.bGrid} fb-bottom`}>
             <div className={`fb-about b-p ${ui.bP}`}>
               <p>
