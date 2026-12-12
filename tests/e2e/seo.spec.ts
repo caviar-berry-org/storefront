@@ -301,8 +301,7 @@ test("a product page carries its offers and a canonical without query parameters
   const offers = JSON.stringify(product!.hasVariant);
   expect(offers).toContain("UAH");
   expect(offers).toMatch(/InStock|OutOfStock/);
-  // Never a shipping rate we do not charge.
-  expect(offers).not.toContain("shippingDetails");
+  expect(offers).not.toContain("shippingRate");
 });
 
 for (const locale of ["ua", "en"] as const) {
@@ -326,16 +325,43 @@ for (const locale of ["ua", "en"] as const) {
         const json = html.match(
           /<script type="application\/ld\+json">([\s\S]*?)<\/script>/,
         )![1]!;
-        const group = JSON.parse(json)["@graph"].find(
-          (item: { "@type": string }) => item["@type"] === "ProductGroup",
-        );
-        expect(group.hasVariant).toContainEqual(
+        const graph = JSON.parse(json)["@graph"] as Record<string, unknown>[];
+        const service = graph.find((item) => item["@type"] === "Organization")
+          ?.hasShippingService as Record<string, unknown>;
+        const group = graph.find((item) => item["@type"] === "ProductGroup");
+        expect(service).toEqual({
+          "@type": "ShippingService",
+          "@id": expect.stringMatching(new RegExp(`/${locale}#delivery$`)),
+          name: expect.any(String),
+          description: expect.stringMatching(/Нова пошта|Nova Poshta/),
+          fulfillmentType: "https://schema.org/FulfillmentTypeDelivery",
+          handlingTime: {
+            "@type": "ServicePeriod",
+            duration: {
+              "@type": "QuantitativeValue",
+              maxValue: 2,
+              unitCode: "DAY",
+            },
+          },
+          shippingConditions: {
+            "@type": "ShippingConditions",
+            shippingDestination: {
+              "@type": "DefinedRegion",
+              addressCountry: "UA",
+            },
+          },
+        });
+        expect(group?.hasVariant).toContainEqual(
           expect.objectContaining({
             sku: variant.id,
             image: expect.stringContaining(variant.image),
             offers: expect.objectContaining({
               url: expect.stringContaining(`${path}?variant=${variant.id}`),
               price: (variant.priceMinor / 100).toFixed(2),
+              shippingDetails: {
+                "@type": "OfferShippingDetails",
+                hasShippingService: { "@id": service["@id"] },
+              },
             }),
           }),
         );

@@ -63,11 +63,13 @@ const product = {
 } as unknown as Product;
 
 test("every pack is a Product with a direct link and an exact Offer", () => {
+  const shippingServiceId = `${origin}/ua#delivery`;
   const schema = productSchema({
     origin,
     locale: "ua",
     product,
     path: "/ua/products/sterlet",
+    shippingServiceId,
   });
   assert.equal(schema["@type"], "ProductGroup");
   assert.equal(schema.productGroupID, "sterlet");
@@ -103,6 +105,10 @@ test("every pack is a Product with a direct link and an exact Offer", () => {
               : "https://schema.org/OutOfStock",
           itemCondition: "https://schema.org/NewCondition",
           seller: { "@id": `${origin}/#organization` },
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            hasShippingService: { "@id": shippingServiceId },
+          },
           hasMerchantReturnPolicy: {
             "@type": "MerchantReturnPolicy",
             applicableCountry: "UA",

@@ -17,10 +17,15 @@ import { site } from "./metadata";
 
 /** Questions and answers as the FAQ section renders them: text{n+1} answers paragraph{n}. */
 const faqCount = 8;
+const paidOrderDispatchMaxDays = 2;
 
 export const brandName = "Ukrainian Caviar Berry";
 
-export function identityGraph(locale: Locale): Schema[] {
+function shippingServiceId(locale: Locale) {
+  return `${site.url.origin}${localizedPath(locale, "")}#delivery`;
+}
+
+export function identityGraph(locale: Locale, shippingId?: string): Schema[] {
   const t = getTranslator(locale);
   const origin = site.url.origin;
   return [
@@ -37,6 +42,14 @@ export function identityGraph(locale: Locale): Schema[] {
         locality: contacts.address.locality[locale],
         country: contacts.address.country,
       },
+      shipping: shippingId
+        ? {
+            id: shippingId,
+            name: t("delivery.text2"),
+            description: t("delivery.paragraph1"),
+            dispatchMaxDays: paidOrderDispatchMaxDays,
+          }
+        : undefined,
     }),
     websiteSchema({
       origin,
@@ -60,7 +73,7 @@ export function homeGraph(
     return [question, answer] as const;
   }).filter(([question, answer]) => Boolean(question && answer));
   return [
-    ...identityGraph(locale),
+    ...identityGraph(locale, shippingServiceId(locale)),
     ...(pairs.length ? [faqSchema(pairs)] : []),
     ...(gifts.length
       ? [
@@ -82,10 +95,21 @@ export function homeGraph(
 export function productGraph(locale: Locale, product: Product): Schema[] {
   const origin = site.url.origin;
   const path = localizedPath(locale, `/products/${product.slug}`);
+  const shippingId = isTestProduct(product)
+    ? undefined
+    : shippingServiceId(locale);
   return [
-    ...identityGraph(locale),
-    ...(!isTestProduct(product)
-      ? [productSchema({ origin, locale, product, path })]
+    ...identityGraph(locale, shippingId),
+    ...(shippingId
+      ? [
+          productSchema({
+            origin,
+            locale,
+            product,
+            path,
+            shippingServiceId: shippingId,
+          }),
+        ]
       : []),
     breadcrumbSchema(origin, [
       { name: brandName, path: localizedPath(locale, "") },

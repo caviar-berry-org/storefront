@@ -24,7 +24,14 @@ export function organizationSchema(input: {
   phones: readonly string[];
   social: readonly string[];
   address: { street: string; locality: string; country: string };
+  shipping?: {
+    id: string;
+    name: string;
+    description: string;
+    dispatchMaxDays: number;
+  };
 }): Schema {
+  const { shipping } = input;
   return {
     "@type": "Organization",
     "@id": `${input.origin}/#organization`,
@@ -49,6 +56,30 @@ export function organizationSchema(input: {
       addressLocality: input.address.locality,
       addressCountry: input.address.country,
     },
+    ...(shipping && {
+      hasShippingService: {
+        "@type": "ShippingService",
+        "@id": shipping.id,
+        name: shipping.name,
+        description: shipping.description,
+        fulfillmentType: "https://schema.org/FulfillmentTypeDelivery",
+        handlingTime: {
+          "@type": "ServicePeriod",
+          duration: {
+            "@type": "QuantitativeValue",
+            maxValue: shipping.dispatchMaxDays,
+            unitCode: "DAY",
+          },
+        },
+        shippingConditions: {
+          "@type": "ShippingConditions",
+          shippingDestination: {
+            "@type": "DefinedRegion",
+            addressCountry: "UA",
+          },
+        },
+      },
+    }),
   };
 }
 
@@ -74,11 +105,7 @@ export function websiteSchema(input: {
   };
 }
 
-/**
- * Food of proper quality is not returnable under the published offer (§9.1), so
- * that is what the markup says. Shipping is deliberately absent: the carrier is
- * paid by the recipient, and a rate we do not charge must not be declared.
- */
+// The published offer (§9.1) exempts food of proper quality from returns.
 function returnPolicy(): Schema {
   return {
     "@type": "MerchantReturnPolicy",
@@ -92,8 +119,9 @@ export function productSchema(input: {
   locale: "ua" | "en";
   product: Product;
   path: string;
+  shippingServiceId?: string;
 }): Schema {
-  const { origin, product } = input;
+  const { origin, product, shippingServiceId } = input;
   const url = absolute(origin, input.path);
   const description = product.seo?.description?.trim() || product.description;
   const species = product.latin?.trim();
@@ -142,6 +170,12 @@ export function productSchema(input: {
           : "https://schema.org/OutOfStock",
         itemCondition: "https://schema.org/NewCondition",
         seller: { "@id": `${origin}/#organization` },
+        ...(shippingServiceId && {
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            hasShippingService: { "@id": shippingServiceId },
+          },
+        }),
         hasMerchantReturnPolicy: returnPolicy(),
       },
     };
