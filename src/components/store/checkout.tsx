@@ -62,6 +62,7 @@ const errorMessages = {
   CART_UNAVAILABLE: "checkout.text2",
   INVALID_PROMO: "checkout.promoInvalid",
   PROMOTIONS_UNAVAILABLE: "checkout.promoUnavailable",
+  DELIVERY_UNAVAILABLE: "checkout.deliveryUnavailable",
   CHECKOUT_UNAVAILABLE: "checkout.unavailable",
 } as const;
 type FieldName = keyof CheckoutInput;
@@ -215,7 +216,7 @@ export function Checkout() {
         purchase ? JSON.stringify({ ...order, purchase }) : body,
         {
           signal: controller.signal,
-          timeout: 15000,
+          timeout: 22000,
           idempotencyKey: attempt.current.id,
         },
       );

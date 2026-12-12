@@ -114,6 +114,7 @@ export function memoryFirestore() {
   }
   type Ref = ReturnType<typeof ref>;
   const db = {
+    getAll: async (...refs: Ref[]) => refs.map((doc) => snapshot(doc.path)),
     collection,
     doc: ref,
     runTransaction: <T>(run: (tx: unknown) => Promise<T>): Promise<T> => {

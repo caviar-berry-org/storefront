@@ -236,6 +236,103 @@ test("checkout logs a missing purchase grant or identifiers and still creates th
   );
 });
 
+test("a delivery outage before commit returns localized feedback and simultaneous retries create one invoice", async (t) => {
+  const f = fixture();
+  const mocks: Record<string, unknown> = {
+    ...f.mocks,
+    "next/cache": {
+      ...f.mocks["next/cache"],
+      unstable_cache: (fn: unknown) => fn,
+    },
+    "next/server": { after: () => {} },
+    "next/headers": {
+      cookies: async () => ({ get: () => undefined, set: () => {} }),
+    },
+  };
+  delete mocks[resolve("src/lib/server/delivery/nova-poshta.ts")];
+  const route = serverModule<
+    typeof import("../../src/app/api/checkout/route.ts")
+  >("src/app/api/checkout/route.ts", mocks);
+  const cityRef = randomUUID(),
+    branchRef = randomUUID(),
+    key = randomUUID();
+  const input = {
+    ...f.input,
+    contact: { ...f.input.contact, cityRef, branchRef },
+  };
+  const origin = "http://127.0.0.1:3100";
+  const send = (locale: string) =>
+    route.POST(
+      new Request(origin + "/api/checkout", {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-storefront-locale": locale,
+          "idempotency-key": key,
+        },
+        body: JSON.stringify(input),
+      }),
+    );
+  const previous = process.env.NOVA_POSHTA_API_KEY;
+  process.env.NOVA_POSHTA_API_KEY = "test-only";
+  t.after(() => {
+    if (previous === undefined) delete process.env.NOVA_POSHTA_API_KEY;
+    else process.env.NOVA_POSHTA_API_KEY = previous;
+  });
+  let available = false;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      if (!available) return new Response(null, { status: 503 });
+      const city = JSON.parse(String(init.body)).calledMethod === "getCities";
+      return Response.json({
+        success: true,
+        data: [
+          city
+            ? { Ref: cityRef, Description: "City" }
+            : {
+                Ref: branchRef,
+                CityRef: cityRef,
+                Description: "Branch",
+                TypeOfWarehouse: cityRef,
+                WarehouseStatus: "Working",
+                CategoryOfWarehouse: "Branch",
+                DenyToSelect: "0",
+              },
+        ],
+      });
+    },
+  );
+  t.mock.method(console, "error", () => {});
+  for (const [locale, message] of [
+    ["ua", "Не вдалося підтвердити доставку"],
+    ["en", "We couldn’t confirm delivery"],
+  ]) {
+    const failed = await send(locale!);
+    assert.equal(failed.status, 503);
+    const result = await failed.json();
+    assert.equal(result.code, "DELIVERY_UNAVAILABLE");
+    assert.ok(result.message.startsWith(message));
+    assert.equal(f.invoices(), 0);
+    assert.equal(f.rows.size, 1);
+  }
+  available = true;
+  const results = await Promise.all([send("ua"), send("ua")]);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    [201, 201],
+  );
+  const orders = await Promise.all(results.map((r) => r.json()));
+  assert.equal(orders[0].orderId, orders[1].orderId);
+  assert.equal(f.invoices(), 1);
+  assert.equal(
+    [...f.rows.keys()].filter((k) => k.endsWith("/notifications/paid")).length,
+    0,
+  );
+});
+
 test("purchase endpoint requires a current grant from the browser that placed the order", async (t) => {
   const f = fixture();
   const key = randomUUID();
