@@ -149,3 +149,53 @@ test("outside production the sink is silent, whatever is configured", async () =
     delete process.env.TELEGRAM_CHAT_ID;
   }
 });
+
+test("strict topic delivery distinguishes confirmed refusal from uncertain acceptance", async (t) => {
+  const env = {
+    APP_ENV: "production",
+    TELEGRAM_BOT_TOKEN: "synthetic-token",
+    TELEGRAM_CHAT_ID: "-10001",
+  };
+  for (const [key, value] of Object.entries(env)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  let provider: () => Response = () =>
+    Response.json({ ok: true, result: { message_id: 1 } });
+  const post = t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      const request = JSON.parse(String(init.body));
+      assert.equal(request.message_thread_id, 42);
+      assert.equal(request.text, "synthetic");
+      return provider();
+    },
+  );
+  for (const topic of [undefined, "", "0", "-12", "wrong"])
+    assert.deepEqual(await telegram.sendTopicMessage(topic, "synthetic"), {
+      state: "unrouted",
+    });
+  assert.equal(post.mock.calls.length, 0);
+  const send = () => telegram.sendTopicMessage("42", "synthetic");
+  assert.deepEqual(await send(), { state: "sent" });
+  provider = () =>
+    Response.json(
+      { ok: false, error_code: 429, parameters: { retry_after: 120 } },
+      { status: 429 },
+    );
+  assert.deepEqual(await send(), { state: "retry", afterSeconds: 120 });
+  provider = () =>
+    Response.json({ ok: false, error_code: 403 }, { status: 403 });
+  assert.deepEqual(await send(), { state: "rejected" });
+  provider = () => new Response(null, { status: 502 });
+  assert.deepEqual(await send(), { state: "unknown" });
+  provider = () => {
+    throw new Error("timeout");
+  };
+  assert.deepEqual(await send(), { state: "unknown" });
+});

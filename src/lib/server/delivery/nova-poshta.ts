@@ -238,7 +238,22 @@ export async function resolveDelivery(
     ] as const;
   };
   if (tx) {
-    const [city, place] = await read();
+    const [city, place] = await read().catch((error: unknown) => {
+      const failure = new DirectoryFailure("cache", "storage");
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        typeof error.code === "number"
+      ) {
+        // Preserve Firestore transaction retries, including its text-qualified expired transaction.
+        const code =
+          error.code === 3 && /transaction has expired/.test(error.message)
+            ? 10
+            : error.code;
+        Object.assign(failure, { code });
+      }
+      throw failure;
+    });
     if (!city || !place) throw new DirectoryFailure("cache", "expired");
     return destination(input, kind, city, place);
   }

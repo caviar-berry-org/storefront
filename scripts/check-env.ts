@@ -111,6 +111,29 @@ function checkEnvironment(
     if (has(key) && !/^-?\d+$/.test(env[key]!.trim()))
       issues.push(`${key} must be a numeric Telegram id.`);
 
+  const followup = env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED;
+  if (followup && !["true", "false"].includes(followup))
+    issues.push("CHECKOUT_DELIVERY_FOLLOWUP_ENABLED must be true or false.");
+  if (followup === "true") {
+    for (const key of ["TELEGRAM_TOPIC_ERROR", "TELEGRAM_TOPIC_ORDER"]) {
+      if (
+        !/^[1-9]\d*$/.test(env[key]?.trim() ?? "") ||
+        !Number.isSafeInteger(Number(env[key]))
+      )
+        issues.push(
+          `${key} must be a positive topic ID for checkout follow-up.`,
+        );
+    }
+    if (env.TELEGRAM_TOPIC_ERROR?.trim() === env.TELEGRAM_TOPIC_ORDER?.trim())
+      issues.push(
+        "Checkout follow-up requires distinct Errors and Orders topics.",
+      );
+    if (!has("TELEGRAM_BOT_TOKEN") || !has("TELEGRAM_CHAT_ID"))
+      issues.push(
+        "Checkout follow-up requires a configured Telegram bot and chat.",
+      );
+  }
+
   const pixel = env.NEXT_PUBLIC_META_PIXEL_DISABLED?.trim();
   if (pixel !== undefined && pixel !== "0" && pixel !== "1")
     issues.push("NEXT_PUBLIC_META_PIXEL_DISABLED must be 0 or 1.");

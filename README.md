@@ -108,6 +108,21 @@ The storefront Meta Pixel is inactive pending marketing consent controls. Once w
 - **`firestore.rules` and `firestore.indexes.json` are deployed separately** from the app. New
   queries need their index pushed before the feature works in production.
 
+## Збій перевірки доставки при оформленні
+
+Тема Errors отримує технічний ID інциденту НП. Якщо ввімкнено
+`CHECKOUT_DELIVERY_FOLLOWUP_ENABLED=true`, менеджер отримує повідомлення
+«Помилка оформлення · замовлення не сформовано» в Orders після звірки через
+30 хвилин. Перед дзвінком перевірте останні замовлення в адмін-панелі.
+Менеджер видаляє повідомлення з контактами протягом 7 днів.
+
+Перед увімкненням застосуйте політики TTL з `firestore.indexes.json` для
+`checkoutDeliveryIncidents.expiresAt` та `checkoutDeliveryGroups.expiresAt`
+й дочекайтеся активного стану. Строк TTL — 7 днів від першої відмови.
+Перевірте окремі `TELEGRAM_TOPIC_ERROR` і `TELEGRAM_TOPIC_ORDER`, конфігурацію
+бота та тригер Vercel Queues `checkout-delivery` з `vercel.json`. Для вимкнення
+розгорніть версію з прапорцем `false`. Фоновий обробник також перевіряє прапорець.
+
 ## Further reading
 
 Mail triggers and templates: `src/content/mail/README.md`.

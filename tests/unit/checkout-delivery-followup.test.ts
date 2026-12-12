@@ -1,0 +1,421 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test, { type TestContext } from "node:test";
+import { memoryFirestore } from "../helpers/firestore.ts";
+import { serverModule } from "../helpers/server-module.ts";
+import { contactLookupTerms } from "../../src/domain/customer-directory.ts";
+import type { IncidentInput } from "../../src/lib/server/checkout/delivery-incident.ts";
+
+const start = Date.UTC(2026, 11, 12, 10, 20);
+function fixture(t: TestContext, database?: unknown) {
+  const memory = memoryFirestore();
+  const writes: { id: string; dueAt: number }[] = [];
+  const messages: { topic: string; text: string }[] = [];
+  const logs: { event: string; fields: Record<string, unknown> }[] = [];
+  let queueUnavailable = false;
+  let databaseUnavailable = false;
+  let delivery: { state: string; afterSeconds?: number } = { state: "sent" };
+  let clock = start;
+  t.mock.method(Date, "now", () => clock);
+  const environment = {
+    APP_ENV: "development",
+    CRON_SECRET: "test-only-secret-never-used-outside-this-fixture",
+    CHECKOUT_DELIVERY_FOLLOWUP_ENABLED: "true",
+    TELEGRAM_TOPIC_ERROR: "123",
+    TELEGRAM_TOPIC_ORDER: "456",
+  };
+  for (const [key, val] of Object.entries(environment)) {
+    const previous = process.env[key];
+    process.env[key] = val;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  const mocks = {
+    "../firestore": {
+      firebaseAdminDatabase: () => {
+        if (databaseUnavailable) throw new Error("Unavailable");
+        return database ?? memory.db;
+      },
+    },
+    "./followup-queue": {
+      enqueueFollowup: async (id: string, dueAt: number) => {
+        writes.push({ id, dueAt });
+        if (queueUnavailable) throw new Error("Unavailable");
+      },
+    },
+    "../notify/telegram": {
+      sendTopicMessage: async (topic: string, text: string) => {
+        messages.push({ topic, text });
+        return topic === "123" ? { state: "sent" } : delivery;
+      },
+    },
+    "../observability": {
+      logCommerce: (
+        _: string,
+        event: string,
+        fields: Record<string, unknown>,
+      ) => logs.push({ event, fields }),
+    },
+    "../catalog/storefront": {
+      storefrontCaviar: async () => {
+        throw new Error("catalog unavailable");
+      },
+    },
+  };
+  const producer = serverModule<
+    typeof import("../../src/lib/server/checkout/delivery-incident.ts")
+  >("src/lib/server/checkout/delivery-incident.ts", mocks);
+  const { checkDeliveryIncident: check } = serverModule<
+    typeof import("../../src/lib/server/checkout/delivery-followup.ts")
+  >("src/lib/server/checkout/delivery-followup.ts", mocks);
+  const input: IncidentInput = {
+    key: randomUUID(),
+    locale: "en",
+    totalMinor: 25000,
+    items: [{ variantId: "test-pack", quantity: 2 }],
+    contact: {
+      name: "Test Contact",
+      email: `fixture-${randomUUID()}@example.test`,
+      phone:
+        "+38000" + randomUUID().replace(/\D/g, "").padEnd(7, "0").slice(0, 7),
+      city: "Тестове місто",
+      delivery: "courier",
+      payment: "online",
+      address: "unused",
+      street: "Тестова",
+      house: "1",
+      apartment: "4",
+      entrance: "2",
+      floor: "3",
+      courierComment: "Тестовий коментар",
+      comment: "PRIVATE_UNUSED",
+      consent: true,
+    },
+  };
+  async function record(data = input) {
+    return producer.recordDeliveryFailure(
+      data,
+      {
+        method: "getStreet",
+        name: "Error",
+        message: "",
+        reason: "timeout",
+        retried: true,
+      },
+      clock,
+    );
+  }
+  const row = (id: string) =>
+    memory.rows.get("checkoutDeliveryIncidents/" + id)!;
+  const due = start + producer.followupDelay;
+  return {
+    memory,
+    writes,
+    messages,
+    logs,
+    input,
+    record,
+    check,
+    row,
+    due,
+    setTime: (value: number) => {
+      clock = value;
+    },
+    failQueue: (value: boolean) => {
+      queueUnavailable = value;
+    },
+    failDb: (value: boolean) => {
+      databaseUnavailable = value;
+    },
+    setDelivery: (value: typeof delivery) => {
+      delivery = value;
+    },
+  };
+}
+
+test("an outage schedules one 30-minute check from the first failure and one Orders ticket across replays", async (t) => {
+  const f = fixture(t);
+  const id = await f.record();
+  assert.match(id, /^NP-[\dA-F]{18}$/);
+  assert.deepEqual(f.writes, [{ id, dueAt: f.due }]);
+  f.setTime(start + 32000);
+  await Promise.all([f.record({ ...f.input, key: randomUUID() }), f.record()]);
+  const incident = f.row(id);
+  assert.equal(incident.failures, 3);
+  assert.equal(incident.lastAt, start + 32000);
+  assert.equal(incident.dueAt, f.due);
+  assert.equal((incident.expiresAt as Date).valueOf(), start + 7 * 86400_000);
+  assert.doesNotMatch(
+    JSON.stringify(incident),
+    new RegExp(f.input.key + "|PRIVATE_UNUSED"),
+  );
+  assert.equal(f.writes.length, 1);
+  f.setTime(f.due - 1);
+  await assert.rejects(f.check(id), { seconds: 1 });
+  assert.equal(f.messages.length, 1);
+  assert.equal(f.messages[0]!.topic, "123");
+  assert.match(f.messages[0]!.text, /getStreet.*таймаут.*так/);
+  assert.doesNotMatch(
+    JSON.stringify([f.messages, f.logs]),
+    /example.test|Тестова|380000000000/,
+  );
+  f.setTime(f.due);
+  await Promise.allSettled([f.check(id), f.check(id)]);
+  await f.check(id);
+  assert.equal(f.row(id).state, "sent");
+  assert.deepEqual(
+    f.messages.map((m) => m.topic),
+    ["123", "456"],
+  );
+  for (const value of [
+    id,
+    "EN",
+    "не сформовано",
+    "Тестова, 1",
+    "кв. 4",
+    "під’їзд 2",
+    "поверх 3",
+    "Тестовий коментар",
+    "test-pack × 2",
+    "250",
+    "7 днів",
+  ])
+    assert.ok(f.messages[1]!.text.includes(value), value);
+});
+
+test("exact, reloaded, parallel and partial orders all suppress the ticket", async (t) => {
+  for (const mode of ["same key", "reloaded", "parallel", "partial"])
+    await t.test(mode, async (t) => {
+      const f = fixture(t);
+      const id = await f.record();
+      const customer = {
+        ...f.input.contact,
+        ...(mode === "partial" && { email: "changed@example.test" }),
+      };
+      const createdAt = start + (mode === "parallel" ? -32000 : 32000);
+      f.memory.rows.set(
+        "orderBooks/development/orders/" +
+          (mode === "same key" ? f.row(id).orderId : randomUUID()),
+        {
+          createdAt,
+          customer,
+          lookupKeys: contactLookupTerms(customer),
+          lines: f.input.items,
+          payment: {
+            method: mode === "reloaded" ? "iban" : "online",
+            status: "pending",
+          },
+        },
+      );
+      f.setTime(f.due);
+      await f.check(id);
+      assert.equal(
+        f.row(id).state,
+        mode === "partial" ? "ambiguous" : "resolved",
+      );
+      assert.deepEqual(
+        f.messages.map((m) => m.topic),
+        ["123"],
+      );
+    });
+});
+
+test("storage and queue outages preserve technical diagnostics and recover on retry with the same queue key", async (t) => {
+  const f = fixture(t);
+  f.failDb(true);
+  await f.record();
+  assert.equal(f.writes.length, 0);
+  assert.deepEqual(
+    f.messages.map((m) => m.topic),
+    ["123"],
+  );
+  assert.ok(f.logs.some((l) => l.fields.reason === "incident_write_failed"));
+  f.failDb(false);
+  f.failQueue(true);
+  const id = await f.record();
+  assert.equal(f.row(id).queued, false);
+  assert.deepEqual(
+    f.writes.map((w) => w.id),
+    [id, id, id],
+  );
+  assert.ok(f.logs.some((l) => l.fields.reason === "queue_unconfirmed"));
+  f.failQueue(false);
+  await f.record();
+  assert.deepEqual(f.writes.at(-1), { id, dueAt: f.due });
+  assert.equal(f.row(id).queued, true);
+  f.setTime(f.due);
+  f.failDb(true);
+  await assert.rejects(f.check(id));
+  assert.equal(f.row(id).attempts, 0);
+  f.failDb(false);
+  await f.check(id);
+  assert.equal(f.row(id).state, "sent");
+});
+
+test("uncertain delivery and missing route are terminal, rate limits recheck orders, stale and disabled tasks stop", async (t) => {
+  for (const mode of [
+    "unknown",
+    "unrouted",
+    "retry",
+    "disabled",
+    "expired",
+    "sending",
+  ])
+    await t.test(mode, async (t) => {
+      const f = fixture(t);
+      const id = await f.record();
+      f.setTime(mode === "expired" ? start + 7200_000 : f.due);
+      if (mode === "disabled")
+        process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED = "false";
+      if (mode === "sending")
+        Object.assign(f.row(id), {
+          state: "sending",
+          sendingAt: f.due - 61000,
+        });
+      f.setDelivery({ state: mode, afterSeconds: 60 });
+      if (mode === "retry") {
+        await assert.rejects(f.check(id), { seconds: 60 });
+        f.memory.rows.set(
+          "orderBooks/development/orders/" + f.row(id).orderId,
+          {},
+        );
+        f.setTime(f.due + 60000);
+      }
+      await f.check(id);
+      await f.check(id);
+      assert.equal(
+        f.row(id).state,
+        mode === "retry" ? "resolved" : mode === "sending" ? "unknown" : mode,
+      );
+      assert.equal(
+        f.messages.filter((m) => m.topic === "456").length,
+        ["retry", "unknown", "unrouted"].includes(mode) ? 1 : 0,
+      );
+    });
+});
+
+test(
+  "Firestore emulator serializes overlapping tasks and finds a new-key order after reload",
+  { skip: !process.env.FIRESTORE_EMULATOR_HOST },
+  async (t) => {
+    const host = process.env.FIRESTORE_EMULATOR_HOST!;
+    assert.match(host, /^127\.0\.0\.1:\d+$/);
+    const { Firestore } = await import("@google-cloud/firestore");
+    const db = new Firestore({
+      projectId: "demo-checkout-followup",
+      host,
+      ssl: false,
+    });
+    t.after(() => db.terminate());
+    const f = fixture(t, db);
+    const [id, duplicate] = await Promise.all([
+      f.record(),
+      f.record({ ...f.input, key: randomUUID() }),
+    ]);
+    assert.equal(id, duplicate);
+    let row = await db.collection("checkoutDeliveryIncidents").doc(id).get();
+    assert.equal(row.get("failures"), 2);
+    assert.equal(row.get("expiresAt").toMillis(), start + 7 * 86400_000);
+    const orders = db.collection("orderBooks/development/orders");
+    const customer = {
+      email: f.input.contact.email,
+      phone: f.input.contact.phone,
+    };
+    const orderRef = orders.doc(randomUUID());
+    await orderRef.set({
+      customer,
+      lookupKeys: contactLookupTerms(customer),
+      createdAt: start + 32000,
+      lines: f.input.items,
+      payment: { method: "online", status: "pending" },
+    });
+    f.setTime(f.due);
+    await f.check(id);
+    row = await row.ref.get();
+    assert.equal(row.get("state"), "resolved");
+    assert.equal(f.messages.filter((m) => m.topic === "456").length, 0);
+    const second = {
+      ...f.input,
+      key: randomUUID(),
+      contact: {
+        ...f.input.contact,
+        email: "second-" + randomUUID() + "@example.test",
+        phone:
+          "+38001" + randomUUID().replace(/\D/g, "").padEnd(7, "0").slice(0, 7),
+        delivery: "branch" as const,
+        address: "Тестове відділення",
+      },
+    };
+    const secondId = await f.record(second);
+    f.setTime(f.due + 30 * 60_000);
+    await Promise.allSettled([f.check(secondId), f.check(secondId)]);
+    await f.check(secondId);
+    assert.equal(
+      (
+        await db.collection("checkoutDeliveryIncidents").doc(secondId).get()
+      ).get("state"),
+      "sent",
+    );
+    assert.equal(f.messages.filter((m) => m.topic === "456").length, 1);
+    assert.match(f.messages.at(-1)!.text, /Тестове відділення/);
+  },
+);
+
+test("control events mark both topics and never instruct staff to contact a customer", async (t) => {
+  const f = fixture(t);
+  const id = await f.record({ ...f.input, control: true });
+  f.setTime(f.due);
+  await f.check(id);
+  assert.match(id, /^NP-TEST-/);
+  assert.equal(f.messages.length, 2);
+  for (const message of f.messages) {
+    assert.match(message.text, /КОНТРОЛЬНА ПОДІЯ/);
+    assert.ok(message.text.includes(id));
+  }
+  assert.doesNotMatch(f.messages[1]!.text, /зателефонуйте/);
+});
+
+test("confirmed Telegram refusals stop after three checked attempts", async (t) => {
+  const f = fixture(t);
+  const id = await f.record();
+  f.setDelivery({ state: "retry", afterSeconds: 60 });
+  for (let i = 0; i < 2; i++) {
+    f.setTime(f.due + i * 60_000);
+    await assert.rejects(f.check(id), { seconds: 60 });
+  }
+  f.setTime(f.due + 120_000);
+  await f.check(id);
+  await f.check(id);
+  assert.equal(f.row(id).state, "rejected");
+  assert.equal(f.messages.filter((m) => m.topic === "456").length, 3);
+});
+
+test("the queue carries only the incident ID and preserves the original due time on republication", async (t) => {
+  const calls: unknown[][] = [];
+  class Queue {
+    send(...args: unknown[]) {
+      calls.push(args);
+      return Promise.resolve({ messageId: null });
+    }
+  }
+  const { enqueueFollowup } = serverModule<
+    typeof import("../../src/lib/server/checkout/followup-queue.ts")
+  >("src/lib/server/checkout/followup-queue.ts", {
+    "@vercel/queue": { Queue },
+  });
+  let clock = start;
+  t.mock.method(Date, "now", () => clock);
+  const id = "NP-1234567890ABCDEF12";
+  for (const elapsed of [0, 32000]) {
+    clock = start + elapsed;
+    await enqueueFollowup(id, start + 1800_000);
+  }
+  for (const [i, delaySeconds] of [1800, 1768].entries())
+    assert.deepEqual(calls[i], [
+      "checkout-delivery",
+      { id },
+      { delaySeconds, retentionSeconds: 7200, idempotencyKey: id },
+    ]);
+});

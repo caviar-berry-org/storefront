@@ -251,3 +251,18 @@ test("an exact empty result takes precedence over an older search still in fligh
   await older;
   assert.equal(await np.resolveDelivery(address), null);
 });
+
+test("a directory read inside the order transaction preserves retryable storage status", async () => {
+  const np = harness().instance();
+  const tx = {
+    getAll: async () => {
+      throw Object.assign(new Error("internal storage details"), { code: 14 });
+    },
+  };
+  await assert.rejects(np.resolveDelivery(address, tx as never), {
+    method: "cache",
+    reason: "storage",
+    code: 14,
+    message: "Nova Poshta: storage",
+  });
+});
