@@ -164,6 +164,7 @@ test("strict topic delivery distinguishes confirmed refusal from uncertain accep
       else process.env[key] = previous;
     });
   }
+  let entities: { type: "bold"; offset: number; length: number }[] | undefined;
   let provider: () => Response = () =>
     Response.json({ ok: true, result: { message_id: 1 } });
   const post = t.mock.method(
@@ -173,6 +174,8 @@ test("strict topic delivery distinguishes confirmed refusal from uncertain accep
       const request = JSON.parse(String(init.body));
       assert.equal(request.message_thread_id, 42);
       assert.equal(request.text, "synthetic");
+      assert.deepEqual(request.entities, entities);
+      assert.equal(request.parse_mode, undefined);
       return provider();
     },
   );
@@ -183,6 +186,12 @@ test("strict topic delivery distinguishes confirmed refusal from uncertain accep
   assert.equal(post.mock.calls.length, 0);
   const send = () => telegram.sendTopicMessage("42", "synthetic");
   assert.deepEqual(await send(), { state: "sent" });
+  entities = [{ type: "bold", offset: 0, length: 9 }];
+  assert.deepEqual(
+    await telegram.sendTopicMessage("42", { text: "synthetic", entities }),
+    { state: "sent" },
+  );
+  entities = undefined;
   provider = () =>
     Response.json(
       { ok: false, error_code: 429, parameters: { retry_after: 120 } },

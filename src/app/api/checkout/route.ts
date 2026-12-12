@@ -189,7 +189,7 @@ export async function POST(request: Request) {
               grant,
               input.data.purchase,
             );
-            if (token)
+            if (token) {
               jar.set(purchaseCookieName(order.id), token, {
                 httpOnly: true,
                 secure: true,
@@ -197,7 +197,8 @@ export async function POST(request: Request) {
                 path: purchasePath(order.id),
                 maxAge: purchaseContextMaxAge,
               });
-            else logPurchaseSkip("checkout", "context_invalid");
+              console.info("[ga4.purchase] checkout context_saved");
+            } else logPurchaseSkip("checkout", "context_invalid");
           }
         }
       } catch {

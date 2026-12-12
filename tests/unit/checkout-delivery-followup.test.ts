@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 import { memoryFirestore } from "../helpers/firestore.ts";
 import { serverModule } from "../helpers/server-module.ts";
 import { contactLookupTerms } from "../../src/domain/customer-directory.ts";
+import type { TopicMessage } from "../../src/lib/server/notify/telegram.ts";
 import type { IncidentInput } from "../../src/lib/server/checkout/delivery-incident.ts";
 
 const start = Date.UTC(2026, 11, 12, 10, 20);
@@ -14,9 +15,10 @@ function fixture(
 ) {
   const memory = memoryFirestore();
   const writes: { id: string; dueAt: number }[] = [];
-  const messages: { topic: string; text: string }[] = [];
+  const messages: (TopicMessage & { topic: string })[] = [];
   const logs: { event: string; fields: Record<string, unknown> }[] = [];
-  let queueUnavailable = false;
+  let queueFailure: Error | undefined;
+  let confirmationUnavailable = false;
   let queueStalled = false;
   let storageDelay = 0;
   let databaseUnavailable = false;
@@ -48,6 +50,25 @@ function fixture(
         return (
           database ?? {
             ...memory.db,
+            collection: (name: string) => {
+              const collection = memory.db.collection(name);
+              return {
+                ...collection,
+                doc: (id: string) => {
+                  const doc = collection.doc(id);
+                  return {
+                    ...doc,
+                    update: async (data: Record<string, unknown>) => {
+                      if (data.queued === true && confirmationUnavailable)
+                        throw new Error(
+                          "Synthetic Firestore response with private details",
+                        );
+                      await doc.update(data);
+                    },
+                  };
+                },
+              };
+            },
             runTransaction: async (
               run: Parameters<typeof memory.db.runTransaction>[0],
             ) => {
@@ -64,13 +85,21 @@ function fixture(
     "./followup-queue": {
       enqueueFollowup: async (id: string, dueAt: number) => {
         writes.push({ id, dueAt });
-        if (queueUnavailable) throw new Error("Unavailable");
+        if (queueFailure) throw queueFailure;
         if (queueStalled) await new Promise(() => {});
       },
     },
     "../notify/telegram": {
-      sendTopicMessage: async (topic: string, text: string) => {
-        messages.push({ topic, text });
+      sendTopicMessage: async (
+        topic: string,
+        message: string | TopicMessage,
+      ) => {
+        messages.push({
+          topic,
+          ...(typeof message === "string"
+            ? { text: message, entities: [] }
+            : message),
+        });
         return topic === "123" ? { state: "sent" } : delivery;
       },
     },
@@ -152,8 +181,16 @@ function fixture(
     delayStorage: (ms: number) => {
       storageDelay = ms;
     },
+    failConfirmation: () => {
+      confirmationUnavailable = true;
+    },
     failQueue: (value: boolean) => {
-      queueUnavailable = value;
+      queueFailure = value
+        ? Object.assign(
+            new Error("Synthetic Vercel response with private details"),
+            { name: "ForbiddenError" },
+          )
+        : undefined;
     },
     failDb: (value: boolean) => {
       databaseUnavailable = value;
@@ -185,7 +222,14 @@ test("an outage schedules one 30-minute check from the first failure and one Ord
   await assert.rejects(f.check(id), { seconds: 1 });
   assert.equal(f.messages.length, 1);
   assert.equal(f.messages[0]!.topic, "123");
-  assert.match(f.messages[0]!.text, /getStreet.*таймаут.*так/);
+  assert.match(
+    f.messages[0]!.text,
+    /Метод НП: getStreet\nПричина: таймаут\nАвтоматичний повтор: так/,
+  );
+  assert.match(
+    f.messages[0]!.text,
+    /Статус checkout: HTTP 503\nСтатус НП: відповіді немає\nКод НП: відсутній/,
+  );
   assert.doesNotMatch(
     JSON.stringify([f.messages, f.logs]),
     /example.test|Тестова|380000000000/,
@@ -212,6 +256,42 @@ test("an outage schedules one 30-minute check from the first failure and one Ord
     "7 днів",
   ])
     assert.ok(f.messages[1]!.text.includes(value), value);
+});
+
+test("the Orders ticket makes contacts and order details bold, keeping long carts readable", async (t) => {
+  const f = fixture(t);
+  const input = {
+    ...f.input,
+    contact: {
+      ...f.input.contact,
+      name: "Test <Buyer> & shop",
+      courierComment: "Door <4>\nRing twice",
+    },
+    items: Array.from({ length: 100 }, (_, index) => ({
+      variantId: `pack-${index}-${"x".repeat(80)}`,
+      quantity: 2,
+    })),
+  };
+  const id = await f.record(input);
+  f.setTime(f.due);
+  await f.check(id);
+  const { text, entities } = f.messages[1]!;
+  const bold = entities.map(({ offset, length }) =>
+    text.slice(offset, offset + length),
+  );
+  assert.ok(text.length <= 4096);
+  assert.ok(bold.includes("Покупець: Test <Buyer> & shop"));
+  assert.ok(bold.includes(`Телефон: ${input.contact.phone}`));
+  assert.ok(bold.includes(`Email: ${input.contact.email}`));
+  assert.ok(bold.includes("Коментар кур’єру: Door <4> Ring twice"));
+  assert.ok(bold.includes("Оплата: Карткою онлайн"));
+  assert.ok(bold.some((line) => line.startsWith("Сума у формі: ")));
+  assert.ok(
+    bold.some((line) => line.startsWith("• pack-0-") && line.endsWith(" × 2")),
+  );
+  assert.match(text, /\nЩе позицій: \d+\n\nПеревірте останні замовлення/);
+  assert.match(text, /\nВидаліть це повідомлення протягом 7 днів\.$/);
+  assert.ok(bold.every((line) => !line.includes("\n")));
 });
 
 test("a retry with corrected email, address and payment keeps one check with the latest form", async (t) => {
@@ -391,7 +471,15 @@ test("storage and queue outages preserve technical diagnostics and recover on re
     f.writes.map((w) => w.id),
     [id, id, id],
   );
-  assert.ok(f.logs.some((l) => l.fields.reason === "queue_unconfirmed"));
+  assert.deepEqual(
+    f.logs.find((log) => log.fields.reason === "queue_unconfirmed")?.fields,
+    {
+      incident: id,
+      reason: "queue_unconfirmed",
+      stage: "queue_publish",
+      cause: "forbidden",
+    },
+  );
   f.failQueue(false);
   await f.record();
   assert.deepEqual(f.writes.at(-1), { id, dueAt: f.due });
@@ -403,6 +491,25 @@ test("storage and queue outages preserve technical diagnostics and recover on re
   f.failDb(false);
   await f.check(id);
   assert.equal(f.row(id).state, "sent");
+});
+
+test("a queue acceptance is preserved when Firestore cannot record confirmation", async (t) => {
+  const f = fixture(t);
+  f.failConfirmation();
+  const id = await f.record();
+  assert.deepEqual(
+    f.writes.map((write) => write.id),
+    [id],
+  );
+  assert.deepEqual(
+    f.logs.find((log) => log.fields.reason === "queue_unconfirmed")?.fields,
+    {
+      incident: id,
+      reason: "queue_unconfirmed",
+      stage: "firestore_confirmation",
+      cause: "firestore_error",
+    },
+  );
 });
 
 test("a stalled queue attempts publication three times and records an unconfirmed send", async (t) => {
