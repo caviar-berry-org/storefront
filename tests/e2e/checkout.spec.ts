@@ -285,24 +285,27 @@ for (const locale of ["ua", "en"] as const) {
     page,
   }) => {
     const english = locale === "en";
-    await page.goto("/" + locale);
-    await page
-      .locator("#hdr")
-      .getByRole("button", { name: english ? /Cart/ : /Кошик/ })
-      .click();
-    await page.locator("#cart .cart-foot > button.btn--block").click();
     const checkout = page.locator("#checkout");
-    await checkout.locator("#checkout-name").fill("Test Shopper");
-    await checkout.locator("#checkout-phone").fill("098 111 22 33");
-    await checkout.locator("#checkout-email").fill("shopper@example.com");
-    await chooseBranch(checkout);
-    if (english) {
-      await checkout.getByRole("radio", { name: "Courier" }).check();
-      await checkout.locator("#checkout-street").fill("Test");
-      await checkout.getByRole("option", { name: "Test Street" }).click();
-      await checkout.locator("#checkout-house").fill("12");
-    }
-    await checkout.getByRole("checkbox").check();
+    const completeForm = async () => {
+      await page
+        .locator("#hdr")
+        .getByRole("button", { name: english ? /Cart/ : /Кошик/ })
+        .click();
+      await page.locator("#cart .cart-foot > button.btn--block").click();
+      await checkout.locator("#checkout-name").fill("Test Shopper");
+      await checkout.locator("#checkout-phone").fill("098 111 22 33");
+      await checkout.locator("#checkout-email").fill("shopper@example.com");
+      await chooseBranch(checkout);
+      if (english) {
+        await checkout.getByRole("radio", { name: "Courier" }).check();
+        await checkout.locator("#checkout-street").fill("Test");
+        await checkout.getByRole("option", { name: "Test Street" }).click();
+        await checkout.locator("#checkout-house").fill("12");
+      }
+      await checkout.getByRole("checkbox").check();
+    };
+    await page.goto("/" + locale);
+    await completeForm();
     const keys: string[] = [];
     await page.route("**/api/checkout", async (route) => {
       keys.push(route.request().headers()["idempotency-key"] ?? "");
@@ -327,5 +330,12 @@ for (const locale of ["ua", "en"] as const) {
     }
     expect(keys[0]).toBeTruthy();
     expect(keys[1]).toBe(keys[0]);
+    await page.reload();
+    await completeForm();
+    await checkout.locator("button[type=submit]").click();
+    await expect(checkout.getByRole("alert")).toContainText(message);
+    expect(keys).toHaveLength(3);
+    expect(keys[2]).toBeTruthy();
+    expect(keys[2]).not.toBe(keys[0]);
   });
 }

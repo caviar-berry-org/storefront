@@ -146,25 +146,73 @@ export async function notify(
 
   const topic = process.env[topicVariable[category]]?.trim();
   try {
-    const response = await fetch(
-      `https://api.telegram.org/bot${token}/sendMessage`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: chat,
-          text,
-          parse_mode: "HTML",
-          disable_web_page_preview: true,
-          ...(topic && { message_thread_id: Number(topic) }),
-        }),
-        // A hanging chat API must not eat the route's whole duration budget.
-        signal: AbortSignal.timeout(5000),
-      },
-    );
+    const response = await postMessage(token, {
+      chat_id: chat,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      ...(topic && { message_thread_id: Number(topic) }),
+    });
     return response.ok;
   } catch {
     // Deliberately silent: logging here could recurse into this same sink.
     return false;
+  }
+}
+
+function postMessage(token: string, body: Record<string, unknown>) {
+  return fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(5000),
+  });
+}
+
+export type TopicResult =
+  | { state: "sent" | "unknown" | "rejected" | "unrouted" | "throttled" }
+  | { state: "retry"; afterSeconds: number };
+
+export async function sendTopicMessage(
+  topic: string | undefined,
+  text: string,
+  throttleKey?: string,
+): Promise<TopicResult> {
+  if (
+    !telegramEnabled() ||
+    !topic ||
+    !/^[1-9]\d*$/.test(topic) ||
+    !Number.isSafeInteger(Number(topic))
+  )
+    return { state: "unrouted" };
+  if (throttleKey && throttled(throttleKey, Date.now()))
+    return { state: "throttled" };
+  try {
+    const response = await postMessage(process.env.TELEGRAM_BOT_TOKEN!.trim(), {
+      chat_id: process.env.TELEGRAM_CHAT_ID!.trim(),
+      message_thread_id: Number(topic),
+      text,
+      disable_web_page_preview: true,
+    });
+    const result = await response.json();
+    if (
+      response.ok &&
+      result?.ok === true &&
+      Number.isSafeInteger(result.result?.message_id)
+    )
+      return { state: "sent" };
+    if (result?.ok !== false || result.error_code !== response.status)
+      return { state: "unknown" };
+    if (response.status === 429 || response.status >= 500) {
+      const seconds = result.parameters?.retry_after;
+      return {
+        state: "retry",
+        afterSeconds:
+          Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60,
+      };
+    }
+    return { state: "rejected" };
+  } catch {
+    return { state: "unknown" };
   }
 }

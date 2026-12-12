@@ -13,6 +13,8 @@ export class DirectoryFailure extends Error {
     readonly method: DirectoryMethod | "cache",
     readonly reason: string,
     readonly retried = false,
+    readonly providerStatus?: number,
+    readonly providerCode?: string,
   ) {
     super(`Nova Poshta: ${reason}`);
   }
@@ -33,6 +35,8 @@ export async function readDirectory(
     const timer = AbortSignal.timeout(timeout);
     const signal = budget ? AbortSignal.any([timer, budget.signal]) : timer;
     let reason: string;
+    let providerStatus: number | undefined;
+    let providerCode: string | undefined;
     let retryAfter = 0;
     let transient = false;
     try {
@@ -48,6 +52,7 @@ export async function readDirectory(
         cache: "no-store",
         signal,
       });
+      providerStatus = response.status;
       if (!response.ok) {
         reason = `http_${response.status}`;
         transient = [429, 500, 502, 503, 504].includes(response.status);
@@ -67,9 +72,16 @@ export async function readDirectory(
           )
         )
           return result.data;
-        transient =
-          Array.isArray(result?.errorCodes) &&
-          result.errorCodes.includes("20000401501");
+        const codes: unknown[] = Array.isArray(result?.errorCodes)
+          ? result.errorCodes
+          : [];
+        transient = codes.includes("20000401501");
+        providerCode = transient
+          ? "20000401501"
+          : codes.find(
+              (code): code is string =>
+                typeof code === "string" && /^\d{5,12}$/.test(code),
+            );
         reason = transient ? "carrier_limit" : "provider_response";
       }
     } catch (error) {
@@ -94,8 +106,25 @@ export async function readDirectory(
         attempt < 2 &&
         (reason === "http_429" || reason === "carrier_limit") &&
         pause <= 2000;
-    if (!retry) throw new DirectoryFailure(method, reason, budget?.retried);
+    if (!retry)
+      throw new DirectoryFailure(
+        method,
+        reason,
+        budget?.retried,
+        providerStatus,
+        providerCode,
+      );
     if (budget) budget.retried = true;
-    await delay(pause, undefined, { signal: budget?.signal });
+    try {
+      await delay(pause, undefined, { signal: budget?.signal });
+    } catch {
+      throw new DirectoryFailure(
+        method,
+        "deadline",
+        budget?.retried,
+        providerStatus,
+        providerCode,
+      );
+    }
   }
 }

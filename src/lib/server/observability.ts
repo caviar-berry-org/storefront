@@ -11,6 +11,7 @@ import { notify } from "./notify/telegram";
  */
 export type CommerceEvent =
   | "checkout.delivery_unavailable"
+  | "checkout.followup_unavailable"
   | "checkout.unavailable"
   | "checkout.limited"
   | "checkout.unpaid_refused"

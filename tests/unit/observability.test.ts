@@ -210,6 +210,7 @@ test("reconciliation retries mail by state, so an old order is not left behind",
   process.env.CRON_SECRET = "c".repeat(40);
   const delivered: string[] = [];
   let queueDrains = 0;
+  let purges = 0;
   // One stalled letter on an order far outside any "most recent" window.
   const stalled = [
     { order: "old-order", state: "pending" },
@@ -219,6 +220,11 @@ test("reconciliation retries mail by state, so an old order is not left behind",
   const { GET } = serverModule<
     typeof import("../../src/app/api/internal/reconcile/route.ts")
   >("src/app/api/internal/reconcile/route.ts", {
+    [resolve("src/lib/server/checkout/delivery-retention.ts")]: {
+      purgeExpiredDeliveryIncidents: async () => {
+        purges++;
+      },
+    },
     [resolve("src/lib/server/firestore.ts")]: {
       firebaseAdminDatabase: () => ({
         collection: () => ({
@@ -288,6 +294,7 @@ test("reconciliation retries mail by state, so an old order is not left behind",
   assert.equal((await run()).status, 401);
   assert.equal((await run("Bearer wrong")).status, 401);
   assert.equal(delivered.length, 0);
+  assert.equal(purges, 0);
 
   const response = await run(`Bearer ${process.env.CRON_SECRET}`);
   assert.equal(response.status, 200);
@@ -300,6 +307,7 @@ test("reconciliation retries mail by state, so an old order is not left behind",
   assert.deepEqual(delivered.sort(), ["another-order", "old-order"]);
   // The shared queue is drained once per run, not once per order.
   assert.equal(queueDrains, 1);
+  assert.equal(purges, 1);
 });
 
 /**

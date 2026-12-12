@@ -1,5 +1,6 @@
 import { queueRestockMail, deliverMailJobs } from "@/lib/server/mail/jobs";
 import { reconcilePendingInvoices } from "@/lib/server/checkout/unpaid";
+import { purgeExpiredDeliveryIncidents } from "@/lib/server/checkout/delivery-retention";
 import { cronAuthorized } from "@/lib/server/cron-auth";
 import { deliverCustomerNotifications } from "@/lib/server/orders/notifications";
 import { firebaseAdminDatabase } from "@/lib/server/firestore";
@@ -9,6 +10,11 @@ import { sendScheduledDigests } from "@/lib/server/notify/digest";
 export const maxDuration = 60;
 export async function GET(request: Request) {
   if (!cronAuthorized(request)) return new Response(null, { status: 401 });
+  const cleanup = purgeExpiredDeliveryIncidents().catch(() => {
+    logCommerce("error", "checkout.followup_unavailable", {
+      reason: "retention_cleanup_failed",
+    });
+  });
   let mailed = 0;
   try {
     const { checked, unavailable } = await reconcilePendingInvoices();
@@ -70,5 +76,7 @@ export async function GET(request: Request) {
       { code: "RECONCILIATION_UNAVAILABLE" },
       { status: 503 },
     );
+  } finally {
+    await cleanup;
   }
 }

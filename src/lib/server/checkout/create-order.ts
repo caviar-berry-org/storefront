@@ -37,7 +37,7 @@ import type { Attribution } from "@/domain/attribution";
 import type { Locale } from "@/i18n/routing";
 import { catalogCollections, catalogSupport } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
-import { orderCollection, orderData } from "../orders/storage";
+import { checkoutOrderId, orderCollection, orderData } from "../orders/storage";
 import { freshCaviar } from "../catalog/storefront";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
 import { markCatalogStale } from "../catalog/stale";
@@ -99,7 +99,7 @@ export async function createOrder(
   address: string,
 ) {
   const db = firebaseAdminDatabase();
-  const id = digest(`checkout:${key}`).slice(0, 40);
+  const id = checkoutOrderId(key);
   const ref = orderCollection(db).doc(id);
   const { attribution, ...identity } = input;
   // The channel is deliberately outside the fingerprint: the same cart retried

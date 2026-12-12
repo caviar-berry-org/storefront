@@ -1,11 +1,26 @@
 {
-  "crons": [{ "path": "/api/internal/reconcile", "schedule": "0 3 * * *" }],
+  "crons": [
+    {
+      "path": "/api/internal/reconcile",
+      "schedule": "0 3 * * *"
+    }
+  ],
   "schedules": {
     "unpaid-orders": {
       "schedule": "0 */3 * * *",
       "timezone": "Europe/Kyiv",
       "path": "/api/internal/payments",
       "requestMethod": "GET"
+    }
+  },
+  "functions": {
+    "src/app/api/queues/checkout-delivery/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "checkout-delivery"
+        }
+      ]
     }
   }
 }

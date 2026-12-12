@@ -74,6 +74,16 @@ export function memoryFirestore() {
     ...filters[0],
     where: (field: string, op: string, expected: unknown) =>
       query(path, [...filters, { field, op, expected }], take),
+    orderBy: (orderField: string, direction = "asc") => ({
+      limit: (count: number) => ({
+        path,
+        filters,
+        orderField,
+        direction,
+        take: count,
+        query: true,
+      }),
+    }),
     select: () => query(path, filters, take),
     limit: (count: number) => query(path, filters, count),
     get: async () => ({ docs: runQuery(path, filters, take) }),
@@ -137,7 +147,10 @@ export function memoryFirestore() {
             );
             if (doc.query) {
               const inCollection = [...rows].filter(
-                ([key]) =>
+                ([key, data]) =>
+                  (doc.filters ?? []).every((filter) =>
+                    matches(data, filter),
+                  ) &&
                   key.startsWith(`${doc.path}/`) &&
                   key.split("/").length === doc.path.split("/").length + 1,
               );

@@ -67,6 +67,7 @@ function fixture() {
     },
     [resolve("src/lib/server/catalog/storefront.ts")]: {
       freshCaviar: async () => [product],
+      storefrontCaviar: async () => [product],
     },
     [resolve("src/lib/server/delivery/nova-poshta.ts")]: {
       resolveDelivery: async () => ({
@@ -238,13 +239,36 @@ test("checkout logs a missing purchase grant or identifiers and still creates th
 
 test("a delivery outage before commit returns localized feedback and simultaneous retries create one invoice", async (t) => {
   const f = fixture();
+  const jobs: (() => Promise<unknown>)[] = [];
+  const queued: string[] = [];
+  const topics: string[] = [];
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
+  const previousFlag = process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED;
+  process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED = "true";
+  t.after(() => {
+    if (previousFlag === undefined)
+      delete process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED;
+    else process.env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED = previousFlag;
+  });
   const mocks: Record<string, unknown> = {
     ...f.mocks,
     "next/cache": {
       ...f.mocks["next/cache"],
       unstable_cache: (fn: unknown) => fn,
     },
-    "next/server": { after: () => {} },
+    "next/server": { after: (job: () => Promise<unknown>) => jobs.push(job) },
+    "./followup-queue": {
+      enqueueFollowup: async (id: string) => {
+        queued.push(id);
+      },
+    },
+    "../notify/telegram": {
+      sendTopicMessage: async (_topic: unknown, text: string) => {
+        topics.push(text);
+        return { state: "sent" };
+      },
+    },
     "next/headers": {
       cookies: async () => ({ get: () => undefined, set: () => {} }),
     },
@@ -254,14 +278,14 @@ test("a delivery outage before commit returns localized feedback and simultaneou
     typeof import("../../src/app/api/checkout/route.ts")
   >("src/app/api/checkout/route.ts", mocks);
   const cityRef = randomUUID(),
-    branchRef = randomUUID(),
-    key = randomUUID();
+    branchRef = randomUUID();
+  let key = randomUUID();
   const input = {
     ...f.input,
     contact: { ...f.input.contact, cityRef, branchRef },
   };
   const origin = "http://127.0.0.1:3100";
-  const send = (locale: string) =>
+  const send = (locale: string, payload: unknown = input) =>
     route.POST(
       new Request(origin + "/api/checkout", {
         method: "POST",
@@ -271,7 +295,7 @@ test("a delivery outage before commit returns localized feedback and simultaneou
           "x-storefront-locale": locale,
           "idempotency-key": key,
         },
-        body: JSON.stringify(input),
+        body: JSON.stringify(payload),
       }),
     );
   const previous = process.env.NOVA_POSHTA_API_KEY;
@@ -280,6 +304,17 @@ test("a delivery outage before commit returns localized feedback and simultaneou
     if (previous === undefined) delete process.env.NOVA_POSHTA_API_KEY;
     else process.env.NOVA_POSHTA_API_KEY = previous;
   });
+  assert.equal((await send("ua", { ...input, website: "trap" })).status, 400);
+  assert.equal(
+    (
+      await send("ua", {
+        ...input,
+        contact: { ...input.contact, email: "invalid" },
+      })
+    ).status,
+    422,
+  );
+  assert.equal(jobs.length, 0);
   let available = false;
   t.mock.method(
     globalThis,
@@ -318,6 +353,11 @@ test("a delivery outage before commit returns localized feedback and simultaneou
     assert.equal(f.invoices(), 0);
     assert.equal(f.rows.size, 1);
   }
+  await Promise.all(jobs.splice(0).map((job) => job()));
+  assert.equal(queued.length, 1);
+  assert.equal(topics.length, 1);
+  key = randomUUID();
+  clock += 32_000;
   available = true;
   const results = await Promise.all([send("ua"), send("ua")]);
   assert.deepEqual(
@@ -327,6 +367,16 @@ test("a delivery outage before commit returns localized feedback and simultaneou
   const orders = await Promise.all(results.map((r) => r.json()));
   assert.equal(orders[0].orderId, orders[1].orderId);
   assert.equal(f.invoices(), 1);
+  clock += 30 * 60_000;
+  const { checkDeliveryIncident } = serverModule<
+    typeof import("../../src/lib/server/checkout/delivery-followup.ts")
+  >("src/lib/server/checkout/delivery-followup.ts", mocks);
+  await checkDeliveryIncident(queued[0]!);
+  assert.equal(
+    f.rows.get("checkoutDeliveryIncidents/" + queued[0])?.state,
+    "resolved",
+  );
+  assert.equal(topics.length, 1);
   assert.equal(
     [...f.rows.keys()].filter((k) => k.endsWith("/notifications/paid")).length,
     0,
