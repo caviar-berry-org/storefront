@@ -24,7 +24,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import sharp, { type Sharp } from "sharp";
+import sharp from "sharp";
 
 const root = process.cwd();
 const SOURCE_DIRECTORY = "public/assets/img/catalog";
