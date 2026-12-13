@@ -314,7 +314,7 @@ test("closing a draft leaves the saved categories unchanged", async ({
   await page.goto("/en/offer");
   const banner = page.getByRole("region", { name: "Cookies", exact: true });
   const analytics = banner.getByRole("checkbox", {
-    name: "Analytics",
+    name: "Site analytics",
     exact: true,
   });
   const marketing = banner.getByRole("checkbox", { name: "Marketing" });

@@ -62,7 +62,9 @@ test("purchase opt-in is separate and a paid receipt rechecks it after coming on
     .locator("#cookies")
     .getByRole("button", { name: "Cookie settings" });
   await settings.click();
-  const purchase = banner.getByRole("checkbox", { name: "Purchase analytics" });
+  const purchase = banner.getByRole("checkbox", {
+    name: "Confirmed purchases",
+  });
   await expect(purchase).not.toBeChecked();
   await purchase.check();
   await banner.getByRole("button", { name: "Save choices" }).click();
@@ -204,7 +206,7 @@ test("attributes a tagged landing only on the first view after analytics consent
     .getByRole("button", { name: "Cookie settings" })
     .click();
   await banner
-    .getByRole("checkbox", { name: "Analytics", exact: true })
+    .getByRole("checkbox", { name: "Site analytics", exact: true })
     .check();
   await banner.getByRole("button", { name: "Save choices" }).click();
   await expect
@@ -248,7 +250,7 @@ test("carries valid campaign fields across storefront navigation before consent"
     .getByRole("button", { name: "Cookie settings" })
     .click();
   await banner
-    .getByRole("checkbox", { name: "Analytics", exact: true })
+    .getByRole("checkbox", { name: "Site analytics", exact: true })
     .check();
   await banner.getByRole("button", { name: "Save choices" }).click();
   await expect
@@ -529,7 +531,7 @@ for (const analytics of [false, true]) {
         .getByRole("button", { name: "Cookie settings" })
         .click();
       const analyticsChoice = banner.getByRole("checkbox", {
-        name: "Analytics",
+        name: "Site analytics",
         exact: true,
       });
       const marketingChoice = banner.getByRole("checkbox", {
@@ -650,7 +652,7 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
       .getByRole("button", { name: "Cookie settings" });
     await settings.click();
     await banner
-      .getByRole("checkbox", { name: "Analytics", exact: true })
+      .getByRole("checkbox", { name: "Site analytics", exact: true })
       .uncheck();
     await banner.getByRole("button", { name: "Save choices" }).click();
     completeLoad();
@@ -675,7 +677,7 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
 
     await settings.click();
     await banner
-      .getByRole("checkbox", { name: "Analytics", exact: true })
+      .getByRole("checkbox", { name: "Site analytics", exact: true })
       .check();
     await banner.getByRole("button", { name: "Save choices" }).click();
     await expect
@@ -687,7 +689,7 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
       .toBe(1);
     await settings.click();
     await banner
-      .getByRole("checkbox", { name: "Analytics", exact: true })
+      .getByRole("checkbox", { name: "Site analytics", exact: true })
       .uncheck();
     await banner.getByRole("button", { name: "Save choices" }).click();
     expect(await page.evaluate((key) => Reflect.get(window, key), optOut)).toBe(
@@ -773,7 +775,7 @@ test("a saved refusal stops the tag in another open tab", async ({
     .getByRole("button", { name: "Cookie settings" })
     .click();
   await banner
-    .getByRole("checkbox", { name: "Analytics", exact: true })
+    .getByRole("checkbox", { name: "Site analytics", exact: true })
     .uncheck();
   await banner.getByRole("button", { name: "Save choices" }).click();
   await expect
