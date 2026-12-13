@@ -51,6 +51,39 @@ test("a direct journal cover stays within the article above the copy", async ({
   expect(layout.textGap).toBeGreaterThan(0);
 });
 
+test("the mobile journal reader scrolls inside the visible viewport", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/ua#blog");
+  const pauseOpening = await page.addStyleTag({
+    content: "#article[open] > .panel { animation-play-state: paused; }",
+  });
+  await page
+    .locator('#blog a[href="/ua/journal/packing-and-delivery"]')
+    .click();
+  const reader = page.locator("#article[open]");
+  const panel = reader.locator(".panel");
+  await expect(panel).toBeVisible();
+  expect(await panel.evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
+  expect(
+    await reader.evaluate((el) => {
+      el.scrollTop = 40;
+      return el.scrollTop;
+    }),
+  ).toBe(0);
+  await pauseOpening.evaluate((el) => el.parentNode?.removeChild(el));
+
+  await page.setViewportSize({ width: 393, height: 740 });
+  await expect(panel).toHaveCSS("height", "740px");
+  await panel.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const related = reader.locator("nav button").last();
+  await expect(related).toBeInViewport({ ratio: 1 });
+  await reader.getByRole("button", { name: "Закрити" }).click();
+  await expect(reader).toHaveCount(0);
+});
+
 test("touch menu and product dialogs keep focus away from their controls on entry", async ({
   page,
 }) => {

@@ -14,6 +14,9 @@
 }
 @media (max-width: 640px) {
   #article {
+    --dialog-enter-offset: 0px;
+    height: 100dvh;
+    overflow: clip;
     padding: 0;
   }
   #article .panel {
