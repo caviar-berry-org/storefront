@@ -50,7 +50,7 @@ for (const locale of ["ua", "en"] as const) {
         ).toHaveCount(3);
         for (const { variantId, quantity } of data.items) {
           const link = card.locator('a[href$="?variant=' + variantId + '"]');
-          await expect(link).toHaveAttribute("target", "_blank");
+          await expect(link).not.toHaveAttribute("target", "_blank");
           await expect(link).toBeVisible({
             visible: (page.viewportSize()?.width ?? 0) > 760,
           });
@@ -60,6 +60,32 @@ for (const locale of ["ua", "en"] as const) {
         }
       }
       expect(media.every((url) => !url.includes("serving-"))).toBe(true);
+    },
+  );
+
+  test(
+    "a set ingredient opens its exact pack in the same tab in " + locale,
+    async ({ page }) => {
+      test.skip(!preview, "Requires the isolated seasonal catalogue");
+      await page.addInitScript(() => {
+        sessionStorage.setItem("ucb-loaded", "1");
+        sessionStorage.setItem("ucb-pop", "1");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const set = "/" + locale + "/promo-sets/good-company";
+      const pack = "/" + locale + "/products/trout?variant=trout-200";
+      await page.goto(set);
+      await page.locator('a[data-item][href="' + pack + '"]').click();
+      await expect(page).toHaveURL(pack);
+      await expect(
+        page.locator('.product-packs input[value="trout-200"]'),
+      ).toBeChecked();
+      expect(page.context().pages()).toHaveLength(1);
+      await page.goBack();
+      await expect(page).toHaveURL(set);
+      await expect(
+        page.locator("main article[data-set=good-company]"),
+      ).toBeVisible();
     },
   );
 
@@ -196,18 +222,30 @@ for (const locale of ["ua", "en"] as const) {
       const price = await article.locator("strong").boundingBox();
       expect(note && price && note.y > price.y + price.height).toBeTruthy();
       const delivery = article.locator(".pp-delivery");
-      await article.locator(".acc-btn").click();
+      const toggle = article.locator(".acc-btn");
+      await page.evaluate(() => document.fonts.ready);
+      await toggle.evaluate((el) =>
+        el.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+      const galleryTop = () =>
+        article
+          .getByRole("region")
+          .evaluate((el) => el.getBoundingClientRect().top);
+      const before = await galleryTop();
+      await toggle.click();
       await expect(delivery).toBeVisible();
       await expect(delivery.getByRole("listitem")).toHaveCount(3);
       await expect(delivery).toContainText("Apple Pay");
       await expect(delivery).toContainText(locale === "ua" ? "Києва" : "Kyiv");
       await expect(delivery).toContainText(/таксі|taxi/i);
       await expect(article).not.toContainText(/31 грудня|31 December/);
-      await article.locator(".acc-btn").click();
+      expect(Math.abs((await galleryTop()) - before)).toBeLessThanOrEqual(1);
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(Math.abs((await galleryTop()) - before)).toBeLessThanOrEqual(1);
       const related = page.locator("main section a");
       await expect(related).toHaveCount(3);
       if ((page.viewportSize()?.width ?? 0) > 760) {
-        await page.evaluate(() => document.fonts.ready);
         for (const selector of ["h3", "del", "strong"]) {
           const tops = await related
             .locator(selector)
@@ -283,4 +321,121 @@ test("the mobile set panel reserves its full height after safe area changes", as
       ),
     )
     .toBeLessThan(1);
+});
+
+function watchFade(node: Element, selector: string) {
+  node.addEventListener("transitionrun", (event) => {
+    if (
+      event instanceof TransitionEvent &&
+      event.propertyName === "opacity" &&
+      event.target instanceof Element &&
+      event.target.matches(selector)
+    )
+      node.setAttribute("data-faded", "true");
+  });
+}
+
+function transitionSeconds(el: Element) {
+  return parseFloat(getComputedStyle(el).transitionDuration);
+}
+
+test("set photos crossfade after decoding and release the previous frame", async ({
+  page,
+}) => {
+  test.skip(!preview, "Requires the isolated seasonal catalogue");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/ua/promo-sets/big-boss");
+  const gallery = page.locator("article [role=region]");
+  const thumbs = gallery.locator("[aria-pressed]");
+  const frames = gallery.locator("[data-frame]");
+  await expect(gallery.locator("[aria-busy=false]")).toBeVisible();
+  await expect(thumbs.first().locator("[data-pack]")).toHaveCount(5);
+  await gallery.evaluate(watchFade, "[data-frame]");
+  await thumbs.nth(1).click();
+  await expect(gallery).toHaveAttribute("data-faded", "true");
+  await expect(frames).toHaveCount(1);
+  await expect(frames).toHaveAttribute("data-frame", "1");
+  const continuous = await gallery.evaluate(async (node) => {
+    const buttons = node.querySelectorAll<HTMLButtonElement>("[aria-pressed]");
+    let visible = true;
+    for (const index of [0, 2, 3, 1, 0, 1]) {
+      buttons[index]!.click();
+      const start = performance.now();
+      do {
+        await new Promise(requestAnimationFrame);
+        const layers = Array.from(node.querySelectorAll("[data-frame]"));
+        if (
+          layers.length > 2 ||
+          !layers.some((el) => Number(getComputedStyle(el).opacity) > 0)
+        )
+          visible = false;
+      } while (performance.now() - start < 65);
+    }
+    return visible;
+  });
+  expect(continuous).toBe(true);
+  await expect(gallery.locator('[aria-busy="false"]')).toBeVisible();
+  await expect(frames).toHaveCount(1);
+  await expect(frames).toHaveAttribute("data-frame", "1");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect
+    .poll(() => frames.evaluate(transitionSeconds))
+    .toBeLessThan(0.001);
+  await thumbs.first().click();
+  await expect(frames).toHaveCount(1);
+  await expect(frames).toHaveAttribute("data-frame", "0");
+  expect(
+    await page.locator("article .acc-panel").evaluate(transitionSeconds),
+  ).toBeLessThan(0.001);
+});
+
+test("ingredient focus fades other jars and restores them on blur", async ({
+  page,
+}) => {
+  test.skip(!preview, "Requires the isolated seasonal catalogue");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/en/promo-sets/big-boss");
+  const card = page.locator("article[data-set]");
+  const link = card.locator('a[href$="?variant=trout-500"]');
+  const frame = card.locator('[aria-busy=false] [data-frame="0"]');
+  const other = frame.locator('[data-pack="premium-100"]');
+  const selected = frame.locator('[data-pack="trout-500"]');
+  await expect(selected).toHaveCount(2);
+  await expect(other).toHaveCSS("opacity", "1");
+  await other.evaluate(watchFade, "[data-pack]");
+  await link.focus();
+  await expect(other).toHaveAttribute("data-faded", "true");
+  await expect(other).toHaveCSS("opacity", "0.47");
+  for (const jar of await selected.all())
+    await expect(jar).toHaveCSS("opacity", "1");
+  await link.blur();
+  await expect(other).toHaveCSS("opacity", "1");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect
+    .poll(() => other.evaluate(transitionSeconds))
+    .toBeLessThan(0.001);
+});
+
+test("portrait photos clear the stock badge without moving thumbnails", async ({
+  page,
+}) => {
+  test.skip(!preview, "Requires the isolated seasonal catalogue");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/ua/promo-sets/good-company");
+  const gallery = page.locator("article [role=region]");
+  const stock = gallery.locator("[data-stock]");
+  const thumbs = gallery.locator("[aria-pressed]");
+  await expect(stock).toBeVisible();
+  await expect(thumbs).toHaveCount(4);
+  await page.evaluate(() => document.fonts.ready);
+  await thumbs.last().scrollIntoViewIfNeeded();
+  const before = await stock.boundingBox();
+  const strip = await thumbs.first().boundingBox();
+  await thumbs.last().click();
+  const scene = gallery.locator('[aria-busy=false] [data-frame="3"] > img');
+  await expect(scene).toHaveCSS("object-fit", "contain");
+  const photo = await scene.boundingBox();
+  expect(before && photo && photo.y > before.y + before.height).toBeTruthy();
+  expect(await stock.boundingBox()).toEqual(before);
+  expect(await thumbs.first().boundingBox()).toEqual(strip);
 });

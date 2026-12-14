@@ -51,8 +51,6 @@ export function SetContents({ set, locale }: SetProps) {
             locale,
             "/products/" + item.slug + "?variant=" + item.variantId,
           )}
-          target="_blank"
-          rel="noopener noreferrer"
         >
           <span>
             {campaign.labels[item.productId as keyof typeof campaign.labels]?.[

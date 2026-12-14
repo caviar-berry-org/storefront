@@ -102,7 +102,7 @@ export function ProfileImage({
             <span
               key={i}
               className={s.vessel}
-              data-pack={mode === "thumb" ? undefined : id}
+              data-pack={id}
               data-item={ids.indexOf(id)}
               style={
                 {

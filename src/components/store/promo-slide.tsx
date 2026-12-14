@@ -116,6 +116,8 @@ export function Frame({
   mode,
   onReady,
   onError,
+  onExit,
+  leaving,
   hidden,
 }: {
   data: GalleryData;
@@ -123,17 +125,29 @@ export function Frame({
   mode: Exclude<Mode, "thumb">;
   onReady: () => void;
   onError: () => void;
+  onExit: () => void;
+  leaving: boolean;
   hidden: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const ready = useEffectEvent(onReady),
-    fail = useEffectEvent(onError);
+    fail = useEffectEvent(onError),
+    exit = useEffectEvent(onExit);
   useEffect(() => {
-    const images = Array.from(ref.current!.querySelectorAll("img"));
+    const frame = ref.current!;
     let cancelled = false;
-    Promise.all(images.map((image) => image.decode())).then(
+    const settled = leaving
+      ? Promise.allSettled(
+          (frame.getAnimations?.() ?? []).map((a) => a.finished),
+        )
+      : Promise.all(
+          Array.from(frame.querySelectorAll("img"), (image) => image.decode()),
+        );
+    settled.then(
       () => {
-        if (!cancelled) ready();
+        if (cancelled) return;
+        if (leaving) exit();
+        else ready();
       },
       () => {
         if (!cancelled) fail();
@@ -142,7 +156,7 @@ export function Frame({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [leaving]);
   return (
     <span
       className={s.frame}

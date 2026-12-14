@@ -23,13 +23,20 @@ function Stage({
 }) {
   const t = useTranslator();
   const [shown, setShown] = useState<Choice | null>(null);
+  const [previous, setPrevious] = useState<Choice | null>(null);
   const [failure, setFailure] = useState<Choice | null>(null);
   const [attempt, setAttempt] = useState(0);
   const target = shown?.index === chosen ? shown : { index: chosen, attempt };
   const failed =
     failure?.index === chosen && failure.attempt === target.attempt;
   const pending = shown?.index !== chosen && !failed;
-  const frames = shown && shown.index !== chosen ? [shown, target] : [target];
+  // Finish the current fade before decoding only the latest selection.
+  const frames =
+    shown && previous
+      ? [previous, shown]
+      : shown && shown.index !== chosen
+        ? [shown, target]
+        : [target];
   return (
     <>
       <span className={s.canvas} style={style} aria-busy={pending}>
@@ -41,8 +48,11 @@ function Stage({
               data={data}
               index={frame.index}
               hidden={!!shown && shown.index !== frame.index}
+              leaving={frame === previous}
+              onExit={() => setPrevious(null)}
               onReady={() => {
                 if (frame.index === chosen && shown?.index !== chosen) {
+                  setPrevious(shown);
                   setShown(frame);
                   setFailure(null);
                   onShown?.(chosen);
@@ -61,11 +71,6 @@ function Stage({
       {(!failed || shown) &&
         ["profile", "top"].includes(data.photos[shown?.index ?? chosen]!.key) &&
         badge}
-      {pending && (
-        <span aria-live="polite" className={s.loading}>
-          {t("promoSet.loading")}
-        </span>
-      )}
       {failed && (
         <span role="status" className={s.failure}>
           {t("photo.unavailable")}{" "}
