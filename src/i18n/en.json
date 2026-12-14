@@ -487,5 +487,7 @@
   "promoSet.until": "Until {end} inclusive",
   "promoSet.details": "View details",
   "promoSet.back": "Back to Christmas sets",
-  "promoSet.ready": "Festively wrapped and ready to give"
+  "promoSet.ready": "Festively wrapped and ready to give",
+  "promoSet.notify": "Notify me when available",
+  "promoSet.subscribed": "We’ll email you if the set is back in stock before the offer ends."
 }

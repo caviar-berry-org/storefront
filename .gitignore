@@ -27,5 +27,5 @@ CLAUDE.md
 # Operating notes live on the maintainer's machine, not in a public tree.
 docs/
 
-# Temporary DEV artwork pending packaging approval
+# Legacy local photo previews
 /public/assets/img/promo-preview/

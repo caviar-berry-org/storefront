@@ -53,6 +53,7 @@ export default defineConfig({
           APP_ENV: "development",
           SITE_URL: baseURL,
           CATALOG_SOURCE: "",
+          PROMO_SETS_ENABLED: process.env.PROMO_SETS_ENABLED ?? "false",
           CHECKOUT_ENABLED: "false",
           ORDER_EMAIL_ENABLED: "false",
           PROMOTION_EMAIL_ENABLED: "false",

@@ -238,3 +238,35 @@ test("flag, time and DEV guard every read including direct lookup, outages never
   assert.equal((await api.storefrontPromoSets("en")).length, 4);
   assert.equal(reads, 6);
 });
+
+test("a reusable profile is checked against each composition for 1–12 visible cards", async () => {
+  const { matchesProfile } =
+    await import("../../src/content/promo-profiles.ts");
+  for (let n = 1; n <= 12; n++) {
+    const records = Array.from({ length: n }, (_, i) => {
+      const row = christmasSets[i % 4]!;
+      return {
+        ...row,
+        id: "summer-" + i,
+        data: { ...row.data, profileId: row.id },
+      };
+    });
+    const projected = views(records);
+    assert.equal(projected.filter(matchesProfile).length, n);
+    assert.equal(
+      matchesProfile({ ...projected[0]!, profileId: "good-company" }),
+      false,
+    );
+  }
+  const products = productsFor();
+  findVariant(products, "trout-200")!.variant.stockQuantity = 4;
+  const cards = views(christmasSets, "ua", products);
+  assert.deepEqual(
+    cards.map((x) => x.stockQuantity),
+    [4, 2, 10, 0],
+  );
+  assert.deepEqual(
+    cards[3]!.items.map((x) => x.missing),
+    [0, 1, 0],
+  );
+});

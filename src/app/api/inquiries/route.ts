@@ -86,7 +86,38 @@ export async function POST(request: Request) {
           "inquiry.selectionUnavailable",
         );
     }
+    let promo;
     if (
+      kind === "notify" &&
+      typeof targetId === "string" &&
+      targetId.startsWith("promo-sets/")
+    ) {
+      const id = targetId.slice("promo-sets/".length);
+      if (!validCatalogId(id) || variantId !== undefined)
+        return formError(
+          t,
+          409,
+          "PRODUCT_UNAVAILABLE",
+          "inquiry.selectionUnavailable",
+        );
+      const { freshPromoSets } =
+        await import("@/lib/server/catalog/promo-sets");
+      promo = (await freshPromoSets()).find((set) => set.id === id);
+      if (!promo)
+        return formError(
+          t,
+          409,
+          "PRODUCT_UNAVAILABLE",
+          "inquiry.selectionUnavailable",
+        );
+      if (promo.stockQuantity)
+        return formError(
+          t,
+          409,
+          "PRODUCT_AVAILABLE",
+          "inquiry.restockAvailable",
+        );
+    } else if (
       kind === "notify" &&
       (targetId !== undefined || managedCatalogEnabled())
     ) {
@@ -128,7 +159,8 @@ export async function POST(request: Request) {
         kind,
         locale:
           request.headers.get("X-Storefront-Locale") === "en" ? "en" : "ua",
-        subject,
+        subject: promo?.name ?? subject,
+        ...(promo && { promoVersion: promo.version }),
         name: fields.name,
         contact: fields.contact,
         comment: fields.comment ?? "",
@@ -141,31 +173,32 @@ export async function POST(request: Request) {
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local",
       attribution ?? undefined,
     );
-    after(async () => {
-      await Promise.allSettled([
-        deliverMailJobs(),
-        // Only the forms the staff mailbox is told about; a restock request
-        // waits in the admin instead.
-        kind === "notify"
-          ? Promise.resolve(false)
-          : notify(
-              "submission",
-              subject,
-              {
-                Тип: inquiryTypeLabel(
-                  kind,
-                  typeof targetId === "string" ? targetId : undefined,
-                ),
-                ...ownerTicket(ticket),
-              },
-              {
-                throttleKey: requestId,
-                disclose: true,
-                ...(replayed && { lead: repeatLead.submission }),
-              },
-            ),
-      ]);
-    });
+    if (!promo)
+      after(async () => {
+        await Promise.allSettled([
+          deliverMailJobs(),
+          // Only the forms the staff mailbox is told about; a restock request
+          // waits in the admin instead.
+          kind === "notify"
+            ? Promise.resolve(false)
+            : notify(
+                "submission",
+                subject,
+                {
+                  Тип: inquiryTypeLabel(
+                    kind,
+                    typeof targetId === "string" ? targetId : undefined,
+                  ),
+                  ...ownerTicket(ticket),
+                },
+                {
+                  throttleKey: requestId,
+                  disclose: true,
+                  ...(replayed && { lead: repeatLead.submission }),
+                },
+              ),
+        ]);
+      });
     return Response.json(
       { accepted: true },
       { headers: { "Cache-Control": "no-store" } },

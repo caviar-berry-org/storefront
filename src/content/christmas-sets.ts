@@ -4,7 +4,11 @@ export const christmasCampaign = {
   id: "christmas-2026",
   startsOn: "2026-12-14",
   endsOn: "2027-01-14",
-  title: { ua: "Різдвяні подарунки", en: "Christmas gifts" },
+  title: {
+    ua: { before: "Різдвяні", accent: "подарунки", after: "" },
+    en: { before: "Christmas", accent: "gifts", after: "" },
+  },
+  winterDecor: true,
   labels: {
     sterlet: { ua: "Стерлядь", en: "Sterlet" },
     hybrid: { ua: "Гібрид білуги", en: "Beluga hybrid" },

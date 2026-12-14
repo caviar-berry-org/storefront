@@ -1,13 +1,10 @@
 import { christmasCampaign as campaign } from "@/content/christmas-sets";
+import { Action } from "@/components/store/action";
 import { getTranslator } from "@/i18n";
 import { localizedPath, type Locale } from "@/i18n/routing";
 import { formatMoney } from "@/lib/format-money";
 import { storefrontPromoSets } from "@/lib/server/catalog/promo-sets";
-import {
-  matchesProfile,
-  PromoProfile,
-  ProfileClips,
-} from "@/components/store/promo-profile";
+import { PromoProfile, ProfileClips } from "@/components/store/promo-profile";
 import type { PromoSetView } from "@/domain/promo-sets";
 import s from "@/styles/storefront/christmas.module.css";
 
@@ -40,6 +37,7 @@ export function PromoCard({
     <article
       className={detail ? s.details : s.card}
       data-set={set.id}
+      data-sold-out={set.stockQuantity === 0 || undefined}
       id={detail ? undefined : "promo-" + set.id}
     >
       {detail ? (
@@ -115,7 +113,19 @@ export function PromoCard({
           )}
         </div>
         <div className={s.actions}>
-          {!set.stockQuantity && <span>{t("catalog.text2")}</span>}
+          {!set.stockQuantity && (
+            <div className={s.sold}>
+              <span>{t("catalog.text2")}</span>
+              <Action
+                action="notify"
+                value={"promo-sets/" + set.id}
+                targetLabel={name}
+                className={s.notify}
+              >
+                {t("promoSet.notify")}
+              </Action>
+            </div>
+          )}
           {!detail && (
             <a className={s.more} href={href}>
               {t("promoSet.details")}
@@ -128,15 +138,16 @@ export function PromoCard({
 }
 
 export async function PromoSection({ locale }: { locale: Locale }) {
-  const sets = (await storefrontPromoSets(locale)).filter(matchesProfile);
+  const sets = await storefrontPromoSets(locale);
   if (!sets.length) return null;
   const t = getTranslator(locale);
-  const [first, ...rest] = campaign.title[locale].split(" ");
+  const { before, accent, after } = campaign.title[locale];
   return (
     <section
       className={s.campaign}
       id="promo-sets"
       data-block="promo-sets"
+      data-winter={campaign.winterDecor || undefined}
       data-tone="dark"
     >
       <ProfileClips />
@@ -144,7 +155,19 @@ export async function PromoSection({ locale }: { locale: Locale }) {
         <div className={s.intro}>
           <div>
             <h2>
-              {first} <em>{rest.join(" ")}</em>
+              {before}
+              {accent && (
+                <>
+                  {before && " "}
+                  <em>{accent}</em>
+                </>
+              )}
+              {after && (
+                <>
+                  {(before || accent) && " "}
+                  {after}
+                </>
+              )}
             </h2>
             <div className={s.note}>
               <svg

@@ -101,7 +101,9 @@ export function InquiryForm({
       title={t("submission.title")}
       description={t(
         notify
-          ? "submission.notifyBody"
+          ? targetId?.startsWith("promo-sets/")
+            ? "promoSet.subscribed"
+            : "submission.notifyBody"
           : write
             ? "submission.writeBody"
             : "submission.giftBody",

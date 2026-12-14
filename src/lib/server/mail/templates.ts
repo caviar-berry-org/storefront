@@ -330,24 +330,30 @@ export function mailTranslator(locale: Locale) {
   };
 }
 
-/**
- * Availability mail is deliberately generic: the trigger stays per pack, but the
- * customer-facing copy announces the restocked range instead of naming one jar.
- */
-export function restockMessage(locale: Locale, name: string, url: string) {
+export function restockMessage(
+  locale: Locale,
+  name: string,
+  url: string,
+  promo = false,
+) {
   const t = mailTranslator(locale);
+  const body = t(promo ? "restock.setBody" : "restock.body");
   return render(
     locale,
-    t("restock.subject"),
+    t(promo ? "restock.setSubject" : "restock.subject"),
     [
       { k: "lead", v: t("restock.greeting", { name }) },
-      { k: "p", v: t("restock.body") },
+      { k: "p", v: body },
       { k: "p", v: t("restock.occasion") },
-      { k: "button", href: url, label: t("mail.shopCta") },
+      {
+        k: "button",
+        href: url,
+        label: t(promo ? "restock.setCta" : "mail.shopCta"),
+      },
       { k: "note", v: t("restock.note") },
       { k: "signoff", v: t("restock.signOff"), team: t("mail.team") },
     ],
-    t("restock.body"),
+    body,
   );
 }
 

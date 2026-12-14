@@ -1,8 +1,9 @@
+import { christmasCampaign } from "@/content/christmas-sets";
 import { notFound } from "next/navigation";
 import { FooterSection } from "@/components/sections/footer";
 import { PromoCard } from "@/components/sections/promo-sets";
 import { StorefrontBackLink } from "@/components/store/storefront-back-link";
-import { matchesProfile, ProfileClips } from "@/components/store/promo-profile";
+import { ProfileClips } from "@/components/store/promo-profile";
 import { PageVisit } from "@/components/ui/page-visit";
 import { validCatalogId } from "@/domain/managed-catalog";
 import { getTranslator } from "@/i18n";
@@ -16,11 +17,15 @@ export default async function PromoPage({
   const { locale, id } = await params;
   if (!isLocale(locale) || !validCatalogId(id)) notFound();
   const set = await storefrontPromoSet(locale, id);
-  if (!set || !matchesProfile(set)) notFound();
+  if (!set) notFound();
   const t = getTranslator(locale);
   return (
     <>
-      <main id="main-content" className={s.page}>
+      <main
+        id="main-content"
+        className={s.page}
+        data-winter={christmasCampaign.winterDecor || undefined}
+      >
         <PageVisit />
         <ProfileClips />
         <StorefrontBackLink section={"promo-" + id}>

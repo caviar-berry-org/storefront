@@ -132,5 +132,8 @@
   "order.mailPaidHeading": "Оплату отримано",
   "order.mailShipmentHeading": "Замовлення готове до відправлення",
   "mail.bankMfo": "МФО",
-  "mail.bankCode": "ЄДРПОУ банку"
+  "mail.bankCode": "ЄДРПОУ банку",
+  "restock.setSubject": "Набір знову в наявності — Caviar Berry",
+  "restock.setBody": "Набір, на який ви чекали, знову доступний. Перегляньте його склад і термін дії пропозиції на сайті.",
+  "restock.setCta": "Переглянути набір"
 }

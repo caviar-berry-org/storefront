@@ -48,6 +48,7 @@ type Overlay = {
     | "newsletter";
   value?: string;
   variantId?: string;
+  targetLabel?: string;
 } | null;
 let memory = "[]";
 let memoryOnly = false;

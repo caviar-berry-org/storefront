@@ -12,7 +12,13 @@ import type { Locale } from "@/i18n/routing";
 import { catalogCollections } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { catalogTag } from "./stale";
-import { managedCatalogEnabled, storefrontCaviar } from "./storefront";
+import type { Product } from "@/domain/catalog";
+import { matchesProfile } from "@/content/promo-profiles";
+import {
+  managedCatalogEnabled,
+  storefrontCaviar,
+  freshCaviar,
+} from "./storefront";
 
 const kind = "promo-sets";
 const tag = catalogTag(kind);
@@ -31,29 +37,54 @@ const publishedSets = unstable_cache(
   { tags: [tag], revalidate: 6 * 3600 },
 );
 
-export const storefrontPromoSets = cache(async (locale: Locale) => {
-  if (
-    process.env.APP_ENV !== "development" ||
-    process.env.PROMO_SETS_ENABLED !== "true"
-  )
+export function promoEnabled() {
+  return (
+    process.env.APP_ENV === "development" &&
+    process.env.PROMO_SETS_ENABLED === "true"
+  );
+}
+
+async function readSets(
+  locale: Locale,
+  fresh: boolean,
+  inventory?: readonly Product[],
+) {
+  if (!promoEnabled() || !campaignActive(christmasCampaign, new Date()))
     return [];
-  await connection();
-  if (!campaignActive(christmasCampaign, new Date())) return [];
-  try {
-    const rows = managedCatalogEnabled()
-      ? await (process.env.NODE_ENV === "development"
+  const local =
+    process.env.NODE_ENV === "development" &&
+    !process.env.VERCEL &&
+    process.env.PROMO_SETS_LOCAL_CATALOG === "true";
+  const rows =
+    !managedCatalogEnabled() || local
+      ? christmasSets
+      : await (fresh || process.env.NODE_ENV === "development"
           ? querySets()
-          : publishedSets())
-      : christmasSets;
-    if (!rows.length) return [];
-    const products = await storefrontCaviar(locale);
-    if (!campaignActive(christmasCampaign, new Date())) return [];
-    return promoSetViews(rows, christmasCampaign.id, products, locale);
+          : publishedSets());
+  if (!rows.length) return [];
+  const products =
+    inventory ??
+    (await (fresh ? freshCaviar(locale) : storefrontCaviar(locale)));
+  if (!campaignActive(christmasCampaign, new Date())) return [];
+  return promoSetViews(rows, christmasCampaign.id, products, locale).filter(
+    matchesProfile,
+  );
+}
+
+export const storefrontPromoSets = cache(async (locale: Locale) => {
+  if (!promoEnabled()) return [];
+  await connection();
+  try {
+    return await readSets(locale, false);
   } catch {
     console.error("[catalog] promo-sets unavailable");
     return [];
   }
 });
+
+export function freshPromoSets(inventory?: readonly Product[]) {
+  return readSets("ua", true, inventory);
+}
 
 export async function storefrontPromoSet(locale: Locale, id: string) {
   return (await storefrontPromoSets(locale)).find((set) => set.id === id);

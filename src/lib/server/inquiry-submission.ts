@@ -21,6 +21,7 @@ export async function saveInquiry(
     kind: InquiryKind;
     subject: string;
     targetId?: string;
+    promoVersion?: string;
     variantId?: string;
     locale?: "ua" | "en";
   },

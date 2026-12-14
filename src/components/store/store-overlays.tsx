@@ -213,12 +213,12 @@ export function StoreOverlays() {
         kind={overlay.type}
         corporate={corporate}
         targetId={overlay.value}
-        targetLabel={[
-          product?.name,
-          pack && `${pack.weightGrams}${t("catalog.text5")}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
+        targetLabel={
+          overlay.targetLabel ??
+          [product?.name, pack && `${pack.weightGrams}${t("catalog.text5")}`]
+            .filter(Boolean)
+            .join(" · ")
+        }
         variantId={overlay.variantId}
         onClose={close}
       />

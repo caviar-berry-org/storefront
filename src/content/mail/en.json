@@ -132,5 +132,8 @@
   "order.mailPaidHeading": "Payment received",
   "order.mailShipmentHeading": "Your order is ready for dispatch",
   "mail.bankMfo": "Bank code (MFO)",
-  "mail.bankCode": "Bank registration code"
+  "mail.bankCode": "Bank registration code",
+  "restock.setSubject": "Your set is back in stock — Caviar Berry",
+  "restock.setBody": "The set you asked about is available again. Visit the website to see what’s included and when the offer ends.",
+  "restock.setCta": "View the set"
 }

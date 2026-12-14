@@ -6,6 +6,7 @@ import type { Locale } from "../i18n/routing.ts";
 type Copy = Record<Locale, string>;
 export interface PromoSetData {
   campaignId: string;
+  profileId?: string;
   name: Copy;
   priceMinor: number;
   regularPriceMinor: number;
@@ -52,6 +53,7 @@ function projectSet(
     !validCatalogId(id) ||
     !validCatalogId("promo-" + id) ||
     findVariant(products, "promo-" + id) ||
+    (data.profileId !== undefined && !validCatalogId(data.profileId)) ||
     !bilingual(data.name) ||
     !positive(data.priceMinor) ||
     !positive(data.regularPriceMinor) ||
@@ -87,16 +89,15 @@ function projectSet(
     jars += quantity;
     weightGrams += quantity * variant.weightGrams;
     if (!positive(weightGrams)) return null;
-    const remaining = variant.stockQuantity ?? 0;
-    stockQuantity = Math.min(
-      stockQuantity,
-      variant.available && positive(remaining)
-        ? Math.floor(remaining / quantity)
-        : 0,
-    );
+    const remaining =
+      variant.available && positive(variant.stockQuantity ?? 0)
+        ? variant.stockQuantity!
+        : 0;
+    stockQuantity = Math.min(stockQuantity, Math.floor(remaining / quantity));
     items.push({
       variantId,
       quantity,
+      missing: Math.max(0, quantity - remaining),
       weightGrams: variant.weightGrams,
       productId: product.id,
       slug: product.slug,
@@ -112,6 +113,7 @@ function projectSet(
   return {
     kind: "promo-sets" as const,
     id,
+    profileId: data.profileId ?? id,
     variantId: "promo-" + id,
     version,
     name: data.name[locale],

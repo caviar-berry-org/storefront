@@ -25,6 +25,7 @@
   margin-bottom: 3.3vh;
 }
 .intro h2 {
+  overflow-wrap: anywhere;
   font: 400 clamp(38px, 4vw, 70px)/1 var(--b-cond);
   letter-spacing: 0.025em;
   text-transform: uppercase;
@@ -86,6 +87,11 @@
   outline-color: var(--accent);
 }
 @media (min-width: 761px) {
+  .card:only-child {
+    grid-column: 1 / -1;
+    width: calc((100% - var(--x)) / 2);
+    justify-self: center;
+  }
   .card:nth-child(even):before,
   .card:nth-child(n + 3):after {
     content: "";
@@ -155,7 +161,7 @@
 .pack:is(:hover, :focus-visible) svg {
   opacity: 1;
 }
-.card a:is(:hover, :focus-visible),
+.card a:is(:hover, :focus),
 .details a:is(:hover, :focus-visible) {
   color: var(--accent);
 }
@@ -199,10 +205,49 @@
   color: var(--sub);
   font-size: clamp(13px, 4.2cqw, 16px);
 }
+.sold {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  min-width: 0;
+  line-height: 1.25;
+  font-size: clamp(12px, 3.8cqw, 14px);
+}
+.notify {
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+  min-height: 24px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  outline-color: var(--accent);
+}
+.notify:hover {
+  color: inherit;
+}
+.card[data-sold-out] :is(.measure, .badge, .prices, .gift),
+.card[data-sold-out] h3 a:not(:hover, :focus),
+.card[data-sold-out] .pack:not(:hover, :focus) {
+  opacity: 0.78;
+}
+.card[data-sold-out] .side {
+  opacity: 0.72;
+}
+.card[data-sold-out]:has(.pack:hover) .side,
+.card[data-sold-out]:has(.pack:focus) .side {
+  opacity: 1;
+}
+@media (min-width: 761px) {
+  .grid:has(.sold) .card .actions {
+    min-height: 49px;
+    align-items: end;
+  }
+}
 .card .actions {
   padding-right: max(68px, calc(env(safe-area-inset-right) + 62px));
 }
 .actions .more {
+  flex-shrink: 0;
   font: 400 clamp(11px, 3.45cqw, 13px) var(--b-wide);
   color: var(--accent);
   padding: 12px 0 6px;
@@ -352,15 +397,21 @@
   transform: scaleY(var(--ellipse)) rotate(var(--turn))
     scaleY(calc(1 / var(--ellipse)));
 }
-article:has(.pack[data-item="0"]:is(:hover, :focus-visible))
-  .vessel:not([data-item="0"]),
-article:has(.pack[data-item="1"]:is(:hover, :focus-visible))
-  .vessel:not([data-item="1"]),
-article:has(.pack[data-item="2"]:is(:hover, :focus-visible))
-  .vessel:not([data-item="2"]),
-article:has(.pack[data-item="3"]:is(:hover, :focus-visible))
-  .vessel:not([data-item="3"]) {
+article:has(.pack[data-item="0"]:focus) .vessel:not([data-item="0"]),
+article:has(.pack[data-item="1"]:focus) .vessel:not([data-item="1"]),
+article:has(.pack[data-item="2"]:focus) .vessel:not([data-item="2"]),
+article:has(.pack[data-item="3"]:focus) .vessel:not([data-item="3"]),
+article:has(.pack[data-item="0"]:hover) .vessel:not([data-item="0"]),
+article:has(.pack[data-item="1"]:hover) .vessel:not([data-item="1"]),
+article:has(.pack[data-item="2"]:hover) .vessel:not([data-item="2"]),
+article:has(.pack[data-item="3"]:hover) .vessel:not([data-item="3"]) {
   opacity: 0.47;
+}
+article:has(.pack[data-item="0"]:hover) .vessel[data-item="0"],
+article:has(.pack[data-item="1"]:hover) .vessel[data-item="1"],
+article:has(.pack[data-item="2"]:hover) .vessel[data-item="2"],
+article:has(.pack[data-item="3"]:hover) .vessel[data-item="3"] {
+  opacity: 1;
 }
 .page {
   max-width: 1280px;
@@ -408,13 +459,13 @@ article:has(.pack[data-item="3"]:is(:hover, :focus-visible))
 }
 @media (min-width: 1001px) and (max-height: 850px) {
   .wrap {
-    padding-block: 18px 22px;
+    padding-block: 15px 18px;
   }
   .grid {
-    --y: 30px;
+    --y: 26px;
   }
   .intro {
-    margin-bottom: 19px;
+    margin-bottom: 16px;
   }
   .intro h2 {
     font-size: clamp(38px, 3.7vw, 52px);
@@ -427,7 +478,7 @@ article:has(.pack[data-item="3"]:is(:hover, :focus-visible))
     margin-top: 6px;
   }
   .card .actions {
-    margin-top: 8px;
+    margin-top: 5px;
   }
   .info h3 {
     font-size: min(9.1cqw, 30px);
@@ -514,6 +565,10 @@ article:has(.pack[data-item="3"]:is(:hover, :focus-visible))
   }
   .card .actions {
     margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .details .actions {
+    padding-right: 68px;
   }
   .info h3 {
     font-size: min(9cqw, 31px);

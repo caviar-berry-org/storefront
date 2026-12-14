@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { Position } from "./promo-profile";
+import type { Position } from "@/content/promo-profiles";
 import { useTranslator } from "@/i18n/client";
 import s from "@/styles/storefront/christmas.module.css";
 
@@ -55,7 +55,7 @@ export function ProfileImage({
       {visible &&
         positions.map(([id, x, foot, width, turn], i) => {
           const pair = id === "premium-100" || id === "hybrid-100";
-          const base = "/assets/img/promo-preview/" + id + "-";
+          const base = "/assets/img/promo-sets/" + id + "-";
           const max = id === "trout-100" ? 585 : 720;
           const img = (
             <img
