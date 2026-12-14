@@ -1,6 +1,12 @@
 .showcase {
   min-width: 0;
-  align-self: center;
+  align-self: start;
+}
+@media (min-width: 761px) and (min-height: 700px) {
+  .showcase {
+    position: sticky;
+    top: calc(var(--detail-header-clearance) + 16px);
+  }
 }
 .display,
 .strip button,
@@ -25,6 +31,8 @@
 .display > span:not(.canvas, .loading, .failure) {
   top: 6px;
   left: 4px;
+}
+.display > span:not(.canvas, .loading, .failure, [data-stock]) {
   font-size: clamp(16px, 5.6cqw, 29px);
 }
 .strip {
@@ -155,19 +163,32 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+@media (min-width: 761px) and (max-width: 1180px) and (orientation: portrait) {
+  .display .frame > span[role="img"] {
+    width: 88%;
+    top: 12px;
+  }
+  .strip {
+    margin-top: 32px;
+  }
+  .strip button {
+    width: min(8vw, 76px);
+  }
+}
 @media (max-width: 760px) {
   .display {
     width: min(100%, clamp(195px, calc(100svh - 435px), 370px));
   }
   .frame > span[role="img"] {
-    width: 82%;
+    width: 80%;
+    top: 8px;
   }
   .display:has([data-pack="trout-100"]) .frame > span[role="img"] {
     width: 76%;
     top: 9px;
   }
   .display > span:not(.canvas, .loading, .failure) {
-    font-size: 16px;
+    font-size: 14px;
     left: 0;
     top: 0;
   }
@@ -197,13 +218,13 @@
 
 @media (max-width: 640px) and (max-height: 610px) {
   .display {
-    width: 174px;
+    width: 166px;
   }
   .strip {
     margin-top: 8px;
   }
   .display > span:not(.canvas, .loading, .failure) {
-    left: max(-40px, calc(50% - 50vw + 20px));
+    left: calc(50% - 50vw + 16px);
     font-size: 14px;
   }
 }

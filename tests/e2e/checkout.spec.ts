@@ -339,3 +339,32 @@ for (const locale of ["ua", "en"] as const) {
     expect(keys[2]).not.toBe(keys[0]);
   });
 }
+
+for (const locale of ["ua", "en"]) {
+  test(
+    "checkout updates the holiday notice across Kyiv midnight in " + locale,
+    async ({ page }) => {
+      await page.clock.install({ time: new Date("2027-12-28T21:58:00Z") });
+      await page.goto("/" + locale);
+      await page
+        .locator("#hdr")
+        .getByRole("button", { name: /Кошик|Cart/ })
+        .click();
+      await page.locator("#cart .cart-foot > button.btn--block").click();
+      const checkout = page.locator("#checkout");
+      const notice = checkout.getByRole("note");
+      const name = checkout.locator("#checkout-name");
+      await name.fill("Anna");
+      await expect(notice).toHaveCount(0);
+      await page.clock.fastForward(120000);
+      await expect(notice).toHaveText(
+        locale === "ua"
+          ? "31 грудня та 1 січня замовлення не обробляємо й не відправляємо."
+          : "We don’t process or dispatch orders on 31 December or 1 January.",
+      );
+      await page.clock.fastForward(4 * 86400000);
+      await expect(notice).toHaveCount(0);
+      await expect(name).toHaveValue("Anna");
+    },
+  );
+}

@@ -1,6 +1,11 @@
 import { isEmail, normalizeInquiryPhone as normalizePhone } from "./contact.ts";
 import { t as defaultTranslator, type Translator } from "../i18n/index.ts";
 export { normalizePhone };
+export function showHolidayNotice(kyivDay: string) {
+  const monthDay = kyivDay.slice(5);
+  return monthDay >= "12-29" || monthDay === "01-01";
+}
+
 export const deliveryMethods = ["branch", "courier"] as const;
 export type DeliveryMethod = (typeof deliveryMethods)[number];
 export const paymentMethods = ["online", "transfer", "invoice"] as const;

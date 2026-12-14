@@ -1,4 +1,6 @@
 import { christmasCampaign as campaign } from "@/content/christmas-sets";
+import { Arrow } from "@/components/ui/arrow";
+import { ui } from "@/components/ui/styles";
 import { Action } from "@/components/store/action";
 import { getTranslator } from "@/i18n";
 import { localizedPath, type Locale } from "@/i18n/routing";
@@ -94,22 +96,31 @@ export function SetPrices({
     </div>
   );
 }
+export function SetBadge({ set, locale }: SetProps) {
+  const t = getTranslator(locale);
+  return set.stockQuantity ? (
+    <span className={s.badge}>−{formatMoney(set.savingMinor, locale)}</span>
+  ) : (
+    <span className={s.out} data-stock="out">
+      {t("catalog.text2")}
+    </span>
+  );
+}
+
 export function SetNotify({ set, locale }: SetProps) {
   if (set.stockQuantity) return null;
   const t = getTranslator(locale);
   const name = locale === "ua" ? "«" + set.name + "»" : set.name;
   return (
-    <div className={s.sold}>
-      <span>{t("catalog.text2")}</span>
-      <Action
-        action="notify"
-        value={"promo-sets/" + set.id}
-        targetLabel={name}
-        className={s.notify}
-      >
-        {t("promoSet.notify")}
-      </Action>
-    </div>
+    <Action
+      action="notify"
+      value={"promo-sets/" + set.id}
+      targetLabel={name}
+      className={`b-link ${ui.bLink} ${s.notify}`}
+    >
+      <span>{t("promoSet.notify")}</span>
+      <Arrow />
+    </Action>
   );
 }
 
@@ -123,9 +134,15 @@ function PromoCard({ set, locale }: SetProps) {
       data-sold-out={set.stockQuantity === 0 || undefined}
       id={"promo-" + set.id}
     >
-      <a className={s.photo} href={href} aria-label={set.name}>
+      <a
+        className={s.photo}
+        href={href}
+        aria-label={
+          set.stockQuantity ? set.name : set.name + ", " + t("catalog.text2")
+        }
+      >
         <PromoProfile set={set} />
-        <span className={s.badge}>−{formatMoney(set.savingMinor, locale)}</span>
+        <SetBadge set={set} locale={locale} />
       </a>
       <div className={s.info}>
         <h3>

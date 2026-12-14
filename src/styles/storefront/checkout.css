@@ -58,6 +58,16 @@
   text-transform: none;
   color: var(--ink-2);
 }
+.checkout-holiday {
+  margin: 0 auto;
+  max-width: 42ch;
+  color: var(--b-gold-d);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+}
 .checkout-note {
   color: var(--muted);
   font-size: 14px;

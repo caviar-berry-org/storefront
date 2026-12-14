@@ -1,5 +1,6 @@
 "use client";
 import { promotionEligibleSubtotal, promotionTotals } from "@/domain/promotion";
+import { CheckoutHolidayNotice } from "./checkout-holiday-notice";
 import { CheckoutDeliveryFields } from "./checkout-delivery-fields";
 import { readPhoneInput } from "@/components/forms/phone-input";
 import { MAX_PHONE_LENGTH } from "@/domain/contact";
@@ -348,6 +349,7 @@ export function Checkout() {
                 </FormFeedback>
               </div>
             ))}
+            <CheckoutHolidayNotice />
             <fieldset className="field">
               <legend>{t("checkout.text5")}</legend>
               <p className="mb-3 text-sm text-black/60">

@@ -88,9 +88,11 @@ function Stage({
 export function PromoGallery({
   data,
   badge,
+  soldOut,
 }: {
   data: GalleryData;
   badge: ReactNode;
+  soldOut: boolean;
 }) {
   const t = useTranslator();
   const total = data.photos.length;
@@ -109,11 +111,12 @@ export function PromoGallery({
       aria-label={t("promoSet.gallery")}
     >
       <div className={s.display}>
+        {soldOut && badge}
         <Stage
           data={data}
           chosen={chosen}
           mode="display"
-          badge={badge}
+          badge={soldOut ? null : badge}
           onShown={setShown}
         />
         <button

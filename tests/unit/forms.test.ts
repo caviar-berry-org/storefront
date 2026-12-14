@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizePhone,
+  showHolidayNotice,
   validateCheckout,
   type CheckoutInput,
 } from "../../src/domain/checkout.ts";
@@ -264,4 +265,24 @@ test("a flooding client is turned away before the body is read, and a real one i
     "window should have rolled",
   );
   resetRequestBudgets();
+});
+
+test("checkout holiday notice covers 29 December through 1 January in Kyiv every year", () => {
+  for (const year of [2026, 2027, 2028]) {
+    for (const [stamp, visible] of [
+      [`${year}-12-28T21:59:59.999Z`, false],
+      [`${year}-12-28T22:00:00Z`, true],
+      [`${year}-12-30T12:00:00Z`, true],
+      [`${year}-12-31T22:00:00Z`, true],
+      [`${year + 1}-01-01T21:59:59.999Z`, true],
+      [`${year + 1}-01-01T22:00:00Z`, false],
+      [`${year + 1}-07-01T12:00:00Z`, false],
+    ] as const) {
+      assert.equal(
+        showHolidayNotice(kyivDate(new Date(stamp))),
+        visible,
+        stamp,
+      );
+    }
+  }
 });

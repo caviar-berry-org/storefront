@@ -3,6 +3,7 @@ import { christmasCampaign as campaign } from "@/content/christmas-sets";
 import { layouts, overhead } from "@/content/promo-profiles";
 import { FooterSection } from "@/components/sections/footer";
 import {
+  SetBadge,
   SetMeasure,
   SetContents,
   SetPrices,
@@ -10,13 +11,13 @@ import {
 } from "@/components/sections/promo-sets";
 import { StorefrontBackLink } from "@/components/store/storefront-back-link";
 import { PromoProfile, ProfileClips } from "@/components/store/promo-profile";
+import { ProductDelivery } from "@/components/store/product-delivery";
 import { PromoGallery } from "@/components/store/promo-gallery";
 import { PromoClock, PromoPanel } from "@/components/store/promo-period";
 import { PageVisit } from "@/components/ui/page-visit";
 import { validCatalogId } from "@/domain/managed-catalog";
 import { getTranslator } from "@/i18n";
 import { isLocale, localizedPath } from "@/i18n/routing";
-import { formatMoney } from "@/lib/format-money";
 import { promoDetail } from "@/lib/server/catalog/promo-sets";
 import s from "@/styles/storefront/christmas.module.css";
 import d from "@/styles/storefront/promo-detail.module.css";
@@ -59,11 +60,8 @@ export default async function PromoPage({
               profile: layouts[set.profileId]!,
               top: overhead[set.profileId]!,
             }}
-            badge={
-              <span className={s.badge}>
-                −{formatMoney(set.savingMinor, locale)}
-              </span>
-            }
+            badge={<SetBadge set={set} locale={locale} />}
+            soldOut={!set.stockQuantity}
           />
           <div className={s.info + " " + d.info}>
             <span className={d.kind}>{t("promoSet.kind")}</span>
@@ -71,17 +69,16 @@ export default async function PromoPage({
             <SetMeasure set={set} locale={locale} />
             <p className={s.ready}>{t("promoSet.ready")}</p>
             <SetContents set={set} locale={locale} />
+            <SetPrices set={set} locale={locale} detail />
+            {!set.stockQuantity && (
+              <PromoPanel>
+                <SetNotify set={set} locale={locale} />
+              </PromoPanel>
+            )}
+            <div className={"b-accs " + d.shipping}>
+              <ProductDelivery heading="h2" taxiFromKyiv />
+            </div>
             <p className={d.limited}>{t("promoSet.limited")}</p>
-            <PromoPanel>
-              <SetPrices set={set} locale={locale} detail />
-              <SetNotify set={set} locale={locale} />
-            </PromoPanel>
-            <details className={d.shipping}>
-              <summary>{t("promoSet.delivery")}</summary>
-              <p>{t("delivery.paragraph1")}</p>
-              {campaign.holidayNotice && <p>{t("promoSet.holidays")}</p>}
-              <p>{t("promoSet.payment")}</p>
-            </details>
           </div>
         </article>
         {others.length > 0 && (

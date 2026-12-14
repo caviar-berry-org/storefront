@@ -106,6 +106,19 @@ for (const locale of ["ua", "en"] as const)
       const open = page.locator("#promo-good-company button");
       const sold = page.locator("#promo-good-company");
       await expect(sold).toHaveAttribute("data-sold-out", "true");
+      const label = locale === "ua" ? "Немає в наявності" : "Out of stock";
+      await expect(sold.locator("a [data-stock=out]")).toHaveText(label);
+      await expect(sold.getByText(label, { exact: true })).toHaveCount(1);
+      if ((page.viewportSize()?.width ?? 0) <= 760) {
+        const action = await open.boundingBox();
+        const details = await sold.locator("a").last().boundingBox();
+        expect(
+          action &&
+            details &&
+            Math.abs(action.x - details.x) < 1 &&
+            details.y >= action.y + action.height,
+        ).toBeTruthy();
+      }
       const photo = sold.locator('[role="img"]');
       await expect(photo).toHaveCSS("opacity", "0.72");
       if ((page.viewportSize()?.width ?? 0) > 760) {
@@ -176,7 +189,34 @@ for (const locale of ["ua", "en"] as const) {
       await expect(thumbs).toHaveCount(4);
       await expect(page.locator("[role=timer]")).toBeVisible();
       await expect(page.locator("main time")).toHaveCount(1);
-      await expect(page.locator("main section a")).toHaveCount(3);
+      await expect(
+        article.locator(".pp-purchase :is(del, strong, time)"),
+      ).toHaveCount(0);
+      const note = await article.locator("time").boundingBox();
+      const price = await article.locator("strong").boundingBox();
+      expect(note && price && note.y > price.y + price.height).toBeTruthy();
+      const delivery = article.locator(".pp-delivery");
+      await article.locator(".acc-btn").click();
+      await expect(delivery).toBeVisible();
+      await expect(delivery.getByRole("listitem")).toHaveCount(3);
+      await expect(delivery).toContainText("Apple Pay");
+      await expect(delivery).toContainText(locale === "ua" ? "Києва" : "Kyiv");
+      await expect(delivery).toContainText(/таксі|taxi/i);
+      await expect(article).not.toContainText(/31 грудня|31 December/);
+      await article.locator(".acc-btn").click();
+      const related = page.locator("main section a");
+      await expect(related).toHaveCount(3);
+      if ((page.viewportSize()?.width ?? 0) > 760) {
+        await page.evaluate(() => document.fonts.ready);
+        for (const selector of ["h3", "del", "strong"]) {
+          const tops = await related
+            .locator(selector)
+            .evaluateAll((items) =>
+              items.map((item) => item.getBoundingClientRect().top),
+            );
+          expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+        }
+      }
       await expect(page.locator(".zoom-nav")).toHaveCount(0);
       await expect(article.locator("[aria-busy=false]")).toHaveCount(1);
       expect(hits).toBe(0);
@@ -214,6 +254,20 @@ test("the mobile set panel reserves its full height after safe area changes", as
   await page.goto("/ua/promo-sets/good-company");
   const panel = page.locator(".pp-purchase");
   await expect(panel).toHaveCSS("position", "fixed");
+  await expect(panel.locator("button")).toHaveCount(1);
+  await expect(panel.locator("del, strong, time")).toHaveCount(0);
+  const price = page.locator("article strong");
+  await price.evaluate((element) =>
+    element.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  await expect(price).toBeInViewport();
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await expect(price).not.toBeInViewport();
+  await expect(panel.getByRole("button")).toBeInViewport();
+  await expect(page.locator("article time")).toHaveCount(1);
+  await expect(page.locator("article [data-stock=out]")).toHaveCount(1);
   await page.addStyleTag({
     content: ".pp-purchase{padding-bottom:44px!important}",
   });
