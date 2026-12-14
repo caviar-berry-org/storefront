@@ -477,5 +477,15 @@
   "payment.invoiceDiscount": "Товари: {subtotal}. Знижка: −{discount}. До сплати: {total}.",
   "order.deliveryNote": "Доставка здійснюється Новою поштою за рахунок одержувача.",
   "order.questions": "Маєте запитання?",
-  "order.loading": "Замовлення прийнято"
+  "order.loading": "Замовлення прийнято",
+  "promoSet.jar": "банка",
+  "promoSet.few": "банки",
+  "promoSet.many": "банок",
+  "promoSet.weight": "{weight} ікри",
+  "promoSet.limited": "Кількість наборів обмежена",
+  "promoSet.period": "З {start} до {end} включно",
+  "promoSet.until": "До {end} включно",
+  "promoSet.details": "Детальніше",
+  "promoSet.back": "До різдвяних наборів",
+  "promoSet.ready": "Набір святково запакований і готовий до вручення"
 }

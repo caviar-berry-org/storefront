@@ -477,5 +477,15 @@
   "payment.invoiceDiscount": "Subtotal: {subtotal}. Discount: −{discount}. Total: {total}.",
   "order.deliveryNote": "Delivery is by Nova Poshta at the recipient’s expense.",
   "order.questions": "Questions?",
-  "order.loading": "Your order is accepted"
+  "order.loading": "Your order is accepted",
+  "promoSet.jar": "jar",
+  "promoSet.few": "jars",
+  "promoSet.many": "jars",
+  "promoSet.weight": "{weight} of caviar",
+  "promoSet.limited": "Limited sets available",
+  "promoSet.period": "From {start} to {end} inclusive",
+  "promoSet.until": "Until {end} inclusive",
+  "promoSet.details": "View details",
+  "promoSet.back": "Back to Christmas sets",
+  "promoSet.ready": "Festively wrapped and ready to give"
 }

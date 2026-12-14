@@ -1,0 +1,109 @@
+"use client";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { Position } from "./promo-profile";
+import { useTranslator } from "@/i18n/client";
+import s from "@/styles/storefront/christmas.module.css";
+
+export function ProfileImage({
+  ids,
+  positions,
+  alt,
+  detail,
+}: {
+  ids: string[];
+  positions: Position[];
+  alt: string;
+  detail: boolean;
+}) {
+  const root = useRef<HTMLSpanElement>(null);
+  const t = useTranslator();
+  const [visible, setVisible] = useState(detail);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const node = root.current;
+    if (!node || visible) return;
+    if (!window.IntersectionObserver) {
+      const frame = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "80px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [visible]);
+  if (failed)
+    return (
+      <span role="status" className={s.unavailable}>
+        {t("photo.unavailable")}
+      </span>
+    );
+  return (
+    <span
+      ref={root}
+      className={s.side}
+      role="img"
+      aria-label={alt}
+      onErrorCapture={() => setFailed(true)}
+    >
+      {visible &&
+        positions.map(([id, x, foot, width, turn], i) => {
+          const pair = id === "premium-100" || id === "hybrid-100";
+          const base = "/assets/img/promo-preview/" + id + "-";
+          const max = id === "trout-100" ? 585 : 720;
+          const img = (
+            <img
+              ref={(image) => {
+                if (
+                  image?.complete &&
+                  image.currentSrc &&
+                  image.naturalWidth === 0
+                )
+                  setFailed(true);
+              }}
+              alt=""
+              className={pair ? s.source : undefined}
+              src={base + "320.webp"}
+              srcSet={
+                base + "320.webp 320w, " + base + max + ".webp " + max + "w"
+              }
+              sizes={
+                detail
+                  ? "(max-width: 760px) 45vw, 280px"
+                  : "(max-width: 760px) 130px, (max-width: 1180px) 150px, 145px"
+              }
+              fetchPriority={detail ? "auto" : "low"}
+              decoding="async"
+            />
+          );
+          return (
+            <span
+              key={i}
+              className={s.vessel}
+              data-pack={id}
+              data-item={ids.indexOf(id)}
+              style={
+                {
+                  width: width + "%",
+                  left: x + "%",
+                  bottom: 100 - foot + "%",
+                  "--turn": turn ? turn + "deg" : undefined,
+                } as CSSProperties
+              }
+            >
+              <span className={pair ? s.pair : s.jar}>
+                {img}
+                {turn !== undefined && <span className={s.lidFace}>{img}</span>}
+              </span>
+            </span>
+          );
+        })}
+    </span>
+  );
+}

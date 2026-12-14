@@ -1,4 +1,5 @@
 import type { Locale } from "../i18n/routing.ts";
+import type { PromoSetData } from "./promo-sets.ts";
 import type { Product } from "./catalog.ts";
 
 export const catalogPageSize = 10;
@@ -71,7 +72,12 @@ export interface CaviarData {
   stock: Record<string, Stock>;
 }
 
-export type CatalogData = { "gift-sets": GiftData; caviar: CaviarData };
+export type CatalogData = {
+  "gift-sets": GiftData;
+  caviar: CaviarData;
+  "promo-sets": PromoSetData;
+};
+export type PublishedCatalogKind = keyof CatalogData;
 export type CatalogRecord<K extends CatalogKind = CatalogKind> = {
   id: string;
   data: CatalogData[K];
