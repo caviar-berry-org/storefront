@@ -5,6 +5,7 @@ import { unstable_cache } from "next/cache";
 import { christmasCampaign, christmasSets } from "@/content/christmas-sets";
 import {
   campaignActive,
+  campaignDeadline,
   promoSetViews,
   type PromoSetRecord,
 } from "@/domain/promo-sets";
@@ -88,4 +89,14 @@ export function freshPromoSets(inventory?: readonly Product[]) {
 
 export async function storefrontPromoSet(locale: Locale, id: string) {
   return (await storefrontPromoSets(locale)).find((set) => set.id === id);
+}
+
+export async function promoDetail(locale: Locale, id: string) {
+  const all = await storefrontPromoSets(locale);
+  const set = all.find((row) => row.id === id);
+  if (!set) return null;
+  const deadline = campaignDeadline(christmasCampaign.endsOn);
+  const initial = Math.ceil((deadline - Date.now()) / 1000);
+  if (initial <= 0) return null;
+  return { set, others: all.filter((row) => row.id !== id), deadline, initial };
 }

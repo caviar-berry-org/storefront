@@ -2,7 +2,7 @@ import type { PromoSetView } from "../domain/promo-sets.ts";
 export type Position = [
   pack: string,
   x: number,
-  foot: number,
+  y: number,
   width: number,
   turn?: number,
 ];
@@ -38,6 +38,41 @@ export const layouts: Record<string, Position[]> = {
     ["trout-100", 27.7, 88.5, 21.6, 15],
     ["trout-100", 72.3, 88.5, 21.6],
     ["trout-100", 50, 90, 21.6],
+  ],
+};
+
+export const overhead: Record<string, Position[]> = {
+  christmas: [
+    ["trout-200", 50, 29.5, 55],
+    ["hybrid-50", 27, 74, 41],
+    ["sterlet-50", 73, 74, 41],
+  ],
+  "anti-stress": [
+    ["trout-200", 28, 27, 47],
+    ["trout-200", 74, 41, 47, 10],
+    ["hybrid-100", 27, 74, 42, -9],
+    ["sterlet-50", 69, 82, 31],
+  ],
+  "big-boss": [
+    ["trout-500", 69, 23, 42, 15],
+    ["trout-500", 22.5, 31, 42],
+    ["sterlet-50", 50, 53, 23.5],
+    ["premium-100", 78, 76, 34, 11],
+    ["hybrid-100", 23, 76, 34],
+  ],
+  "good-company": [
+    ["trout-500", 31, 29.2, 34, -14],
+    ["trout-500", 69, 29.2, 34],
+    ["trout-200", 14, 57, 22],
+    ["trout-200", 38, 59, 22, 12],
+    ["trout-200", 62, 59, 22, -18],
+    ["trout-200", 86, 57, 22],
+    ["trout-200", 86, 82, 22, 9],
+    ["trout-100", 11.5, 81, 16, 15],
+    ["trout-100", 29.5, 83, 16],
+    ["trout-100", 47.5, 83, 16, -9],
+    ["trout-100", 65.5, 83, 15.5],
+    ["trout-100", 50, 8.7, 15.5, 12],
   ],
 };
 

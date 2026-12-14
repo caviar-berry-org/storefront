@@ -31,6 +31,16 @@ export function campaignActive(
   return today >= period.startsOn && today <= period.endsOn;
 }
 
+export function campaignDeadline(endsOn: string) {
+  const midnight = Date.parse(endsOn + "T00:00:00Z") + 86400000;
+  const offset = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Kyiv",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).format(midnight);
+  return midnight - Number(offset) * 3600000;
+}
+
 function bilingual(copy: Copy | undefined) {
   return (
     typeof copy?.ua === "string" &&

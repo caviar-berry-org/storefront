@@ -9,11 +9,13 @@ export function ProfileImage({
   positions,
   alt,
   detail,
+  mode,
 }: {
   ids: string[];
   positions: Position[];
   alt: string;
   detail: boolean;
+  mode?: "thumb" | "display" | "zoom";
 }) {
   const root = useRef<HTMLSpanElement>(null);
   const t = useTranslator();
@@ -38,7 +40,7 @@ export function ProfileImage({
     observer.observe(node);
     return () => observer.disconnect();
   }, [visible]);
-  if (failed)
+  if (failed && !mode)
     return (
       <span role="status" className={s.unavailable}>
         {t("photo.unavailable")}
@@ -50,7 +52,7 @@ export function ProfileImage({
       className={s.side}
       role="img"
       aria-label={alt}
-      onErrorCapture={() => setFailed(true)}
+      onErrorCapture={mode ? undefined : () => setFailed(true)}
     >
       {visible &&
         positions.map(([id, x, foot, width, turn], i) => {
@@ -61,6 +63,7 @@ export function ProfileImage({
             <img
               ref={(image) => {
                 if (
+                  !mode &&
                   image?.complete &&
                   image.currentSrc &&
                   image.naturalWidth === 0
@@ -74,11 +77,24 @@ export function ProfileImage({
                 base + "320.webp 320w, " + base + max + ".webp " + max + "w"
               }
               sizes={
-                detail
-                  ? "(max-width: 760px) 45vw, 280px"
-                  : "(max-width: 760px) 130px, (max-width: 1180px) 150px, 145px"
+                mode === "zoom"
+                  ? max + "px"
+                  : mode
+                    ? "(max-width: 760px) min(" +
+                      Math.ceil(width * 0.95) +
+                      "vw, " +
+                      Math.ceil(width * 3.5) +
+                      "px), min(" +
+                      Math.ceil(width * 0.4) +
+                      "vw, " +
+                      Math.ceil(width * 5.1) +
+                      "px)"
+                    : "(max-width: 760px) 130px, (max-width: 1180px) 150px, 145px"
               }
-              fetchPriority={detail ? "auto" : "low"}
+              draggable={false}
+              fetchPriority={
+                mode === "display" ? "high" : detail ? "auto" : "low"
+              }
               decoding="async"
             />
           );
@@ -86,7 +102,7 @@ export function ProfileImage({
             <span
               key={i}
               className={s.vessel}
-              data-pack={id}
+              data-pack={mode === "thumb" ? undefined : id}
               data-item={ids.indexOf(id)}
               style={
                 {

@@ -8,6 +8,7 @@ import { findVariant } from "../../src/domain/catalog.ts";
 import { catalogKinds } from "../../src/domain/managed-catalog.ts";
 import {
   campaignActive,
+  campaignDeadline,
   promoSetViews,
   type PromoSetRecord,
 } from "../../src/domain/promo-sets.ts";
@@ -269,4 +270,38 @@ test("a reusable profile is checked against each composition for 1–12 visible 
     cards[3]!.items.map((x) => x.missing),
     [0, 1, 0],
   );
+});
+
+test("countdown closes at Kyiv midnight in winter and summer", () => {
+  for (const [day, utc] of [
+    ["2027-01-14", "2027-01-14T22:00:00Z"],
+    ["2026-07-04", "2026-07-04T21:00:00Z"],
+  ] as const) {
+    const end = campaignDeadline(day);
+    assert.equal(end, Date.parse(utc));
+    const period = { startsOn: day, endsOn: day };
+    assert.ok(campaignActive(period, new Date(end - 1)));
+    assert.ok(!campaignActive(period, new Date(end)));
+  }
+});
+
+test("both camera angles show the exact jar multiset and a single profile is valid", async () => {
+  const { overhead, layouts, matchesProfile } =
+    await import("../../src/content/promo-profiles.ts");
+  for (const set of views(christmasSets)) {
+    const expected = set.items
+      .flatMap((item) => Array(item.quantity).fill(item.variantId))
+      .sort();
+    for (const layout of [layouts, overhead]) {
+      assert.deepEqual(
+        layout[set.profileId]!.map(([id]) => id).sort(),
+        expected,
+      );
+    }
+  }
+  const row = structuredClone(christmasSets[0]!);
+  row.data.gallery = row.data.gallery.slice(0, 1);
+  const first = views([row])[0]!;
+  assert.equal(first.gallery.length, 1);
+  assert.ok(matchesProfile(first));
 });

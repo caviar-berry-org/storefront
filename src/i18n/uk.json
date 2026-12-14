@@ -489,5 +489,21 @@
   "promoSet.back": "До різдвяних наборів",
   "promoSet.ready": "Набір святково запакований і готовий до вручення",
   "promoSet.notify": "Повідомити про наявність",
-  "promoSet.subscribed": "Напишемо вам на пошту, якщо набір знову з’явиться в наявності до завершення акції."
+  "promoSet.subscribed": "Напишемо вам на пошту, якщо набір знову з’явиться в наявності до завершення акції.",
+  "promoSet.kind": "Подарунковий набір",
+  "promoSet.remaining": "До кінця акції залишилося",
+  "promoSet.ended": "Акція завершилася",
+  "promoSet.day": "день",
+  "promoSet.daysFew": "дні",
+  "promoSet.days": "днів",
+  "promoSet.hours": "год",
+  "promoSet.minutes": "хв",
+  "promoSet.seconds": "с",
+  "promoSet.other": "Інші різдвяні набори",
+  "promoSet.gallery": "Фотографії набору",
+  "promoSet.retry": "Спробувати ще раз",
+  "promoSet.loading": "Завантажуємо фото…",
+  "promoSet.delivery": "Доставка й оплата",
+  "promoSet.holidays": "31 грудня та 1 січня замовлення не обробляємо й не відправляємо.",
+  "promoSet.payment": "Оплата онлайн, переказ за реквізитами або рахунок для юридичної особи."
 }

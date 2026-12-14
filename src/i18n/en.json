@@ -489,5 +489,21 @@
   "promoSet.back": "Back to Christmas sets",
   "promoSet.ready": "Festively wrapped and ready to give",
   "promoSet.notify": "Notify me when available",
-  "promoSet.subscribed": "We’ll email you if the set is back in stock before the offer ends."
+  "promoSet.subscribed": "We’ll email you if the set is back in stock before the offer ends.",
+  "promoSet.kind": "Gift set",
+  "promoSet.remaining": "Offer ends in",
+  "promoSet.ended": "This offer has ended",
+  "promoSet.day": "day",
+  "promoSet.daysFew": "days",
+  "promoSet.days": "days",
+  "promoSet.hours": "hr",
+  "promoSet.minutes": "min",
+  "promoSet.seconds": "sec",
+  "promoSet.other": "Other Christmas sets",
+  "promoSet.gallery": "Set photos",
+  "promoSet.retry": "Try again",
+  "promoSet.loading": "Loading photo…",
+  "promoSet.delivery": "Delivery and payment",
+  "promoSet.holidays": "We don’t process or dispatch orders on 31 December or 1 January.",
+  "promoSet.payment": "Pay online, by bank transfer or by invoice for a company."
 }

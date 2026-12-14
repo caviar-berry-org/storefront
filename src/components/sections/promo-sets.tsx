@@ -11,13 +11,8 @@ import s from "@/styles/storefront/christmas.module.css";
 type SetProps = { set: PromoSetView; locale: Locale };
 const dateLabel = (day: string) => day.split("-").reverse().join(".");
 
-export function PromoCard({
-  set,
-  locale,
-  detail = false,
-}: SetProps & { detail?: boolean }) {
+export function SetMeasure({ set, locale }: SetProps) {
   const t = getTranslator(locale);
-  const href = localizedPath(locale, "/promo-sets/" + set.id);
   const jarWord = new Intl.PluralRules(locale === "ua" ? "uk" : "en").select(
     set.jars,
   );
@@ -26,111 +21,124 @@ export function PromoCard({
     unit: set.weightGrams >= 1000 ? "kilogram" : "gram",
     unitDisplay: "short",
   }).format(set.weightGrams >= 1000 ? set.weightGrams / 1000 : set.weightGrams);
-  const photo = (
-    <>
-      <PromoProfile set={set} detail={detail} />
-      <span className={s.badge}>−{formatMoney(set.savingMinor, locale)}</span>
-    </>
+  return (
+    <div className={s.measure}>
+      {set.jars}{" "}
+      {t(
+        jarWord === "one"
+          ? "promoSet.jar"
+          : jarWord === "few"
+            ? "promoSet.few"
+            : "promoSet.many",
+      )}
+      <i />
+      {t("promoSet.weight", { weight })}
+    </div>
   );
+}
+export function SetContents({ set, locale }: SetProps) {
+  const t = getTranslator(locale);
+  return (
+    <div className={s.contents}>
+      {set.items.map((item, i) => (
+        <a
+          key={item.variantId}
+          className={s.pack}
+          data-item={i}
+          href={localizedPath(
+            locale,
+            "/products/" + item.slug + "?variant=" + item.variantId,
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>
+            {campaign.labels[item.productId as keyof typeof campaign.labels]?.[
+              locale
+            ] ?? item.name}
+            <svg viewBox="0 0 28 10" aria-hidden="true">
+              <path
+                d="M.5 5H27M22 .9L27 5L22 9.1"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                fill="none"
+              />
+            </svg>
+          </span>
+          <span>
+            {item.weightGrams}
+            {t("catalog.text5")}
+            {item.quantity > 1 ? " × " + item.quantity : ""}
+          </span>
+        </a>
+      ))}
+      {set.gift && <p className={s.gift}>{set.gift}</p>}
+    </div>
+  );
+}
+export function SetPrices({
+  set,
+  locale,
+  detail = false,
+}: SetProps & { detail?: boolean }) {
+  const t = getTranslator(locale);
+  return (
+    <div className={s.prices}>
+      <del>{formatMoney(set.regularPriceMinor, locale)}</del>
+      <strong>{formatMoney(set.priceMinor, locale)}</strong>
+      {detail && (
+        <time dateTime={campaign.endsOn}>
+          {t("promoSet.until", { end: dateLabel(campaign.endsOn) })}
+        </time>
+      )}
+    </div>
+  );
+}
+export function SetNotify({ set, locale }: SetProps) {
+  if (set.stockQuantity) return null;
+  const t = getTranslator(locale);
   const name = locale === "ua" ? "«" + set.name + "»" : set.name;
   return (
+    <div className={s.sold}>
+      <span>{t("catalog.text2")}</span>
+      <Action
+        action="notify"
+        value={"promo-sets/" + set.id}
+        targetLabel={name}
+        className={s.notify}
+      >
+        {t("promoSet.notify")}
+      </Action>
+    </div>
+  );
+}
+
+function PromoCard({ set, locale }: SetProps) {
+  const t = getTranslator(locale);
+  const href = localizedPath(locale, "/promo-sets/" + set.id);
+  return (
     <article
-      className={detail ? s.details : s.card}
+      className={s.card}
       data-set={set.id}
       data-sold-out={set.stockQuantity === 0 || undefined}
-      id={detail ? undefined : "promo-" + set.id}
+      id={"promo-" + set.id}
     >
-      {detail ? (
-        <div className={s.photo}>{photo}</div>
-      ) : (
-        <a className={s.photo} href={href} aria-label={set.name}>
-          {photo}
-        </a>
-      )}
+      <a className={s.photo} href={href} aria-label={set.name}>
+        <PromoProfile set={set} />
+        <span className={s.badge}>−{formatMoney(set.savingMinor, locale)}</span>
+      </a>
       <div className={s.info}>
-        {detail ? (
-          <h1>{name}</h1>
-        ) : (
-          <h3>
-            <a href={href}>{name}</a>
-          </h3>
-        )}
-        <div className={s.measure}>
-          {set.jars}{" "}
-          {t(
-            jarWord === "one"
-              ? "promoSet.jar"
-              : jarWord === "few"
-                ? "promoSet.few"
-                : "promoSet.many",
-          )}
-          <i />
-          {t("promoSet.weight", { weight })}
-        </div>
-        <div className={s.contents}>
-          {set.items.map((item, i) => (
-            <a
-              key={item.variantId}
-              className={s.pack}
-              data-item={i}
-              href={localizedPath(
-                locale,
-                "/products/" + item.slug + "?variant=" + item.variantId,
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span>
-                {campaign.labels[
-                  item.productId as keyof typeof campaign.labels
-                ]?.[locale] ?? item.name}
-                <svg viewBox="0 0 28 10" aria-hidden="true">
-                  <path
-                    d="M.5 5H27M22 .9L27 5L22 9.1"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
-                    fill="none"
-                  />
-                </svg>
-              </span>
-              <span>
-                {item.weightGrams}
-                {t("catalog.text5")}
-                {item.quantity > 1 ? " × " + item.quantity : ""}
-              </span>
-            </a>
-          ))}
-          {set.gift && <p className={s.gift}>{set.gift}</p>}
-        </div>
-        {detail && <p className={s.ready}>{t("promoSet.ready")}</p>}
-        <div className={s.prices}>
-          <del>{formatMoney(set.regularPriceMinor, locale)}</del>
-          <strong>{formatMoney(set.priceMinor, locale)}</strong>
-          {detail && (
-            <time dateTime={campaign.endsOn}>
-              {t("promoSet.until", { end: dateLabel(campaign.endsOn) })}
-            </time>
-          )}
-        </div>
+        <h3>
+          <a href={href}>{locale === "ua" ? "«" + set.name + "»" : set.name}</a>
+        </h3>
+        <SetMeasure set={set} locale={locale} />
+        <SetContents set={set} locale={locale} />
+        <SetPrices set={set} locale={locale} />
         <div className={s.actions}>
-          {!set.stockQuantity && (
-            <div className={s.sold}>
-              <span>{t("catalog.text2")}</span>
-              <Action
-                action="notify"
-                value={"promo-sets/" + set.id}
-                targetLabel={name}
-                className={s.notify}
-              >
-                {t("promoSet.notify")}
-              </Action>
-            </div>
-          )}
-          {!detail && (
-            <a className={s.more} href={href}>
-              {t("promoSet.details")}
-            </a>
-          )}
+          <SetNotify set={set} locale={locale} />
+          <a className={s.more} href={href}>
+            {t("promoSet.details")}
+          </a>
         </div>
       </div>
     </article>

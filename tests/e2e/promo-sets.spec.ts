@@ -153,3 +153,80 @@ for (const locale of ["ua", "en"] as const)
       await expect(page.getByRole("dialog")).toHaveCount(0);
     },
   );
+
+for (const locale of ["ua", "en"] as const) {
+  test(
+    "set gallery waits for the next frame and restores focus in " + locale,
+    async ({ page }) => {
+      test.skip(!preview, "Requires the isolated seasonal catalogue");
+      await page.addInitScript(() => {
+        sessionStorage.setItem("ucb-loaded", "1");
+        sessionStorage.setItem("ucb-pop", "1");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      let hits = 0;
+      await page.route("**/serving-19-1450.webp", async (route) => {
+        hits++;
+        if (hits === 1) return route.fulfill({ status: 404, body: "" });
+        return route.continue();
+      });
+      await page.goto("/" + locale + "/promo-sets/christmas");
+      const article = page.locator("main article"),
+        thumbs = article.locator("button[aria-pressed]");
+      await expect(thumbs).toHaveCount(4);
+      await expect(page.locator("[role=timer]")).toBeVisible();
+      await expect(page.locator("main time")).toHaveCount(1);
+      await expect(page.locator("main section a")).toHaveCount(3);
+      await expect(page.locator(".zoom-nav")).toHaveCount(0);
+      await expect(article.locator("[aria-busy=false]")).toHaveCount(1);
+      expect(hits).toBe(0);
+      await thumbs.nth(2).click();
+      await expect(article.getByRole("status")).toBeVisible();
+      await expect(article.locator('[data-frame="0"]')).toBeVisible();
+      await article.getByRole("status").getByRole("button").click();
+      await expect(
+        article.locator('[data-frame="2"][aria-hidden=false]'),
+      ).toBeVisible();
+      const trigger = article.locator("button[aria-haspopup=dialog]");
+      await trigger.click();
+      const dialog = page.locator("dialog.photo-lightbox");
+      await expect(dialog.locator(".zoom-nav")).toHaveCount(2);
+      await page.keyboard.press("ArrowLeft");
+      await expect(
+        dialog.locator('[aria-busy=false] [data-frame="1"]'),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await expect(thumbs.nth(1)).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator("footer[data-block=footer]")).toBeVisible();
+    },
+  );
+}
+
+test("the mobile set panel reserves its full height after safe area changes", async ({
+  page,
+}) => {
+  test.skip(
+    !preview || (page.viewportSize()?.width ?? 0) > 640,
+    "Active mobile set page only",
+  );
+  await page.goto("/ua/promo-sets/good-company");
+  const panel = page.locator(".pp-purchase");
+  await expect(panel).toHaveCSS("position", "fixed");
+  await page.addStyleTag({
+    content: ".pp-purchase{padding-bottom:44px!important}",
+  });
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        Math.abs(
+          document.querySelector(".pp-purchase")!.getBoundingClientRect()
+            .height -
+            document.querySelector("footer+div")!.getBoundingClientRect()
+              .height,
+        ),
+      ),
+    )
+    .toBeLessThan(1);
+});
