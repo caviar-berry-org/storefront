@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
+import { PromoWinterPhase, winterPhaseAllows } from "./entrance";
 import type { Effect } from "./winter-scene";
 import s from "@/styles/storefront/promo-winter.module.css";
 
 export function Winter({ effect }: { effect: Effect }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const enabled = winterPhaseAllows(effect, useContext(PromoWinterPhase));
   useEffect(() => {
+    if (!enabled) return;
     const canvas = ref.current!;
     if (!window.IntersectionObserver || !window.ResizeObserver) return;
     const root = document.documentElement;
@@ -69,7 +72,7 @@ export function Winter({ effect }: { effect: Effect }) {
       mode.disconnect();
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [effect]);
+  }, [effect, enabled]);
   const canvas = (
     <canvas
       ref={ref}

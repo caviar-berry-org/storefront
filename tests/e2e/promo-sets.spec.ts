@@ -26,6 +26,12 @@ for (const locale of ["ua", "en"] as const) {
       });
       await page.goto("/" + locale);
       const grid = page.locator("#promo-sets");
+      const heroAction = page.locator(".hb-text > .b-link");
+      const target = preview ? "promo-sets" : "ikra";
+      await expect(heroAction).toHaveAttribute("href", `/${locale}#${target}`);
+      await expect(
+        page.locator(`#hdr a[href="/${locale}#ikra"]`).first(),
+      ).toBeAttached();
       if (!preview) {
         await expect(grid).toHaveCount(0);
         await expect(page.locator(".hero + #ikra + #gifts")).toHaveCount(1);
@@ -34,6 +40,9 @@ for (const locale of ["ua", "en"] as const) {
           (await request.get("/" + locale + "/promo-sets/big-boss")).status(),
         ).toBe(404);
         expect(media).toEqual([]);
+        await heroAction.focus();
+        await heroAction.press("Enter");
+        await expect(page).toHaveURL(new RegExp(`/${locale}#${target}$`));
         return;
       }
       await expect(
@@ -50,6 +59,9 @@ for (const locale of ["ua", "en"] as const) {
       expect(html).toContain('name="robots" content="noindex');
       expect(html).not.toMatch(/rel="canonical"[^>]*utm_source/);
       expect(media).toEqual([]);
+      await heroAction.focus();
+      await heroAction.press("Enter");
+      await expect(page).toHaveURL(new RegExp(`/${locale}#${target}$`));
       for (const { data, id } of christmasSets) {
         const card = grid.locator("#promo-" + id);
         await card.scrollIntoViewIfNeeded();

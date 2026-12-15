@@ -9,6 +9,7 @@ import { Action } from "@/components/store/action";
 import { getTranslator } from "@/i18n";
 import { localizedPath, type Locale } from "@/i18n/routing";
 import { formatMoney } from "@/lib/format-money";
+import { PromoEntrance } from "@/components/store/promo/entrance";
 import { storefrontPromoCampaign } from "@/lib/server/catalog/promo-sets";
 import { PromoProfile, ProfileClips } from "@/components/store/promo-profile";
 import type { PromoSetView } from "@/domain/promo-sets";
@@ -151,6 +152,7 @@ function PromoCard({
       >
         <a
           className={s.photo}
+          data-promo-cover=""
           href={href}
           aria-label={
             set.stockQuantity ? set.name : set.name + ", " + t("catalog.text2")
@@ -197,7 +199,9 @@ export async function PromoSection({ locale }: { locale: Locale }) {
   const { before, accent, after } = campaign.title[locale];
   return (
     <PromoGate>
-      <section
+      <PromoEntrance
+        key={String(campaign.winterDecor)}
+        winter={campaign.winterDecor}
         className={s.campaign}
         id="promo-sets"
         data-block="promo-sets"
@@ -207,7 +211,7 @@ export async function PromoSection({ locale }: { locale: Locale }) {
         {sets.some((set) => set.profileId) && <ProfileClips />}
         {campaign.winterDecor && <Winter effect="lights" />}
         <div className={s.wrap}>
-          <div className={s.intro}>
+          <div className={s.intro} data-promo-intro="">
             <div>
               <h2 className="b-rv">
                 {before}
@@ -262,7 +266,7 @@ export async function PromoSection({ locale }: { locale: Locale }) {
             ))}
           </div>
         </div>
-      </section>
+      </PromoEntrance>
     </PromoGate>
   );
 }

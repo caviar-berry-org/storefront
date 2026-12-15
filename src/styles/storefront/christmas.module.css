@@ -63,6 +63,17 @@
 .card:nth-child(n + 3) {
   --delay: 165ms;
 }
+@media (min-width: 1024px) and (orientation: landscape) {
+  :global(.js:not(.rm)) .campaign :global(.b-rv) {
+    transition-duration: 0.7s;
+  }
+  .campaign .card {
+    --delay: 130ms;
+  }
+  .campaign .card:nth-child(even) {
+    --delay: 260ms;
+  }
+}
 .intro em {
   font: 400 1.34em/0.83 var(--b-script);
   color: var(--b-gold-l);
