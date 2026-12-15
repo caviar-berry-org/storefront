@@ -37,7 +37,7 @@ export function SetMeasure({ set, locale }: SetProps) {
             : "promoSet.many",
       )}
       <i />
-      {t("promoSet.weight", { weight })}
+      <b>{t("promoSet.weight", { weight })}</b>
     </div>
   );
 }

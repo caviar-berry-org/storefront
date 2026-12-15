@@ -183,6 +183,10 @@
 .card .pack span:last-child {
   font-size: 0.95em;
 }
+.measure b {
+  font-weight: 600;
+  color: var(--accent);
+}
 .measure i {
   width: 3px;
   height: 3px;
@@ -379,7 +383,7 @@
   font: 400 clamp(14px, 7cqw, 20px)/1 var(--b-sans);
   letter-spacing: -0.035em;
   padding: 0.28em 0.36em;
-  border: 1px solid var(--b-dot);
+  border: 1px dotted var(--b-dot);
 }
 .out {
   font-size: clamp(12px, 5cqw, 15px);

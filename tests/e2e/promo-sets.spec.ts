@@ -54,6 +54,13 @@ for (const locale of ["ua", "en"] as const) {
         const card = grid.locator("#promo-" + id);
         await card.scrollIntoViewIfNeeded();
         await expect(card.locator("h3")).toContainText(data.name[locale]);
+        const weight = card.locator("h3 + div b");
+        await expect(weight).toHaveCSS("font-weight", "600");
+        await expect(weight).toHaveCSS("color", "rgb(223, 190, 135)");
+        await expect(card.locator(":scope > a > span").last()).toHaveCSS(
+          "border-top-style",
+          "dotted",
+        );
         await expect(
           card.locator("a[href='/" + locale + "/promo-sets/" + id + "']"),
         ).toHaveCount(3);
@@ -294,6 +301,11 @@ for (const locale of ["ua", "en"] as const) {
         locale === "ua" ? "Набір «Різдвяний»" : "“Christmas” Set",
       );
       await toggle.click();
+      const weight = article.locator("h1 + div b");
+      await expect(weight).toHaveText(
+        locale === "ua" ? "300 г ікри" : "300 g of caviar",
+      );
+      await expect(weight).toHaveCSS("color", "rgb(135, 104, 53)");
       await expect(delivery).toBeVisible();
       expect(Math.abs((await stripBottom()) - strip)).toBeLessThanOrEqual(1);
       await expect(delivery.getByRole("listitem")).toHaveCount(3);
