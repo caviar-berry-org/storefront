@@ -15,6 +15,7 @@ import {
   cartLine,
   sameOffer,
   type CartSet,
+  type CartCampaign,
   cartSummary,
   changeQuantity,
   MAX_QUANTITY,
@@ -33,6 +34,7 @@ import type { Promotion } from "@/domain/promotion";
 import { readSnapshot, save, parse, subscribe } from "./cart/storage";
 import { useLocale } from "@/i18n/client";
 import { postStorefrontJson } from "@/lib/storefront-request";
+import { usePromoCampaign } from "./promo/use-promo-campaign";
 import { ecommerceReporter } from "./google-analytics";
 
 export type CartChangeError =
@@ -74,6 +76,8 @@ const emptySets: readonly CartSet[] = [];
 interface StoreContextValue {
   sets: readonly CartSet[];
   campaignSets: readonly CartSet[];
+  campaignDeadline: number | undefined;
+  promoNow: () => number;
   changed: readonly string[];
   markChanged: (ids: string[]) => void;
   products: readonly Product[];
@@ -106,40 +110,24 @@ export function StoreProvider({
   taxiEnabled = false,
   children,
   products: catalogue,
-  campaign,
+  campaign: initialCampaign,
   gifts,
   preserveUnknown,
 }: {
   children: ReactNode;
   taxiEnabled?: boolean;
-  campaign?: { checkout: boolean; deadline: number; sets: CartSet[] };
+  campaign?: CartCampaign;
   products: readonly Product[];
   gifts: readonly GiftView[];
   preserveUnknown: boolean;
 }) {
   const locale = useLocale();
-  const [expired, setExpired] = useState(false);
+  const { campaign, open, promoNow } = usePromoCampaign(
+    initialCampaign,
+    locale,
+  );
   const [changed, markChanged] = useState<string[]>([]);
-  const sets = (!expired && campaign?.sets) || emptySets;
-  useEffect(() => {
-    if (!campaign) return;
-    let timer: number;
-    function update() {
-      window.clearTimeout(timer);
-      const left = campaign!.deadline - Date.now();
-      setExpired(left <= 0);
-      if (left > 0)
-        timer = window.setTimeout(update, Math.min(left, 2147483647));
-    }
-    update();
-    window.addEventListener("pageshow", update);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("pageshow", update);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [campaign]);
+  const sets = (open && campaign?.sets) || emptySets;
   const [updates, setUpdates] = useState<VariantUpdates>({});
   const products = useMemo(
     () =>
@@ -387,7 +375,7 @@ export function StoreProvider({
       if (
         controller.signal.aborted ||
         readSnapshot() !== original ||
-        (mixed && campaign && Date.now() >= campaign.deadline)
+        (mixed && campaign && promoNow() >= campaign.deadline)
       )
         return { kind: "unavailable" };
       if (response.status === 409 && Array.isArray(result?.changed)) {
@@ -480,7 +468,9 @@ export function StoreProvider({
         setPromotion,
         summary,
         sets,
-        campaignSets: campaign?.sets ?? emptySets,
+        campaignSets: initialCampaign?.sets ?? emptySets,
+        campaignDeadline: campaign?.deadline,
+        promoNow,
         changed,
         markChanged,
         overlay,

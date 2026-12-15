@@ -2,6 +2,7 @@ import { orderLineLabel, type Order, type OrderPack } from "@/domain/orders";
 import { validCatalogId } from "@/domain/managed-catalog";
 import { ordersCopy as copy } from "@/i18n/orders-staff-uk";
 import { formatMoney } from "@/lib/format-money";
+import { StaffHelp } from "../staff-help";
 import { AdminLink } from "../admin-link";
 import styles from "./orders.module.css";
 
@@ -117,7 +118,13 @@ export function OrderItems({
       </dl>
       {order.inventoryLines && (
         <>
-          <h3 className="mt-5">{copy.packing}</h3>
+          <h3 className="mt-5">
+            {copy.packing}{" "}
+            <StaffHelp
+              label={copy.packing}
+              text="Якщо укомплектувати замовлення неможливо, погодьте з покупцем заміну або повернення коштів"
+            />
+          </h3>
           {positions(order.inventoryLines)}
         </>
       )}

@@ -1,7 +1,7 @@
 import { SetPurchase } from "@/components/store/promo/set-purchase";
 import { Winter } from "@/components/store/promo/winter";
 import { notFound } from "next/navigation";
-import { christmasCampaign as campaign } from "@/content/christmas-sets";
+import { PromoGate } from "@/components/store/promo/promo-gate";
 import { layouts, overhead } from "@/content/promo-profiles";
 import { FooterSection } from "@/components/sections/footer";
 import {
@@ -60,7 +60,7 @@ export default async function PromoPage({
   if (!isLocale(locale) || !validCatalogId(id)) notFound();
   const detail = await promoDetail(locale, id);
   if (!detail) notFound();
-  const { set, others, deadline, initial } = detail;
+  const { campaign, set, others, initial } = detail;
   const t = getTranslator(locale);
   return (
     <>
@@ -70,7 +70,9 @@ export default async function PromoPage({
         data-winter={campaign.winterDecor || undefined}
       >
         <PageVisit />
-        <ProfileClips />
+        {(set.profileId || others.some((row) => row.profileId)) && (
+          <ProfileClips />
+        )}
         {campaign.winterDecor && (
           <>
             <Winter effect="field" />
@@ -79,9 +81,9 @@ export default async function PromoPage({
         )}
         <div className={d.nav}>
           <StorefrontBackLink section="promo-sets">
-            {t("promoSet.back")}
+            {campaign.back[locale] || t("promoSet.backGeneric")}
           </StorefrontBackLink>
-          <PromoClock deadline={deadline} initial={initial} />
+          <PromoClock initial={initial} />
           <p className={d.limited}>
             {campaign.winterDecor && <Winter effect="spark" />}
             {t("promoSet.limited")}
@@ -97,8 +99,8 @@ export default async function PromoPage({
             data={{
               photos: set.gallery,
               ids: set.items.map((item) => item.variantId),
-              profile: layouts[set.profileId]!,
-              top: overhead[set.profileId]!,
+              profile: set.profileId ? (layouts[set.profileId] ?? []) : [],
+              top: set.profileId ? (overhead[set.profileId] ?? []) : [],
             }}
             badge={<SetBadge set={set} locale={locale} />}
             soldOut={!set.stockQuantity}
@@ -107,9 +109,11 @@ export default async function PromoPage({
             <div className={d.summary}>
               <h1>{t("promoSet.title", { name: set.name })}</h1>
               <SetMeasure set={set} locale={locale} />
-              <p className={s.ready}>{t("promoSet.ready")}</p>
+              {campaign.ready[locale] && (
+                <p className={s.ready}>{campaign.ready[locale]}</p>
+              )}
               <SetContents set={set} locale={locale} />
-              <SetPrices set={set} locale={locale} detail />
+              <SetPrices set={set} locale={locale} endsOn={campaign.endsOn} />
               {set.stockQuantity ? (
                 <SetPurchase
                   detail
@@ -118,9 +122,11 @@ export default async function PromoPage({
                   price={set.priceMinor}
                 />
               ) : (
-                <PromoPanel>
-                  <SetNotify set={set} locale={locale} />
-                </PromoPanel>
+                <PromoGate id={set.variantId} version={set.version}>
+                  <PromoPanel>
+                    <SetNotify set={set} locale={locale} />
+                  </PromoPanel>
+                </PromoGate>
               )}
             </div>
             <div className={"b-accs " + d.shipping}>
@@ -133,25 +139,36 @@ export default async function PromoPage({
           </div>
         </article>
         {others.length > 0 && (
-          <section className={d.related}>
-            <h2>{t("promoSet.other")}</h2>
-            <div>
-              {others.map((row) => (
-                <a
-                  key={row.id}
-                  href={localizedPath(locale, "/promo-sets/" + row.id)}
-                  data-sold-out={!row.stockQuantity || undefined}
-                >
-                  <div className={s.photo}>
-                    <PromoProfile set={row} />
-                  </div>
-                  <h3>{locale === "ua" ? "«" + row.name + "»" : row.name}</h3>
-                  <SetPrices set={row} locale={locale} />
-                  {!row.stockQuantity && <small>{t("catalog.text2")}</small>}
-                </a>
-              ))}
-            </div>
-          </section>
+          <PromoGate exclude={set.variantId}>
+            <section className={d.related}>
+              <h2>{campaign.related[locale] || t("promoSet.otherGeneric")}</h2>
+              <div>
+                {others.map((row) => (
+                  <PromoGate
+                    key={row.id}
+                    id={row.variantId}
+                    version={row.version}
+                  >
+                    <a
+                      href={localizedPath(locale, "/promo-sets/" + row.id)}
+                      data-sold-out={!row.stockQuantity || undefined}
+                    >
+                      <div className={s.photo}>
+                        <PromoProfile set={row} />
+                      </div>
+                      <h3>
+                        {locale === "ua" ? "«" + row.name + "»" : row.name}
+                      </h3>
+                      <SetPrices set={row} locale={locale} />
+                      {!row.stockQuantity && (
+                        <small>{t("catalog.text2")}</small>
+                      )}
+                    </a>
+                  </PromoGate>
+                ))}
+              </div>
+            </section>
+          </PromoGate>
         )}
       </main>
       <footer data-block="footer" data-variant="b">

@@ -78,7 +78,7 @@ export type CatalogData = {
   "promo-sets": PromoSetData;
 };
 export type PublishedCatalogKind = keyof CatalogData;
-export type CatalogRecord<K extends CatalogKind = CatalogKind> = {
+export type CatalogRecord<K extends PublishedCatalogKind = CatalogKind> = {
   id: string;
   data: CatalogData[K];
   published: boolean;

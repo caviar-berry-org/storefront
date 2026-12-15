@@ -510,6 +510,8 @@
   "promoSet.period": "Offer valid from {start} to {end} inclusive",
   "promoSet.until": "Offer valid through {end}",
   "promoSet.details": "View details",
+  "promoSet.backGeneric": "Back to set offers",
+  "promoSet.otherGeneric": "More set offers",
   "promoSet.back": "Back to Christmas sets",
   "promoSet.ready": "Festively wrapped and ready to give",
   "promoSet.notify": "Notify me when available",

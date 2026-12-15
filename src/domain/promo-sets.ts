@@ -4,6 +4,31 @@ import { validCatalogId } from "./managed-catalog.ts";
 import type { Locale } from "../i18n/routing.ts";
 
 type Copy = Record<Locale, string>;
+export const promoItemLimit = 24;
+export const promoGalleryLimit = 8;
+
+export type PromoInventoryPack = {
+  id: string;
+  productId: string;
+  name: string;
+  weight: number;
+  available: number;
+};
+
+export function promoCapacity(
+  items: PromoSetData["items"],
+  available: ReadonlyMap<string, number>,
+) {
+  if (!items.length) return 0;
+  return items.reduce((capacity, item) => {
+    if (!positivePromoInteger(item.quantity)) return 0;
+    return Math.min(
+      capacity,
+      Math.floor((available.get(item.variantId) ?? 0) / item.quantity),
+    );
+  }, Number.MAX_SAFE_INTEGER);
+}
+
 export interface PromoSetData {
   campaignId: string;
   profileId?: string;
@@ -12,7 +37,7 @@ export interface PromoSetData {
   regularPriceMinor: number;
   items: { variantId: string; quantity: number }[];
   gift?: Copy;
-  gallery: { key: string; alt: Copy }[];
+  gallery: { key: string; src?: string; alt: Copy }[];
 }
 
 export interface PromoSetRecord {
@@ -20,6 +45,8 @@ export interface PromoSetRecord {
   rank: number;
   published: boolean;
   archived?: boolean;
+  everPublished?: boolean;
+  revision?: number;
   data: PromoSetData;
 }
 
@@ -51,11 +78,11 @@ function bilingual(copy: Copy | undefined) {
   );
 }
 
-function positive(value: number) {
+export function positivePromoInteger(value: number) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
-function projectSet(
+export function projectPromoSet(
   { id, data }: PromoSetRecord,
   products: readonly Product[],
   locale: Locale,
@@ -66,8 +93,8 @@ function projectSet(
     findVariant(products, "promo-" + id) ||
     (data.profileId !== undefined && !validCatalogId(data.profileId)) ||
     !bilingual(data.name) ||
-    !positive(data.priceMinor) ||
-    !positive(data.regularPriceMinor) ||
+    !positivePromoInteger(data.priceMinor) ||
+    !positivePromoInteger(data.regularPriceMinor) ||
     data.regularPriceMinor <= data.priceMinor ||
     !Array.isArray(data.items) ||
     !data.items.length ||
@@ -81,13 +108,13 @@ function projectSet(
     return null;
   const seen = new Set<string>();
   const items = [];
-  let jars = 0,
-    weightGrams = 0,
-    stockQuantity = Number.MAX_SAFE_INTEGER;
+  let jars = 0;
+  let weightGrams = 0;
+  const available = new Map<string, number>();
   for (const item of data.items) {
     if (
       !validCatalogId(item?.variantId) ||
-      !positive(item.quantity) ||
+      !positivePromoInteger(item.quantity) ||
       seen.has(item.variantId)
     )
       return null;
@@ -96,15 +123,15 @@ function projectSet(
     const match = findVariant(products, variantId);
     if (!match || isTestProduct(match.product)) return null;
     const { product, variant } = match;
-    if (!positive(variant.weightGrams)) return null;
+    if (!positivePromoInteger(variant.weightGrams)) return null;
     jars += quantity;
     weightGrams += quantity * variant.weightGrams;
-    if (!positive(weightGrams)) return null;
+    if (!positivePromoInteger(weightGrams)) return null;
     const remaining =
-      variant.available && positive(variant.stockQuantity ?? 0)
+      variant.available && positivePromoInteger(variant.stockQuantity ?? 0)
         ? variant.stockQuantity!
         : 0;
-    stockQuantity = Math.min(stockQuantity, Math.floor(remaining / quantity));
+    available.set(variantId, remaining);
     items.push({
       variantId,
       quantity,
@@ -124,23 +151,30 @@ function projectSet(
   return {
     kind: "promo-sets" as const,
     id,
-    profileId: data.profileId ?? id,
+    profileId:
+      data.gallery[0]?.key === "profile" ? (data.profileId ?? id) : undefined,
     variantId: "promo-" + id,
     version,
     name: data.name[locale],
     items,
     jars,
     weightGrams,
-    stockQuantity,
+    stockQuantity: promoCapacity(data.items, available),
     priceMinor: data.priceMinor,
     regularPriceMinor: data.regularPriceMinor,
     savingMinor: data.regularPriceMinor - data.priceMinor,
     gift: data.gift?.[locale],
-    gallery: data.gallery.map(({ key, alt }) => ({ key, alt: alt[locale] })),
+    gallery: data.gallery.map(
+      ({ key, src, alt }): { key: string; src?: string; alt: string } => ({
+        key,
+        ...(src && { src }),
+        alt: alt[locale],
+      }),
+    ),
   };
 }
 
-export type PromoSetView = NonNullable<ReturnType<typeof projectSet>>;
+export type PromoSetView = NonNullable<ReturnType<typeof projectPromoSet>>;
 
 export function publishedFor(row: PromoSetRecord, campaignId: string) {
   return (
@@ -149,6 +183,29 @@ export function publishedFor(row: PromoSetRecord, campaignId: string) {
     row.data?.campaignId === campaignId &&
     Number.isSafeInteger(row.rank)
   );
+}
+
+export function matchesPromoVersion(record: PromoSetRecord, version: string) {
+  try {
+    const [campaignId, items, giftUa, giftEn] = JSON.parse(version) as [
+      unknown,
+      [string, number, number][],
+      string | null,
+      string | null,
+    ];
+    return (
+      campaignId === record.data.campaignId &&
+      (giftUa ?? undefined) === record.data.gift?.ua &&
+      (giftEn ?? undefined) === record.data.gift?.en &&
+      items.length === record.data.items.length &&
+      record.data.items.every(
+        ({ variantId, quantity }, index) =>
+          variantId === items[index]?.[0] && quantity === items[index]?.[1],
+      )
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function promoSetViews(
@@ -163,7 +220,7 @@ export function promoSetViews(
     .sort(
       (a, b) => a.rank - b.rank || String(a.id).localeCompare(String(b.id)),
     )) {
-    const view = projectSet(row, products, locale);
+    const view = projectPromoSet(row, products, locale);
     if (view) views.push(view);
   }
   return views.sort((a, b) => a.jars - b.jars);

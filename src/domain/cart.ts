@@ -18,6 +18,14 @@ export type CartSet = Pick<
 > & {
   items: Pick<CartLine, "variantId" | "quantity">[];
 };
+export type CartCampaign = {
+  checkout: boolean;
+  deadline: number;
+  sets: CartSet[];
+  managed: boolean;
+  observedAt: number;
+};
+
 export function cartSet({
   id,
   kind,

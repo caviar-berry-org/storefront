@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Photo } from "@/components/ui/photo";
 import { Overhead } from "./promo/overhead";
 import type { Position } from "@/content/promo-profiles";
 import { ProfileImage } from "./promo-profile-image";
 import s from "@/styles/storefront/promo-gallery.module.css";
 
 export type GalleryData = {
-  photos: { key: string; alt: string }[];
+  photos: { key: string; src?: string; alt: string }[];
   ids: string[];
   profile: Position[];
   top: Position[];
@@ -21,7 +22,17 @@ export function Slide({
   index: number;
   mode: Mode;
 }) {
-  const { key, alt } = data.photos[index]!;
+  const { key, alt, src } = data.photos[index]!;
+  if (src)
+    return (
+      <Photo
+        src={src}
+        alt={alt}
+        className={s.scene}
+        loading="eager"
+        sizes={mode === "thumb" ? "100px" : "(max-width: 760px) 100vw, 50vw"}
+      />
+    );
   if (key === "profile")
     return (
       <ProfileImage

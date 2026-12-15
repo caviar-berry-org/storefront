@@ -179,6 +179,7 @@ test("flag, time and DEV guard every read including direct lookup, outages never
     },
     "../firestore": {
       firebaseAdminDatabase: () => ({
+        doc: () => ({ get: async () => ({ data: () => christmasCampaign }) }),
         collection: (path: string) => {
           paths.push(path);
           return {
@@ -198,14 +199,14 @@ test("flag, time and DEV guard every read including direct lookup, outages never
       }),
     },
   });
-  assert.deepEqual(await api.storefrontPromoSets("ua"), []);
+  assert.deepEqual((await api.storefrontPromoCampaign("ua"))?.sets ?? [], []);
   assert.equal(await api.storefrontPromoSet("en", "big-boss"), undefined);
   process.env.PROMO_SETS_ENABLED = "true";
   process.env.APP_ENV = "production";
-  assert.deepEqual(await api.storefrontPromoSets("ua"), []);
+  assert.deepEqual((await api.storefrontPromoCampaign("ua"))?.sets ?? [], []);
   process.env.APP_ENV = "development";
   t.mock.timers.setTime(Date.parse("2027-01-14T22:00:00Z"));
-  assert.deepEqual(await api.storefrontPromoSets("en"), []);
+  assert.deepEqual((await api.storefrontPromoCampaign("en"))?.sets ?? [], []);
   assert.deepEqual([reads, caviar], [0, 0]);
   t.mock.timers.setTime(start);
   assert.equal(
@@ -214,13 +215,13 @@ test("flag, time and DEV guard every read including direct lookup, outages never
   );
   assert.deepEqual(paths, [catalogCollections["promo-sets"].published]);
   fetchRows = async () => [];
-  assert.deepEqual(await api.storefrontPromoSets("en"), []);
+  assert.deepEqual((await api.storefrontPromoCampaign("en"))?.sets ?? [], []);
   assert.equal(caviar, 1);
   fetchRows = async () => {
     throw new Error("private diagnostic");
   };
   const log = t.mock.method(console, "error", () => {});
-  assert.deepEqual(await api.storefrontPromoSets("ua"), []);
+  assert.deepEqual((await api.storefrontPromoCampaign("ua"))?.sets ?? [], []);
   assert.deepEqual(
     log.mock.calls.map((c) => c.arguments),
     [["[catalog] promo-sets unavailable"]],
@@ -228,15 +229,21 @@ test("flag, time and DEV guard every read including direct lookup, outages never
   fetchRows = async () =>
     christmasSets.map((row) => ({ ...row, published: row.id !== "big-boss" }));
   assert.equal(await api.storefrontPromoSet("en", "big-boss"), undefined);
-  assert.equal((await api.storefrontPromoSets("ua")).length, 3);
+  assert.equal(
+    ((await api.storefrontPromoCampaign("ua"))?.sets ?? []).length,
+    3,
+  );
   fetchRows = async () => {
     t.mock.timers.setTime(Date.parse("2027-01-14T22:00:00Z"));
     return christmasSets;
   };
-  assert.deepEqual(await api.storefrontPromoSets("ua"), []);
+  assert.deepEqual((await api.storefrontPromoCampaign("ua"))?.sets ?? [], []);
   t.mock.timers.setTime(start);
   process.env.CATALOG_SOURCE = "";
-  assert.equal((await api.storefrontPromoSets("en")).length, 4);
+  assert.equal(
+    ((await api.storefrontPromoCampaign("en"))?.sets ?? []).length,
+    4,
+  );
   assert.equal(reads, 6);
 });
 
@@ -294,7 +301,7 @@ test("both camera angles show the exact jar multiset and a single profile is val
       .sort();
     for (const layout of [layouts, overhead]) {
       assert.deepEqual(
-        layout[set.profileId]!.map(([id]) => id).sort(),
+        layout[set.profileId!]!.map(([id]) => id).sort(),
         expected,
       );
     }
@@ -337,6 +344,7 @@ test("hidden rows avoid inventory reads and invalid photos fail closed", async (
     },
     "../firestore": {
       firebaseAdminDatabase: () => ({
+        doc: () => ({ get: async () => ({ data: () => christmasCampaign }) }),
         collection: () => ({
           orderBy: () => ({
             get: async () => ({
@@ -365,21 +373,8 @@ test("hidden rows avoid inventory reads and invalid photos fail closed", async (
     );
 });
 
-test("shared stock invalidates both locales only at a sellable threshold", (t) => {
-  t.mock.timers.enable({
-    apis: ["Date"],
-    now: Date.parse("2026-12-20T10:00:00Z"),
-  });
-  const prior = process.env;
-  process.env = {
-    ...prior,
-    APP_ENV: "development",
-    PROMO_SETS_ENABLED: "true",
-  };
-  t.after(() => {
-    process.env = prior;
-  });
-  const { catalogAvailabilityChanged: changed } = serverModule<
+test("stock cache thresholds follow quantities in the current composition", () => {
+  const { promoThresholdCrossed } = serverModule<
     typeof import("../../src/lib/server/catalog/stale.ts")
   >("src/lib/server/catalog/stale.ts", { "next/cache": {} });
   const stock = (n: number) => ({
@@ -387,15 +382,11 @@ test("shared stock invalidates both locales only at a sellable threshold", (t) =
     reserved: 10 - n,
     batches: [],
   });
-  for (const n of [1, 2, 5]) {
-    assert.ok(changed("trout-200", stock(n), stock(n - 1)));
-    assert.ok(changed("trout-200", stock(n - 1), stock(n)));
-  }
-  assert.ok(!changed("trout-200", stock(4), stock(3)));
-  assert.ok(!changed("sterlet-50", stock(2), stock(1)));
-  assert.ok(changed("trout-100", stock(5), stock(4)));
-  assert.ok(changed("trout-500", stock(2), stock(1)));
-  process.env.PROMO_SETS_ENABLED = "false";
-  assert.ok(!changed("trout-200", stock(5), stock(4)));
-  assert.ok(changed("trout-200", stock(1), stock(0)));
+  assert.ok(promoThresholdCrossed(stock(5), stock(4), [5]));
+  assert.ok(promoThresholdCrossed(stock(4), stock(5), [5]));
+  assert.ok(promoThresholdCrossed(stock(10), stock(9), [5]));
+  assert.ok(!promoThresholdCrossed(stock(7), stock(6), [5]));
+  assert.ok(promoThresholdCrossed(stock(7), stock(6), [5, 7]));
+  assert.ok(!promoThresholdCrossed(stock(4), stock(3), []));
+  assert.ok(!promoThresholdCrossed(stock(4), stock(4), [4]));
 });

@@ -23,7 +23,7 @@ import { catalogCollections } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { orderCollection, orderData } from "../orders/storage";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
-import { catalogAvailabilityChanged, markCatalogStale } from "../catalog/stale";
+import { refreshStockCatalog, type CatalogStockChange } from "../catalog/stale";
 import { promotionBook } from "../promotions/storage";
 import { createMonoInvoice, monoInvoiceStatus } from "../payments/mono";
 import { errorLabel, logCommerce } from "../observability";
@@ -146,7 +146,7 @@ export async function applyPayment(
         inventory: applied.order.inventoryState,
       },
     );
-  if (applied.stockFlipped) markCatalogStale("caviar");
+  await refreshStockCatalog(applied.stockChanges);
   if (applied.announced)
     void notify(
       "order",
@@ -202,7 +202,7 @@ async function applyPaymentTransaction(
       invoice,
     );
     if (!next)
-      return { order, changed: false, announced: false, stockFlipped: false };
+      return { order, changed: false, announced: false, stockChanges: [] };
     const changesInventory =
       order.inventoryState === "reserved" &&
       (next === "paid" || next === "failed" || next === "refunded");
@@ -228,13 +228,13 @@ async function applyPaymentTransaction(
     const eventId = `mono-${invoice.invoiceId}-${Date.parse(invoice.modifiedDate)}-${invoice.status}`;
     const eventRef = ref.collection("activity").doc(eventId);
     if ((await tx.get(eventRef)).exists)
-      return { order, changed: false, announced: false, stockFlipped: false };
+      return { order, changed: false, announced: false, stockChanges: [] };
     const paidMail =
       next === "paid"
         ? await tx.get(ref.collection("notifications").doc("paid"))
         : null;
     let inventoryIssue = false;
-    let stockFlipped = false;
+    const stockChanges: CatalogStockChange[] = [];
 
     if (changesInventory) {
       try {
@@ -251,8 +251,11 @@ async function applyPaymentTransaction(
                 : releaseStock(stock, line.quantity);
             if (next === "paid")
               line.batches = consumedBatches(stock, nextStock);
-            if (catalogAvailabilityChanged(line.variantId, stock, nextStock))
-              stockFlipped = true;
+            stockChanges.push({
+              variantId: line.variantId,
+              before: stock,
+              after: nextStock,
+            });
             record.data.stock[line.variantId] = nextStock;
           }
         }
@@ -364,7 +367,7 @@ async function applyPaymentTransaction(
       order: updated,
       changed: true,
       announced: next === "paid" && !paidMail?.exists,
-      stockFlipped: stockFlipped && !inventoryIssue,
+      stockChanges: inventoryIssue ? [] : stockChanges,
     };
   });
 }

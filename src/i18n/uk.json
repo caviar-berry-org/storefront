@@ -510,6 +510,8 @@
   "promoSet.period": "Акція діє з {start} до {end} включно",
   "promoSet.until": "Акція діє до {end} включно",
   "promoSet.details": "Детальніше",
+  "promoSet.backGeneric": "До акційних наборів",
+  "promoSet.otherGeneric": "Інші акційні набори",
   "promoSet.back": "До різдвяних наборів",
   "promoSet.ready": "Святково запаковано й готово до вручення",
   "promoSet.notify": "Повідомити про наявність",

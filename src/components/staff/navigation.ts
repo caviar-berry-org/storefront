@@ -32,6 +32,7 @@ export const adminNavigation: readonly {
         children: [
           { slug: "caviar", name: "caviar" },
           { slug: "gift-sets", name: "giftSets" },
+          { slug: "promo-sets", name: "promoSets" },
           { slug: "inventory", name: "inventory" },
           { slug: "archive", name: "archivedProducts", icon: "archive" },
         ],

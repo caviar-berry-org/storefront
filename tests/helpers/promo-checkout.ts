@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import { memoryFirestore } from "./firestore.ts";
 import { serverModule } from "./server-module.ts";
 import { initialCaviar } from "../../src/lib/catalog-fixtures.ts";
-import { catalogCollections } from "../../src/lib/catalog-collections.ts";
+import {
+  catalogCollections,
+  promoCampaignPath,
+} from "../../src/lib/catalog-collections.ts";
 import {
   christmasCampaign,
   christmasSets,
@@ -45,6 +48,16 @@ export function fixture(database?: unknown) {
     }
     memory.rows.set(jars + "/" + row.id, { ...row });
   }
+  memory.rows.set(
+    promoCampaignPath,
+    database
+      ? {
+          ...christmasCampaign,
+          startsOn: "2000-01-01",
+          endsOn: "2099-01-01",
+        }
+      : { ...christmasCampaign },
+  );
   const rows = structuredClone(christmasSets);
   for (const row of rows)
     memory.rows.set(
@@ -88,16 +101,6 @@ export function fixture(database?: unknown) {
     stale: unknown[][] = [];
   let invalidated: MonoInvoice | undefined;
   const mocks = {
-    ...(database !== undefined && {
-      [resolve("src/content/christmas-sets.ts")]: {
-        christmasSets,
-        christmasCampaign: {
-          ...christmasCampaign,
-          startsOn: "2000-01-01",
-          endsOn: "2099-01-01",
-        },
-      },
-    }),
     "next/cache": {
       unstable_cache: (fn: unknown) => fn,
       revalidateTag: (...args: unknown[]) => stale.push(args),

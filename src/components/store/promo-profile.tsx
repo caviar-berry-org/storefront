@@ -1,4 +1,5 @@
 import type { PromoSetView } from "@/domain/promo-sets";
+import { Photo } from "@/components/ui/photo";
 import { ProfileImage } from "./promo-profile-image";
 import s from "@/styles/storefront/christmas.module.css";
 import { PromoAngle } from "./promo/angle";
@@ -24,6 +25,10 @@ export function ProfileClips() {
   );
 }
 export function PromoProfile({ set }: { set: PromoSetView }) {
+  const cover = set.gallery[0]!;
+  if (cover.src)
+    return <Photo src={cover.src} alt={cover.alt} className={s.setPhoto} />;
+  if (!set.profileId) return null;
   const ids = set.items.map((item) => item.variantId);
   const profile = (
     <ProfileImage

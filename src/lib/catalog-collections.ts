@@ -35,3 +35,5 @@ export function catalogRecordArchived(record: {
 }) {
   return !record.published && record.everPublished;
 }
+
+export const promoCampaignPath = `${catalogSupport.settings}/promo-campaign`;

@@ -14,6 +14,7 @@ import {
   saveInquiry,
   InquiryConflict,
   InquiryLimit,
+  InquirySelectionUnavailable,
 } from "@/lib/server/inquiry-submission";
 import type { InquiryInput } from "@/domain/inquiry";
 import {
@@ -206,6 +207,13 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof InquiryLimit)
       return formError(t, 429, "RATE_LIMITED", "newsletter.rateLimited");
+    if (error instanceof InquirySelectionUnavailable)
+      return formError(
+        t,
+        409,
+        "PRODUCT_UNAVAILABLE",
+        "inquiry.selectionUnavailable",
+      );
     if (error instanceof InquiryConflict)
       return formError(t, 409, "REQUEST_CONFLICT", "forms.invalidRequest");
   }

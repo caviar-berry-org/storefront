@@ -5,7 +5,7 @@ import { Photo } from "@/components/ui/photo";
 import {
   catalogImageLimit,
   catalogImageTypes,
-  type CatalogKind,
+  type PublishedCatalogKind,
 } from "@/domain/managed-catalog";
 import { catalogStaffCopy as copy } from "@/i18n/catalog-staff-uk";
 import { StaffIcon } from "../staff-icon";
@@ -29,7 +29,7 @@ export function CatalogImageField({
   initial?: string;
   error?: string;
   clearable?: boolean;
-  kind?: CatalogKind;
+  kind?: PublishedCatalogKind;
   active?: boolean;
   fallbackSrc?: string;
   fallbackLabel?: string;

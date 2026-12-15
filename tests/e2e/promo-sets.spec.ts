@@ -179,12 +179,15 @@ for (const locale of ["ua", "en"] as const)
       if ((page.viewportSize()?.width ?? 0) <= 760) {
         const action = await open.boundingBox();
         const details = await sold.locator("a").last().boundingBox();
-        expect(
-          action &&
-            details &&
-            Math.abs(action.x - details.x) < 1 &&
-            details.y >= action.y + action.height,
-        ).toBeTruthy();
+        expect(action).not.toBeNull();
+        expect(details).not.toBeNull();
+        if (details!.x < action!.x + action!.width) {
+          expect(Math.abs(action!.x - details!.x)).toBeLessThan(1);
+          expect(details!.y).toBeGreaterThanOrEqual(action!.y + action!.height);
+        }
+        expect(details!.x + details!.width).toBeLessThanOrEqual(
+          page.viewportSize()!.width,
+        );
       }
       const photo = sold.locator('[role="img"]');
       await expect(photo).toHaveCSS("opacity", "1");
@@ -662,6 +665,40 @@ for (const locale of ["ua", "en"] as const) {
       await expect(rows).toHaveCount(1, { timeout: 9000 });
       await expect(rows.first().locator("input")).toHaveValue("1");
       await expect(cart.locator(".cart-foot > button")).toBeEnabled();
+    },
+  );
+}
+
+for (const locale of ["ua", "en"] as const) {
+  test(
+    "expired offers close their card, links and open notification in " + locale,
+    async ({ page }) => {
+      test.skip(!preview, "Requires the isolated seasonal catalogue");
+      let submits = 0;
+      await page.route("**/api/inquiries", async (route) => {
+        submits++;
+        await route.abort();
+      });
+      await page.addInitScript(() => {
+        sessionStorage.setItem("ucb-loaded", "1");
+        sessionStorage.setItem("ucb-pop", "1");
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.clock.install({ time: new Date("2027-01-14T21:57:00Z") });
+      await page.goto("/" + locale + "#promo-good-company");
+      const sold = page.locator("#promo-good-company button");
+      await sold.click();
+      await expect(page.locator(".inquiry-form")).toBeVisible();
+      await page.clock.fastForward(181000);
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new PageTransitionEvent("pageshow", { persisted: true }),
+        ),
+      );
+      await expect(page.locator("#promo-sets")).toHaveCount(0);
+      await expect(page.locator(".inquiry-form")).toHaveCount(0);
+      await expect(page.getByRole("dialog").getByRole("status")).toBeVisible();
+      expect(submits).toBe(0);
     },
   );
 }

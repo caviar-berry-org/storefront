@@ -1,5 +1,4 @@
 import "server-only";
-import { christmasCampaign } from "@/content/christmas-sets";
 import { matchesProfile } from "@/content/promo-profiles";
 import { packDemand, type CartLine } from "@/domain/cart";
 import { findVariant, type Product } from "@/domain/catalog";
@@ -10,21 +9,16 @@ import {
   type CatalogRecord,
 } from "@/domain/managed-catalog";
 import type { Order, OrderLine } from "@/domain/orders";
-import {
-  campaignActive,
-  promoSetViews,
-  type PromoSetRecord,
-} from "@/domain/promo-sets";
+import { promoSetViews, type PromoSetRecord } from "@/domain/promo-sets";
 import { getTranslator } from "@/i18n";
 import type { Locale } from "@/i18n/routing";
 import { catalogCollections } from "@/lib/catalog-collections";
 import { promoCheckoutEnabled } from "../catalog/promo-enabled";
 
-export function acceptsSets() {
-  return (
-    promoCheckoutEnabled() && campaignActive(christmasCampaign, new Date())
-  );
-}
+import {
+  promoCampaignOpen,
+  readManagedPromoCampaign,
+} from "../catalog/promo-campaign";
 
 export async function readOrderCatalog(
   tx: FirebaseFirestore.Transaction,
@@ -36,8 +30,13 @@ export async function readOrderCatalog(
   const ids = items
     .filter((l) => l.variantId.startsWith("promo-"))
     .map((l) => l.variantId.slice(6));
-  if (ids.length && (!acceptsSets() || ids.some((id) => !validCatalogId(id))))
+  if (
+    ids.length &&
+    (!promoCheckoutEnabled() || ids.some((id) => !validCatalogId(id)))
+  )
     return null;
+  const campaign = ids.length ? await readManagedPromoCampaign(db, tx) : null;
+  if (ids.length && !promoCampaignOpen(campaign)) return null;
   const rows = ids.length
     ? (
         await tx.getAll(
@@ -48,9 +47,11 @@ export async function readOrderCatalog(
       ).map((doc) => ({ ...doc.data(), id: doc.id }) as PromoSetRecord)
     : [];
   const visible = (products: Product[]) =>
-    promoSetViews(rows, christmasCampaign.id, products, locale).filter(
-      matchesProfile,
-    );
+    campaign
+      ? promoSetViews(rows, campaign.id, products, locale).filter(
+          matchesProfile,
+        )
+      : [];
   const initial = visible(published);
   if (initial.length !== ids.length) return null;
   const demand = packDemand(items, initial);
@@ -84,8 +85,12 @@ export async function readOrderCatalog(
     productView(r.data, locale, kyivDate(), true),
   );
   const sets = visible(products);
-  if (sets.length !== ids.length) return null;
-  return { currentRecords, products, sets, demand };
+  if (
+    sets.length !== ids.length ||
+    (ids.length && !promoCampaignOpen(campaign))
+  )
+    return null;
+  return { currentRecords, products, sets, demand, campaign };
 }
 
 export function orderPositions(

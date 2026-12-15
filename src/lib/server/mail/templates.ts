@@ -447,7 +447,11 @@ export function ownerOrderFields(
             )
             .map(([key, label]) => {
               const value = order.delivery![key as keyof typeof order.delivery];
-              return value ? `${label}: ${value}` : "";
+              const field =
+                key === "destination" && order.delivery?.method === "taxi"
+                  ? d["mail.addressLabel"]
+                  : label;
+              return value ? `${field}: ${value}` : "";
             }),
         ]
           .filter(Boolean)

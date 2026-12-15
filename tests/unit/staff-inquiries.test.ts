@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolve } from "node:path";
+import { christmasCampaign } from "../../src/content/christmas-sets.ts";
+import { promoCampaignPath } from "../../src/lib/catalog-collections.ts";
 import { serverModule } from "../helpers/server-module.ts";
 import {
   inquiryCategory,
@@ -91,6 +93,7 @@ function fixture() {
   }
   const db = {
     collection,
+    doc: (path: string) => ({ ...ref(path), get: async () => snap(path) }),
     runTransaction: async (fn: any) => {
       let release!: () => void;
       const prior = serial;
@@ -460,11 +463,22 @@ test("set restock checks composition, available packs, retries and Kyiv expiry b
     now: Date.parse("2027-01-14T21:59:50Z"),
   });
   const f = fixture();
+  const previousEnv = process.env;
+  process.env = {
+    ...previousEnv,
+    APP_ENV: "development",
+    PROMO_SETS_ENABLED: "true",
+    CATALOG_SOURCE: "firestore",
+  };
+  t.after(() => {
+    process.env = previousEnv;
+  });
+  f.rows.set(promoCampaignPath, { ...christmasCampaign });
   const base = {
     kind: "notify",
     targetId: "promo-sets/good-company",
     status: "new",
-    createdAt: 10,
+    createdAt: Date.parse("2027-01-14T21:59:50Z"),
     locale: "en",
     promoVersion: "original",
     contact: "test@example.com",
@@ -482,6 +496,7 @@ test("set restock checks composition, available packs, retries and Kyiv expiry b
     [firestore]: { firebaseAdminDatabase: () => f.db },
     "../catalog/storefront": { freshCaviar: async () => [] },
     "../catalog/promo-sets": {
+      transactionalPromoOffer: async () => christmasCampaign,
       freshPromoSets: async () => {
         if (offline) throw Error("unavailable");
         return [{ id: "good-company", version: "original", stockQuantity }];

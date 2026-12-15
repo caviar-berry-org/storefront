@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import type { CheckoutInput } from "@/domain/checkout";
 import type { CartLine } from "@/domain/cart";
 import { cartSummary, validCartItems } from "@/domain/cart";
-import { readOrderCatalog, orderPositions, acceptsSets } from "./order-lines";
+import { readOrderCatalog, orderPositions } from "./order-lines";
 
 import {
   reserveStock,
@@ -45,7 +45,12 @@ import { firebaseAdminDatabase } from "../firestore";
 import { checkoutOrderId, orderCollection, orderData } from "../orders/storage";
 import { freshCaviar } from "../catalog/storefront";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
-import { catalogAvailabilityChanged, markCatalogStale } from "../catalog/stale";
+import { promoCheckoutEnabled } from "../catalog/promo-enabled";
+import {
+  promoCampaignOpen,
+  readPromoCampaign,
+} from "../catalog/promo-campaign";
+import { refreshStockCatalog, type CatalogStockChange } from "../catalog/stale";
 import { resolveOrderDelivery } from "../delivery/resolve";
 import { promotionBook, campaign } from "../promotions/storage";
 
@@ -127,7 +132,11 @@ export async function createOrder(
   const includesSets = input.items.some((l) =>
     l.variantId.startsWith("promo-"),
   );
-  if (includesSets && !acceptsSets()) throw new CheckoutFailure("STOCK");
+  if (
+    includesSets &&
+    (!promoCheckoutEnabled() || !promoCampaignOpen(await readPromoCampaign()))
+  )
+    throw new CheckoutFailure("STOCK");
   const online = input.contact.payment === "online";
   if (online) assertMonoReady();
   // Cheapest refusal first: before the carrier lookup and the transaction.
@@ -143,9 +152,9 @@ export async function createOrder(
     input.promoCode && input.items.some((l) => l.version === undefined)
       ? promotionBook().collection("codes").doc(input.promoCode)
       : null;
-  let stockFlipped = false;
+  let stockChanges: CatalogStockChange[] = [];
   const created = await db.runTransaction(async (tx) => {
-    stockFlipped = false;
+    stockChanges = [];
     const existing = orderData(await tx.get(ref));
     if (existing) {
       if (existing.fingerprint !== fingerprint)
@@ -235,7 +244,8 @@ export async function createOrder(
       matches.docs[0]?.ref ??
       db.collection("customers").doc(digest(`email:${email}`));
     const previous = matches.docs[0] ?? (await tx.get(customerRef));
-    if (includesSets && !acceptsSets()) throw new CheckoutFailure("STOCK");
+    if (includesSets && !promoCampaignOpen(catalog.campaign))
+      throw new CheckoutFailure("STOCK");
     const customerBefore = previous.data() as CustomerSummary | undefined;
     const customer: CustomerSummary = {
       id: customerRef.id,
@@ -322,8 +332,7 @@ export async function createOrder(
           ? reserved
           : consumeStock(reserved, line.quantity, kyivDate());
         if (!online) line.batches = consumedBatches(stock, after);
-        if (catalogAvailabilityChanged(line.variantId, stock, after))
-          stockFlipped = true;
+        stockChanges.push({ variantId: line.variantId, before: stock, after });
         record.data.stock[line.variantId] = after;
         tx.set(
           db
@@ -412,6 +421,6 @@ export async function createOrder(
       });
     return order;
   });
-  if (stockFlipped) markCatalogStale("caviar");
+  await refreshStockCatalog(stockChanges);
   return created;
 }

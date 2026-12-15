@@ -79,7 +79,8 @@ test("English checkout validates delivery, preserves the draft, and handles API 
   await page.locator("#hdr").getByRole("button", { name: /Cart/ }).click();
   await cart.getByRole("button", { name: "Place order" }).click();
   const submit = checkout.locator("button[type=submit]");
-  await submit.click({ force: true });
+  await submit.focus();
+  await submit.press("Enter");
   await expect(checkout.getByRole("alert")).toHaveText(
     "Complete the required fields and agree to the processing of your data.",
   );

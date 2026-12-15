@@ -14,7 +14,10 @@ import type { initialCaviar } from "../../src/lib/catalog-fixtures.ts";
 import { invoiceBasket } from "../../src/domain/payment.ts";
 import { promotionCampaign } from "../../src/domain/promotion.ts";
 import type { Order } from "../../src/domain/orders.ts";
-import { orderMessage } from "../../src/lib/server/mail/templates.ts";
+import {
+  orderMessage,
+  ownerOrderFields,
+} from "../../src/lib/server/mail/templates.ts";
 import { purchaseEcommerce } from "../../src/domain/ecommerce.ts";
 import {
   closedCalendarWindow,
@@ -137,6 +140,9 @@ test("checkout route: three baskets × three delivery methods × three payments 
               Object.values(f.alerts[0]![2] as object)[0],
               "Без дзвінка у двері",
             );
+            const staffDelivery = ownerOrderFields(order).delivery;
+            assert.match(staffDelivery!, /Адреса доставки: Test 1, кв\. 7/);
+            assert.doesNotMatch(staffDelivery!, /відділення/iu);
             for (const body of [message.text, message.html]) {
               assert.match(
                 body,
@@ -196,7 +202,9 @@ test("midnight closes new sales but not retries and the issued invoice", async (
   assert.equal(order.expiresAt, last + 1200000);
   f.rowsBySet[0]!.data.items = [];
   t.mock.timers.tick(2000);
+  const carrierChecks = f.delivery.length;
   await assert.rejects(f.create(data), /STOCK/);
+  assert.equal(f.delivery.length, carrierChecks);
   process.env.PROMO_SETS_ENABLED = "false";
   assert.equal((await f.create(data, key)).id, order.id);
   await assert.rejects(

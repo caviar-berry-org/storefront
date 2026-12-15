@@ -1845,11 +1845,11 @@ test("a repeated checkout returns the first order, dated before the repeat began
 
 for (const [enabled, now, profile] of [
   [false, "2026-12-20T10:00:00Z", "max"],
-  [true, "2026-12-20T10:00:00Z", { expire: 0 }],
+  [true, "2026-12-20T10:00:00Z", "max"],
   [true, "2027-01-14T22:00:00Z", "max"],
 ] as const) {
   test(
-    "catalogue refresh on sell-out and release with promo flag " +
+    "ordinary catalogue refresh without a published campaign, promo flag " +
       enabled +
       " at " +
       now,

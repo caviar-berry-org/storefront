@@ -186,6 +186,7 @@ test("public inquiry route rejects bots and invalid fields; only persisted reque
     [resolve("src/lib/server/inquiry-submission.ts")]: {
       InquiryLimit,
       InquiryConflict,
+      InquirySelectionUnavailable: class extends Error {},
       saveInquiry: async (
         _input: unknown,
         _requestId: string,
@@ -247,7 +248,8 @@ test("promo inquiries bind the authoritative set, preserve retries and reject st
     ...f.mocks,
     "next/server": { after: () => assert.fail("notification on subscription") },
     "next/headers": { cookies: async () => ({ get: () => undefined }) },
-    "@/lib/server/catalog/promo-sets": {
+    [resolve("src/lib/server/catalog/promo-sets.ts")]: {
+      transactionalPromoOffer: async () => ({ id: "campaign" }),
       freshPromoSets: async () => {
         if (offline) throw Error("offline");
         return [

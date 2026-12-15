@@ -1,17 +1,13 @@
 "use client";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { useLocale, useTranslator } from "@/i18n/client";
+import { useStore } from "./store-provider";
 import s from "@/styles/storefront/promo-detail.module.css";
 
-export function PromoClock({
-  deadline,
-  initial,
-}: {
-  deadline: number;
-  initial: number;
-}) {
+export function PromoClock({ initial }: { initial: number }) {
   const t = useTranslator(),
     locale = useLocale();
+  const { campaignDeadline, promoNow } = useStore();
   const [remaining, setRemaining] = useState(initial);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -20,7 +16,7 @@ export function PromoClock({
     function update() {
       window.clearTimeout(handle);
       if (document.hidden) return;
-      const left = Math.max(0, deadline - Date.now());
+      const left = Math.max(0, (campaignDeadline ?? 0) - promoNow());
       setRemaining(Math.ceil(left / 1000));
       if (left)
         handle = window.setTimeout(
@@ -44,7 +40,7 @@ export function PromoClock({
       document.removeEventListener("visibilitychange", update);
       window.removeEventListener("pageshow", update);
     };
-  }, [deadline]);
+  }, [campaignDeadline, promoNow]);
   const days = Math.floor(remaining / 86400);
   const unit = new Intl.PluralRules(locale === "ua" ? "uk" : "en").select(days);
   const parts = [

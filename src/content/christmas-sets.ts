@@ -1,6 +1,15 @@
+import type { PromoCampaign } from "../domain/promo-campaign.ts";
 import type { PromoSetRecord } from "../domain/promo-sets.ts";
 
 export const christmasCampaign = {
+  revision: 0,
+  description: { ua: "", en: "" },
+  ready: {
+    ua: "Святково запаковано й готово до вручення",
+    en: "Festively wrapped and ready to give",
+  },
+  back: { ua: "До різдвяних наборів", en: "Back to Christmas sets" },
+  related: { ua: "Інші різдвяні набори", en: "Other Christmas sets" },
   id: "christmas-2026",
   startsOn: "2026-12-14",
   endsOn: "2027-01-14",
@@ -10,17 +19,11 @@ export const christmasCampaign = {
   },
   published: true,
   winterDecor: true,
-  labels: {
-    sterlet: { ua: "Стерлядь", en: "Sterlet" },
-    hybrid: { ua: "Гібрид білуги", en: "Beluga hybrid" },
-    premium: { ua: "Premium", en: "Premium" },
-    trout: { ua: "Форель", en: "Trout" },
-  },
   packaging: {
     ua: "Усі набори у святковій подарунковій упаковці",
     en: "All sets come in festive gift packaging",
   },
-};
+} satisfies PromoCampaign;
 
 function pack(variantId: string, quantity = 1) {
   return { variantId, quantity };

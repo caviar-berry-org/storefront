@@ -199,6 +199,15 @@ export function StoreOverlays() {
       : overlay.type === "notify"
         ? t("storeOverlays.text2")
         : t("contacts.text1").trim();
+  const promoRequested =
+    overlay.type === "notify" && overlay.value?.startsWith("promo-sets/");
+  const promoUnavailable =
+    promoRequested &&
+    !sets.some(
+      (set) =>
+        "promo-sets/" + set.id === overlay.value &&
+        set.version === overlay.promoVersion,
+    );
   return (
     <Dialog
       key={`${overlay.type}-${overlay.value}-${overlay.variantId}`}
@@ -209,21 +218,34 @@ export function StoreOverlays() {
       initialFocus="input[name=name]"
       onClose={close}
     >
-      <InquiryForm
-        title={title}
-        kind={overlay.type}
-        corporate={corporate}
-        targetId={overlay.value}
-        targetLabel={
-          overlay.targetLabel ??
-          [product?.name, pack && `${pack.weightGrams}${t("catalog.text5")}`]
-            .filter(Boolean)
-            .join(" · ")
-        }
-        variantId={overlay.variantId}
-        promoVersion={overlay.promoVersion}
-        onClose={close}
-      />
+      {promoUnavailable ? (
+        <p
+          className="p-10"
+          role="status"
+          tabIndex={-1}
+          ref={(node) => {
+            node?.focus();
+          }}
+        >
+          {t("inquiry.selectionUnavailable")}
+        </p>
+      ) : (
+        <InquiryForm
+          title={title}
+          kind={overlay.type}
+          corporate={corporate}
+          targetId={overlay.value}
+          targetLabel={
+            overlay.targetLabel ??
+            [product?.name, pack && `${pack.weightGrams}${t("catalog.text5")}`]
+              .filter(Boolean)
+              .join(" · ")
+          }
+          variantId={overlay.variantId}
+          promoVersion={overlay.promoVersion}
+          onClose={close}
+        />
+      )}
     </Dialog>
   );
 }

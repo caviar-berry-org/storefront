@@ -18,6 +18,7 @@ import {
   writeCatalogRecord,
   writeInventory,
 } from "./projection";
+import { legacyPromoLinks } from "./promo-links";
 import { CatalogConflict, CatalogLinked } from "./mutation-errors";
 
 export async function writeCatalogVisibility(
@@ -66,7 +67,10 @@ export async function writeCatalogVisibility(
             : [],
           tx.get(slug),
         ]);
-        if (usage.some((doc) => Number(doc.get("count") ?? 0) > 0))
+        if (
+          usage.some((doc) => Number(doc.get("count") ?? 0) > 0) ||
+          (await legacyPromoLinks(db, tx, ids))
+        )
           throw new CatalogLinked("gift");
         if (Object.values(data.stock).some(({ reserved }) => reserved))
           throw new CatalogLinked("reserved");
