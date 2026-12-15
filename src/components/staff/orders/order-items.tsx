@@ -22,13 +22,13 @@ export function OrderItems({
           const sale = "unitPriceMinor" in line;
           const set = sale && line.kind === "promo-sets";
 
-          const href =
-            !set &&
-            canOpenInventory &&
-            validCatalogId(line.productId) &&
-            validCatalogId(line.variantId)
-              ? `/admin/products/inventory/${line.productId}/${line.variantId}?fromOrder=${order.id}`
-              : null;
+          const href = !canOpenInventory
+            ? null
+            : set
+              ? "/admin/products/inventory"
+              : validCatalogId(line.productId) && validCatalogId(line.variantId)
+                ? `/admin/products/inventory/${line.productId}/${line.variantId}?fromOrder=${order.id}`
+                : null;
           const label = sale
             ? orderLineLabel(line, copy.weight, " · ")
             : `${line.name} · ${line.weightGrams} ${copy.weight}`;
@@ -49,25 +49,19 @@ export function OrderItems({
                 )}
                 {sale && (
                   <div className={styles.muted}>
-                    {line.quantity} {copy.unit} × {money(line.unitPriceMinor)}
-                  </div>
-                )}
-                {set && (
-                  <div className={styles.muted}>
-                    <div>{copy.perSet}</div>
-                    {line.items
-                      .map(
-                        (i) =>
-                          `${i.name} · ${i.weightGrams} ${copy.weight} × ${i.quantity}`,
-                      )
-                      .join(", ")}
-                    {line.gift && " · " + line.gift}
+                    <strong>
+                      {line.quantity} {copy.unit}
+                    </strong>{" "}
+                    × {money(line.unitPriceMinor)}
                   </div>
                 )}
                 {line.batches?.map((batch, batchIndex) => (
                   <div className={styles.muted} key={batchIndex}>
-                    {copy.batch} {batch.code} · {batch.quantity} {copy.unit} ·{" "}
-                    {copy.expires}{" "}
+                    {copy.batch} {batch.code} ·{" "}
+                    <strong>
+                      {batch.quantity} {copy.unit}
+                    </strong>{" "}
+                    · {copy.expires}{" "}
                     <time dateTime={batch.expiresOn}>
                       {batch.expiresOn.split("-").reverse().join(".")}
                     </time>
@@ -79,6 +73,20 @@ export function OrderItems({
                   ? money(line.quantity * line.unitPriceMinor)
                   : line.quantity + " " + copy.unit}
               </strong>
+              {set && (
+                <div className={styles.setContents}>
+                  <div>{copy.perSet}</div>
+                  <ul>
+                    {line.items.map((item) => (
+                      <li key={item.variantId}>
+                        {item.name} · {item.weightGrams} {copy.weight}{" "}
+                        <strong>× {item.quantity}</strong>
+                      </li>
+                    ))}
+                    {line.gift && <li>{line.gift}</li>}
+                  </ul>
+                </div>
+              )}
             </li>
           );
         })}
@@ -118,13 +126,13 @@ export function OrderItems({
       </dl>
       {order.inventoryLines && (
         <>
-          <h3 className="mt-5">
-            {copy.packing}{" "}
+          <div className={styles.packingHeading}>
+            <h3>{copy.packing}</h3>
             <StaffHelp
               label={copy.packing}
               text="Якщо укомплектувати замовлення неможливо, погодьте з покупцем заміну або повернення коштів"
             />
-          </h3>
+          </div>
           {positions(order.inventoryLines)}
         </>
       )}
