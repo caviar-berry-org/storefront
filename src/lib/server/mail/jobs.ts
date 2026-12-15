@@ -1,4 +1,14 @@
 import "server-only";
+import { kyivDate } from "@/domain/inquiry";
+import {
+  promoCampaignOpen,
+  readManagedPromoCampaign,
+  usesLocalPromoSets,
+} from "../catalog/promo-campaign";
+import { promoEnabled } from "../catalog/promo-enabled";
+import type { PromoCampaign } from "@/domain/promo-campaign";
+import type { Product } from "@/domain/catalog";
+import type { PromoSetView } from "@/domain/promo-sets";
 import { orderCollection } from "../orders/storage";
 import { createHash } from "node:crypto";
 import { firebaseAdminDatabase } from "../firestore";
@@ -12,6 +22,19 @@ import {
 import { logCommerce } from "../observability";
 import { ownerMessage, restockMessage } from "./templates";
 import type { Locale } from "@/i18n/routing";
+async function restockedSets(products?: readonly Product[]) {
+  const { freshPromoSets } = await import("../catalog/promo-sets");
+  return freshPromoSets(products);
+}
+function noticeInCampaign(campaign: PromoCampaign | null, createdAt: unknown) {
+  return (
+    promoCampaignOpen(campaign) &&
+    typeof createdAt === "number" &&
+    Number.isFinite(createdAt) &&
+    kyivDate(new Date(createdAt)) >= campaign!.startsOn
+  );
+}
+
 export function ownerRecipients() {
   const values = (process.env.OWNER_NOTIFICATION_EMAILS ?? "")
     .split(",")
@@ -95,6 +118,9 @@ async function drainMailJobs(
       .get();
     if (!jobs.size) break;
     let claimed = 0;
+    const sets = jobs.docs.some((doc) => doc.get("promoId"))
+      ? await restockedSets().catch(() => null)
+      : undefined;
     async function deliver(snapshot: FirebaseFirestore.QueryDocumentSnapshot) {
       const ref = snapshot.ref;
       // Firestore retries a transaction callback on contention, so it must stay
@@ -103,7 +129,14 @@ async function drainMailJobs(
         async (
           tx,
         ): Promise<
-          { job: FirebaseFirestore.DocumentData } | { suppressed: true } | null
+          | {
+              job: FirebaseFirestore.DocumentData;
+              promoCampaign: Awaited<
+                ReturnType<typeof readManagedPromoCampaign>
+              >;
+            }
+          | { suppressed: true }
+          | null
         > => {
           const d = (await tx.get(ref)).data();
           if (
@@ -126,6 +159,34 @@ async function drainMailJobs(
               return { suppressed: true };
             }
           }
+          let promoCampaign = null;
+          if (d.purpose === "restock" && d.promoId) {
+            if (sets === null) return null;
+            const { transactionalPromoOffer } =
+              await import("../catalog/promo-sets");
+            promoCampaign = await transactionalPromoOffer(
+              tx,
+              db,
+              d.promoId,
+              d.promoVersion,
+            );
+            if (
+              !noticeInCampaign(promoCampaign, d.createdAt) ||
+              !sets?.some(
+                (s) =>
+                  s.id === d.promoId &&
+                  s.version === d.promoVersion &&
+                  s.stockQuantity > 0,
+              )
+            ) {
+              tx.update(ref, { state: "suppressed" });
+              tx.update(db.collection("inquiries").doc(d.inquiryId), {
+                mailState: "suppressed",
+                status: "cancelled",
+              });
+              return { suppressed: true };
+            }
+          }
           tx.update(ref, {
             state: "sending",
             attempts: d.attempts + 1,
@@ -135,7 +196,7 @@ async function drainMailJobs(
             tx.update(db.collection("inquiries").doc(d.inquiryId), {
               mailState: "sending",
             });
-          return { job: d };
+          return { job: d, promoCampaign };
         },
       );
       if (!result) return;
@@ -145,12 +206,27 @@ async function drainMailJobs(
         return;
       }
       const job = result.job;
+      if (job.promoId && !promoCampaignOpen(result.promoCampaign)) {
+        const cancel = db.batch();
+        cancel.update(ref, { state: "suppressed" });
+        cancel.update(db.collection("inquiries").doc(job.inquiryId), {
+          mailState: "suppressed",
+          status: "cancelled",
+        });
+        await cancel.commit();
+        return;
+      }
       let state = "accepted";
       try {
         const message =
           job.purpose === "owner"
             ? ownerMessage(job.type, job.fields, job.url)
-            : restockMessage(job.locale, job.name, job.url);
+            : restockMessage(
+                job.locale,
+                job.name,
+                job.url,
+                Boolean(job.promoId),
+              );
         const transport = pooled();
         await sendMail(job.to, message, ref.id, {
           purpose: job.purpose,
@@ -200,6 +276,9 @@ export async function queueRestockMail() {
   const { freshCaviar } = await import("../catalog/storefront");
   const { isVariantAvailable } = await import("@/domain/catalog");
   const products = await freshCaviar();
+  let sets: Promise<PromoSetView[] | null> | undefined;
+  let campaign:
+    Promise<Awaited<ReturnType<typeof readManagedPromoCampaign>>> | undefined;
   let query: FirebaseFirestore.Query = db
     .collection("inquiries")
     .where("kind", "==", "notify")
@@ -210,27 +289,76 @@ export async function queueRestockMail() {
     for (const snapshot of batch.docs) {
       const initial = snapshot.data();
       if (initial.test === true) continue;
-      const product = products.find((p) => p.id === initial.targetId);
-      if (!product) continue;
-      const variant = product.variants.find((v) => v.id === initial.variantId);
-      if (
-        initial.variantId
-          ? !variant || !isVariantAvailable(variant)
-          : !product.variants.some(isVariantAvailable)
-      )
-        continue;
+      const promo =
+        typeof initial.targetId === "string" &&
+        initial.targetId.startsWith("promo-sets/");
+      let path: string;
+      let offer: PromoSetView | undefined;
+      if (promo) {
+        if (!promoEnabled() || usesLocalPromoSets()) continue;
+        const currentCampaign = await (campaign ??=
+          readManagedPromoCampaign(db));
+        if (currentCampaign && kyivDate() > currentCampaign.endsOn) {
+          await db.runTransaction(async (tx) => {
+            if ((await tx.get(snapshot.ref)).get("status") === "new")
+              tx.update(snapshot.ref, {
+                status: "cancelled",
+                mailState: "suppressed",
+              });
+          });
+          continue;
+        }
+        if (!noticeInCampaign(currentCampaign, initial.createdAt)) continue;
+        offer = (
+          await (sets ??= restockedSets(products).catch(() => null))
+        )?.find((s) => initial.targetId === "promo-sets/" + s.id);
+        if (!offer?.stockQuantity || offer.version !== initial.promoVersion)
+          continue;
+        path = "promo-sets/" + offer.id;
+      } else {
+        const product = products.find((p) => p.id === initial.targetId);
+        if (!product) continue;
+        const variant = product.variants.find(
+          (v) => v.id === initial.variantId,
+        );
+        if (
+          initial.variantId
+            ? !variant || !isVariantAvailable(variant)
+            : !product.variants.some(isVariantAvailable)
+        )
+          continue;
+        path = "products/" + encodeURIComponent(product.slug);
+      }
       await db.runTransaction(async (tx) => {
         const d = (await tx.get(snapshot.ref)).data();
-        if (!d || d.status !== "new") return;
+        if (
+          !d ||
+          d.status !== "new" ||
+          d.test ||
+          d.targetId !== initial.targetId ||
+          d.variantId !== initial.variantId
+        )
+          return;
+        if (offer) {
+          const { transactionalPromoOffer } =
+            await import("../catalog/promo-sets");
+          if (
+            d.promoVersion !== offer.version ||
+            !noticeInCampaign(
+              await transactionalPromoOffer(tx, db, offer.id, offer.version),
+              d.createdAt,
+            )
+          )
+            return;
+        }
         const locale: Locale = d.locale === "en" ? "en" : "ua";
         const url = new URL(
-          `/${locale}/products/${encodeURIComponent(product.slug)}`,
+          `/${locale}/${path}`,
           process.env.SITE_URL ?? "https://caviar.net.ua",
         ).href;
-        // The letter greets the customer and links to the product page; it names
-        // no position, so nothing here needs the localised catalogue.
         tx.create(db.collection("mailJobs").doc(`restock-${snapshot.id}`), {
           purpose: "restock",
+          ...(offer && { promoId: offer.id, promoVersion: offer.version }),
           inquiryId: snapshot.id,
           to: d.contact,
           name: d.name,

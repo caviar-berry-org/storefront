@@ -13,6 +13,7 @@ import type { InquiryInput, InquiryKind } from "@/domain/inquiry";
 
 export class InquiryLimit extends Error {}
 export class InquiryConflict extends Error {}
+export class InquirySelectionUnavailable extends Error {}
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
@@ -21,6 +22,7 @@ export async function saveInquiry(
     kind: InquiryKind;
     subject: string;
     targetId?: string;
+    promoVersion?: string;
     variantId?: string;
     locale?: "ua" | "en";
   },
@@ -79,6 +81,16 @@ export async function saveInquiry(
     const customer =
       matches.docs[0]?.ref ?? db.collection("customers").doc(customerId);
     const previous = matches.docs[0] ?? (await tx.get(customer));
+    if (input.promoVersion && input.targetId?.startsWith("promo-sets/")) {
+      const { transactionalPromoOffer } = await import("./catalog/promo-sets");
+      const campaign = await transactionalPromoOffer(
+        tx,
+        db,
+        input.targetId.slice("promo-sets/".length),
+        input.promoVersion,
+      );
+      if (!campaign) throw new InquirySelectionUnavailable();
+    }
     const before = previous.data() as Omit<CustomerSummary, "id"> | undefined;
     const kind: "restock" | "corporate" | "contact" =
       input.kind === "notify"

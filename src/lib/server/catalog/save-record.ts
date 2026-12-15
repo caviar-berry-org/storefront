@@ -21,6 +21,7 @@ import {
 import { CatalogFieldError } from "./form-fields";
 import { caviarInput } from "./caviar-form";
 import { giftInput } from "./gift-form";
+import { legacyPromoLinks } from "./promo-links";
 import { CatalogConflict, CatalogLinked } from "./mutation-errors";
 
 export async function saveCatalogRecord(
@@ -116,7 +117,10 @@ export async function saveCatalogRecord(
       ]);
       if (history.some((doc) => doc.exists)) throw new CatalogLinked("history");
       if (claims?.exists) throw new CatalogFieldError("slug");
-      if (usage.some((doc) => Number(doc.get("count") ?? 0) > 0))
+      if (
+        usage.some((doc) => Number(doc.get("count") ?? 0) > 0) ||
+        (await legacyPromoLinks(db, tx, changed))
+      )
         throw new CatalogLinked("gift");
       if (!previous) tx.create(slug, { productId: recordId });
       writeInventory(tx, db, { ...record, data: caviar }, removed);

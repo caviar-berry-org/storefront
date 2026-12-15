@@ -10,6 +10,8 @@ type Shared = {
   action: "gift" | "post" | "write" | "notify";
   value?: string;
   variantId?: string;
+  targetLabel?: string;
+  promoVersion?: string;
 };
 
 /**
@@ -21,6 +23,8 @@ export function Action({
   action,
   value,
   variantId,
+  targetLabel,
+  promoVersion,
   children,
   href,
   ...props
@@ -29,7 +33,8 @@ export function Action({
     | ({ href?: undefined } & ButtonHTMLAttributes<HTMLButtonElement>)
   )) {
   const { setOverlay } = useStore();
-  const open = () => setOverlay({ type: action, value, variantId });
+  const open = () =>
+    setOverlay({ type: action, value, variantId, targetLabel, promoVersion });
 
   if (href !== undefined)
     return (

@@ -1,14 +1,16 @@
 "use client";
 import { useTranslator } from "@/i18n/client";
-import { useState, useRef } from "react";
+import { useState, useRef, type ReactNode, type CSSProperties } from "react";
 import { FadingPhoto } from "./fading-photo";
 import { Dialog } from "@/components/ui/dialog";
 export function Lightbox({
   photos,
   initial,
+  renderFrame,
   onClose,
 }: {
   photos: { src: string; alt: string }[];
+  renderFrame?: (index: number, style: CSSProperties) => ReactNode;
   initial: number;
   onClose: () => void;
 }) {
@@ -27,6 +29,9 @@ export function Lightbox({
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   }
   const photo = photos[index]!;
+  const transform = {
+    transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
+  };
   function show(next: number) {
     setIndex((next + photos.length) % photos.length);
     setScale(1);
@@ -132,37 +137,43 @@ export function Lightbox({
           start.current = null;
         }}
       >
-        <FadingPhoto
-          src={photo.src}
-          alt={photo.alt}
-          draggable={false}
-          quality={90}
-          sizes="(max-width: 1500px) 92vw, 1400px"
-          loading="eager"
-          replaceOnLoad
-          style={{
-            transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
-          }}
-        />
+        {renderFrame ? (
+          renderFrame(index, transform)
+        ) : (
+          <FadingPhoto
+            src={photo.src}
+            alt={photo.alt}
+            draggable={false}
+            quality={90}
+            sizes="(max-width: 1500px) 92vw, 1400px"
+            loading="eager"
+            replaceOnLoad
+            style={transform}
+          />
+        )}
       </div>
-      <button
-        className="zoom-nav zoom-prev"
-        aria-label={t("lightbox.ariaLabel1")}
-        onClick={() => show(index - 1)}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m15.5 5-7 7 7 7" />
-        </svg>
-      </button>
-      <button
-        className="zoom-nav zoom-next"
-        aria-label={t("lightbox.ariaLabel2")}
-        onClick={() => show(index + 1)}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m8.5 5 7 7-7 7" />
-        </svg>
-      </button>
+      {photos.length > 1 && (
+        <>
+          <button
+            className="zoom-nav zoom-prev"
+            aria-label={t("lightbox.ariaLabel1")}
+            onClick={() => show(index - 1)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m15.5 5-7 7 7 7" />
+            </svg>
+          </button>
+          <button
+            className="zoom-nav zoom-next"
+            aria-label={t("lightbox.ariaLabel2")}
+            onClick={() => show(index + 1)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m8.5 5 7 7-7 7" />
+            </svg>
+          </button>
+        </>
+      )}
       <div className="zoom-bar">
         <button
           className="zoom-btn"
@@ -171,9 +182,11 @@ export function Lightbox({
         >
           −
         </button>
-        <span className="zoom-count" aria-live="polite">
-          {index + 1} / {photos.length}
-        </span>
+        {photos.length > 1 && (
+          <span className="zoom-count" aria-live="polite">
+            {index + 1} / {photos.length}
+          </span>
+        )}
         <button
           className="zoom-btn"
           onClick={() => zoom(scale * 1.5)}

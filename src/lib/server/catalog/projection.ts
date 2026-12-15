@@ -2,7 +2,7 @@ import "server-only";
 
 import type { Transaction } from "firebase-admin/firestore";
 import type {
-  CatalogKind,
+  PublishedCatalogKind,
   CatalogRecord,
   CaviarData,
   GiftData,
@@ -20,8 +20,8 @@ export const packReferencesCollection = catalogSupport.packReferences;
 export function writeCatalogRecord(
   tx: Transaction,
   db: ReturnType<typeof catalogDatabase>,
-  kind: "caviar" | "gift-sets",
-  record: CatalogRecord,
+  kind: PublishedCatalogKind,
+  record: CatalogRecord<PublishedCatalogKind>,
 ) {
   const { records, published } = catalogCollections[kind];
   tx.set(db.collection(records).doc(record.id), {
@@ -30,7 +30,11 @@ export function writeCatalogRecord(
   });
   const view = db.collection(published).doc(record.id);
   if (record.published) {
-    tx.set(view, { rank: record.rank, data: record.data });
+    tx.set(view, {
+      rank: record.rank,
+      data: record.data,
+      ...(kind === "promo-sets" && { published: true }),
+    });
   } else {
     tx.delete(view);
   }
@@ -80,7 +84,7 @@ export function productSlug(data: CaviarData) {
 export async function nextCatalogRank(
   tx: Transaction,
   db: FirebaseFirestore.Firestore,
-  kind: CatalogKind,
+  kind: PublishedCatalogKind,
 ) {
   const sequence = db.collection(catalogSupport.settings).doc(kind);
   const [stored, highest] = await Promise.all([

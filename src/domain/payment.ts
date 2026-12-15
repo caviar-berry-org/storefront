@@ -1,3 +1,4 @@
+import { orderLineLabel } from "./orders.ts";
 import { createVerify } from "node:crypto";
 
 const monoStatuses = [
@@ -94,7 +95,7 @@ export function invoiceBasket(
     return [
       {
         code: line.variantId,
-        name: `${line.name}, ${line.weightGrams} ${grams}`,
+        name: orderLineLabel(line, grams),
         qty: line.quantity - remainder,
         sum,
         total: (line.quantity - remainder) * sum,
@@ -103,7 +104,7 @@ export function invoiceBasket(
         ? [
             {
               code: `${line.variantId}-rounding`,
-              name: `${line.name}, ${line.weightGrams} ${grams}`,
+              name: orderLineLabel(line, grams),
               qty: remainder,
               sum: sum + 1,
               total: remainder * (sum + 1),

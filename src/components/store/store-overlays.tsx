@@ -29,7 +29,8 @@ export function StoreOverlays() {
   const t = useTranslator();
   const locale = useLocale();
   const router = useRouter();
-  const { overlay, setOverlay, summary, gifts, products, lines } = useStore();
+  const { overlay, setOverlay, summary, gifts, products, sets, lines } =
+    useStore();
   const offer = usePromotionOffer();
   const previousOverlay = useRef<string | undefined>(undefined);
   const type = overlay?.type;
@@ -40,10 +41,10 @@ export function StoreOverlays() {
       const report = ecommerceReporter();
       report?.(
         type === "cart" ? "view_cart" : "begin_checkout",
-        cartEcommerceItems(lines, products),
+        cartEcommerceItems(lines, products, sets),
       );
     }
-  }, [type, lines, products, summary.canCheckout]);
+  }, [type, lines, products, sets, summary.canCheckout]);
   if (!overlay) return null;
   const close = () => setOverlay(null);
   if (overlay.type === "cart")
@@ -198,6 +199,15 @@ export function StoreOverlays() {
       : overlay.type === "notify"
         ? t("storeOverlays.text2")
         : t("contacts.text1").trim();
+  const promoRequested =
+    overlay.type === "notify" && overlay.value?.startsWith("promo-sets/");
+  const promoUnavailable =
+    promoRequested &&
+    !sets.some(
+      (set) =>
+        "promo-sets/" + set.id === overlay.value &&
+        set.version === overlay.promoVersion,
+    );
   return (
     <Dialog
       key={`${overlay.type}-${overlay.value}-${overlay.variantId}`}
@@ -208,20 +218,34 @@ export function StoreOverlays() {
       initialFocus="input[name=name]"
       onClose={close}
     >
-      <InquiryForm
-        title={title}
-        kind={overlay.type}
-        corporate={corporate}
-        targetId={overlay.value}
-        targetLabel={[
-          product?.name,
-          pack && `${pack.weightGrams}${t("catalog.text5")}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        variantId={overlay.variantId}
-        onClose={close}
-      />
+      {promoUnavailable ? (
+        <p
+          className="p-10"
+          role="status"
+          tabIndex={-1}
+          ref={(node) => {
+            node?.focus();
+          }}
+        >
+          {t("inquiry.selectionUnavailable")}
+        </p>
+      ) : (
+        <InquiryForm
+          title={title}
+          kind={overlay.type}
+          corporate={corporate}
+          targetId={overlay.value}
+          targetLabel={
+            overlay.targetLabel ??
+            [product?.name, pack && `${pack.weightGrams}${t("catalog.text5")}`]
+              .filter(Boolean)
+              .join(" · ")
+          }
+          variantId={overlay.variantId}
+          promoVersion={overlay.promoVersion}
+          onClose={close}
+        />
+      )}
     </Dialog>
   );
 }

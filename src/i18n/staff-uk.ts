@@ -51,6 +51,7 @@ export const staffCopy = {
     products: "Товари",
     caviar: "Ікра",
     giftSets: "Подарункові набори",
+    promoSets: "Акційні набори",
     inventory: "Залишки",
     archivedProducts: "Архівоване",
     inquiries: "Заявки",

@@ -1,6 +1,5 @@
 import { createPrivateKey } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
+import nextEnv from "@next/env";
 
 const firebaseKeys = [
   "FIREBASE_PROJECT_ID",
@@ -111,6 +110,41 @@ function checkEnvironment(
     if (has(key) && !/^-?\d+$/.test(env[key]!.trim()))
       issues.push(`${key} must be a numeric Telegram id.`);
 
+  for (const key of [
+    "TAXI_DELIVERY_ENABLED",
+    "PROMO_SETS_ENABLED",
+    "PROMO_SETS_LOCAL_CATALOG",
+  ]) {
+    if (env[key] && !["true", "false"].includes(env[key]))
+      issues.push(`${key} must be true or false.`);
+  }
+  if (
+    production &&
+    env.PROMO_SETS_ENABLED === "true" &&
+    (env.CATALOG_SOURCE !== "firestore" ||
+      env.FIREBASE_PROJECT_ID !== "caviar-berry-prod")
+  )
+    issues.push(
+      "Production promo sets require CATALOG_SOURCE=firestore and FIREBASE_PROJECT_ID=caviar-berry-prod.",
+    );
+  if (!production) {
+    const promo = env.PROMO_SETS_ENABLED === "true";
+    if (promo && projectId === "caviar-berry-prod")
+      issues.push(
+        "Development promo sets cannot use the production catalogue.",
+      );
+    const fixtures = !env.VERCEL && env.PROMO_SETS_LOCAL_CATALOG === "true";
+    const managed = env.CATALOG_SOURCE === "firestore" && !fixtures;
+    if (promo && fixtures)
+      console.warn(
+        "PROMO_SETS_LOCAL_CATALOG=true bypasses admin campaign changes and disables set checkout in next dev.",
+      );
+    const source = !promo ? "off" : managed ? "Firestore" : "fixtures";
+    const checkout = promo && managed && env.CHECKOUT_ENABLED === "true";
+    console.log(
+      `next dev: promo sets=${source}, set checkout=${checkout}, taxi=${env.TAXI_DELIVERY_ENABLED === "true"}`,
+    );
+  }
   const followup = env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED;
   if (followup && !["true", "false"].includes(followup))
     issues.push("CHECKOUT_DELIVERY_FOLLOWUP_ENABLED must be true or false.");
@@ -191,10 +225,10 @@ if (args.length === 1 && args[0] === "--production") {
   checkEnvironment(process.env, true);
 } else if (args.length === 0) {
   try {
-    const env = parseEnv(readFileSync(".env.local", "utf8"));
-    checkEnvironment(env, false);
+    const { combinedEnv } = nextEnv.loadEnvConfig(process.cwd(), true);
+    checkEnvironment(combinedEnv, false);
   } catch {
-    console.error("Could not read .env.local.");
+    console.error("Could not check the next dev environment.");
     process.exitCode = 1;
   }
 } else {

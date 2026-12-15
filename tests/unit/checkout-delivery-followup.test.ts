@@ -111,6 +111,11 @@ function fixture(
         fields: Record<string, unknown>,
       ) => logs.push({ event, fields }),
     },
+    "../catalog/promo-sets": {
+      cartPromoSets: async () => [
+        { variantId: "promo-big-boss", name: "BIG BOSS" },
+      ],
+    },
     "../catalog/storefront": {
       storefrontCaviar: async () => {
         throw new Error("catalog unavailable");
@@ -775,4 +780,29 @@ test("the queue carries only the incident ID and preserves the original due time
       { id },
       { delaySeconds, retentionSeconds: 7200, idempotencyKey: id },
     ]);
+});
+
+test("the Errors follow-up names an unformed set order without a fictitious weight", async (t) => {
+  const f = fixture(t);
+  const id = await f.record({
+    ...f.input,
+    items: [
+      {
+        variantId: "promo-big-boss",
+        quantity: 2,
+        priceMinor: 1555000,
+        version: "v1",
+      },
+    ],
+    totalMinor: 3110000,
+  });
+  f.setTime(f.due);
+  await f.check(id);
+  await f.check(id);
+  assert.deepEqual(
+    f.messages.map((m) => m.topic),
+    ["123", "123"],
+  );
+  assert.match(f.messages[1]!.text, /BIG BOSS × 2/);
+  assert.doesNotMatch(f.messages[1]!.text, /undefined|v1/);
 });

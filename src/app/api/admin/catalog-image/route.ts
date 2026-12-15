@@ -12,7 +12,8 @@ export async function POST(request: Request) {
   if (request.headers.get("origin") !== staffSettings()?.origin)
     return reply(403);
   const kind = request.headers.get("x-catalog-kind");
-  if (kind !== "caviar" && kind !== "gift-sets") return reply(400);
+  if (kind !== "caviar" && kind !== "gift-sets" && kind !== "promo-sets")
+    return reply(400);
   try {
     if (!(await catalogStaff())) return reply(403);
     const result = await readCatalogImage(request);

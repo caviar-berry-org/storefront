@@ -26,12 +26,11 @@ export function StorefrontLink({
         beforeNavigate?.();
         if (location.pathname !== home) {
           event.preventDefault();
-          requestSectionScroll(section);
-          router.push(href, { scroll: false });
+          // The cached home URL can already include a fragment.
+          requestSectionScroll(section, home);
+          router.push(home, { scroll: false });
         } else {
           event.preventDefault();
-          // Build the whole URL: a bare "#id" is resolved relative to the
-          // current one, which can leave a second fragment behind.
           if (location.hash !== `#${section}`)
             history.pushState(
               null,

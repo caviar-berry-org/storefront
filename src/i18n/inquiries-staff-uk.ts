@@ -44,6 +44,7 @@ export const inquiriesCopy = {
   mailStates: {
     test: "Тестовий запис — листи вимкнено",
     waiting: "Очікує наявності",
+    suppressed: "Сповіщення скасовано — пропозиція недоступна",
     pending: "У черзі надсилання",
     sending: "Надсилання",
     accepted: "Прийнято поштовим сервером",

@@ -30,6 +30,7 @@ export async function saveTracking(
   const order = orderData(await ref.get());
   if (!order) return { error: "missing" };
   if (order.revision !== revision) return { error: "conflict" };
+  if (order.delivery?.method === "taxi") return { error: "invalid" };
   if (number && (!order.delivery || order.status === "cancelled"))
     return { error: "invalid" };
 
@@ -58,6 +59,7 @@ export async function saveTracking(
   return db.runTransaction(async (tx) => {
     const current = orderData(await tx.get(ref));
     if (!current || current.revision !== revision) return { error: "conflict" };
+    if (current.delivery?.method === "taxi") return { error: "invalid" };
     const same = (current.delivery?.trackingNumber ?? "") === number;
     const notification = number
       ? ref.collection("notifications").doc(`shipment-${number}`)

@@ -1,4 +1,4 @@
-import type { CartLine } from "./cart.ts";
+import type { CartLine, CartSet } from "./cart.ts";
 import type { Order } from "./orders.ts";
 import {
   findVariant,
@@ -47,11 +47,24 @@ export function catalogEcommerceItem(
 export function cartEcommerceItems(
   lines: readonly CartLine[],
   products: readonly Product[],
+  sets: readonly CartSet[] = [],
+  priceMinor?: number,
 ) {
   return lines.flatMap(({ variantId, quantity }) => {
+    const set = sets.find((s) => s.variantId === variantId);
+    if (set)
+      return [
+        {
+          item_id: variantId,
+          item_name: set.name,
+          item_variant: "set",
+          price: set.priceMinor / 100,
+          quantity,
+        },
+      ];
     const match = findVariant(products, variantId);
     return match
-      ? catalogEcommerceItem(match.product, match.variant, quantity)
+      ? catalogEcommerceItem(match.product, match.variant, quantity, priceMinor)
       : [];
   });
 }
@@ -103,7 +116,8 @@ export function purchaseEcommerce(order: Order) {
     const item = {
       item_id: line.variantId,
       item_name: line.name,
-      item_variant: `${line.weightGrams} g`,
+      item_variant:
+        line.kind === "promo-sets" ? "set" : `${line.weightGrams} g`,
     };
     items.push({
       ...item,

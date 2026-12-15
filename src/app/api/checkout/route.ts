@@ -5,17 +5,19 @@ import { formatMoney } from "@/lib/format-money";
 import { isLocale } from "@/i18n/routing";
 import {
   cartSummary,
-  quantityLimit,
+  cartItem,
   MAX_CART_SUBTOTAL_MINOR,
-  MAX_QUANTITY,
-  type CartLine,
+  validCartItems,
 } from "@/domain/cart";
 import {
   validateCheckout,
+  contactFields,
+  taxiLine,
   normalizePhone,
   type CheckoutInput,
 } from "@/domain/checkout";
-import { findVariant } from "@/domain/catalog";
+import { freshPromoSets } from "@/lib/server/catalog/promo-sets";
+import { cartSnapshot } from "@/lib/server/catalog/cart-snapshot";
 import { attributionCookie, readAttribution } from "@/domain/attribution";
 import { consentCookie, consentedTo } from "@/domain/consent";
 import { purchasePath } from "@/domain/ecommerce";
@@ -57,26 +59,6 @@ import {
  */
 const budget = { limit: 15, windowMs: 600_000 };
 
-function validItems(items: unknown): items is CartLine[] {
-  if (!Array.isArray(items) || !items.length || items.length > 100)
-    return false;
-  const variants = new Set<string>();
-  for (const line of items) {
-    if (
-      !isRecord(line) ||
-      typeof line.variantId !== "string" ||
-      !/^[\w-]{1,100}$/.test(line.variantId) ||
-      variants.has(line.variantId) ||
-      typeof line.quantity !== "number" ||
-      !Number.isSafeInteger(line.quantity) ||
-      line.quantity < 1 ||
-      line.quantity > MAX_QUANTITY
-    )
-      return false;
-    variants.add(line.variantId);
-  }
-  return true;
-}
 export async function POST(request: Request) {
   const t = formTranslator(request);
   const requestedLocale =
@@ -105,7 +87,8 @@ export async function POST(request: Request) {
   if (Object.keys(errors).length)
     return formError(t, 422, "INVALID_CONTACT", "checkout.text1", errors);
   if (
-    !validItems(items) ||
+    !validCartItems(items) ||
+    !items.length ||
     !Number.isSafeInteger(expectedSubtotalMinor) ||
     !Number.isSafeInteger(expectedTotalMinor) ||
     Number(expectedTotalMinor) < 1
@@ -116,12 +99,17 @@ export async function POST(request: Request) {
   if (code === null)
     return formError(t, 422, "INVALID_PROMO", "cart.invalidPromo");
   const selected = contact as unknown as CheckoutInput;
+  const allowed = new Set<string>(contactFields(selected.delivery));
+  if (Object.keys(contact).some((k) => !allowed.has(k)))
+    return formError(t, 400, "INVALID_REQUEST", "forms.invalidRequest");
+  const taxi = selected.delivery === "taxi";
   const normalized: CheckoutInput = {
     name: selected.name.trim(),
     phone: normalizePhone(selected.phone)!,
     email: selected.email.trim().toLowerCase(),
-    city: selected.city.trim(),
-    address: selected.address.trim(),
+    city: taxi ? taxiLine(selected.city) : selected.city.trim(),
+    address: taxi ? taxiLine(selected.address) : selected.address.trim(),
+    ...(taxi && { taxiDetails: taxiLine(selected.taxiDetails ?? "") }),
     delivery: selected.delivery,
     payment: selected.payment ?? "online",
     comment: selected.comment ?? "",
@@ -211,7 +199,8 @@ export async function POST(request: Request) {
         deliverMailJobs(),
         // After the transaction: a retry would announce it twice. A card
         // order is announced from `applyPayment`, once the money is there.
-        order.payment.method === "online"
+        order.payment.method === "online" ||
+        (replayed && order.delivery?.method === "taxi")
           ? Promise.resolve(false)
           : notify(
               "order",
@@ -220,6 +209,7 @@ export async function POST(request: Request) {
               {
                 // Every order is its own news, so nothing is throttled away.
                 throttleKey: order.id,
+                taxi: order.delivery?.method === "taxi",
                 disclose: true,
                 ...(replayed && { lead: repeatLead.order }),
               },
@@ -237,7 +227,7 @@ export async function POST(request: Request) {
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    if (error instanceof DirectoryFailure) {
+    if (!taxi && error instanceof DirectoryFailure) {
       const at = Date.now();
       after(async () => {
         await recordDeliveryFailure(
@@ -266,9 +256,11 @@ export async function POST(request: Request) {
           422,
           "INVALID_CONTACT",
           "checkout.text1",
-          normalized.delivery === "courier"
-            ? { street: t("delivery.selectStreet") }
-            : { address: t("delivery.selectBranch") },
+          taxi
+            ? { delivery: t("delivery.taxiUnavailable") }
+            : normalized.delivery === "courier"
+              ? { street: t("delivery.selectStreet") }
+              : { address: t("delivery.selectBranch") },
         );
       if (error.code === "PROMO")
         return formError(t, 422, "INVALID_PROMO", "cart.promoRejected");
@@ -295,9 +287,31 @@ export async function POST(request: Request) {
       if (error.code === "STOCK") {
         const products = await freshCaviar(locale).catch(() => null);
         if (products) {
-          const summary = cartSummary(items, products);
-          const matches = items.map((line) =>
-            findVariant(products, line.variantId),
+          const sets = items.some((l) => l.version !== undefined)
+            ? await freshPromoSets(products, locale).catch(() => null)
+            : [];
+          if (!sets)
+            return formError(
+              t,
+              503,
+              "CART_CHECK_UNAVAILABLE",
+              "cart.checkUnavailable",
+            );
+          const summary = cartSummary(items, products, sets);
+          const errors = Object.fromEntries(
+            summary.unavailable.map((id) => {
+              const item = cartItem(id, products, sets);
+              return [
+                id,
+                item
+                  ? item.name + " — " + t("checkout.changed")
+                  : t(
+                      id.startsWith("promo-")
+                        ? "cart.setEnded"
+                        : "cart.paragraph3",
+                    ),
+              ];
+            }),
           );
           return Response.json(
             {
@@ -307,18 +321,13 @@ export async function POST(request: Request) {
                     limit: formatMoney(MAX_CART_SUBTOTAL_MINOR, locale),
                   })
                 : t("checkout.changed"),
-              snapshot: matches.flatMap((match) =>
-                match
-                  ? [
-                      {
-                        id: match.variant.id,
-                        limit: quantityLimit(match.variant),
-                        priceMinor: match.variant.priceMinor,
-                      },
-                    ]
-                  : [],
+              ...cartSnapshot(items, products, sets),
+              missingSets: summary.unavailable.filter(
+                (id) =>
+                  id.startsWith("promo-") &&
+                  !sets.some((s) => s.variantId === id),
               ),
-              errors: {},
+              errors,
             },
             { status: 409, headers: { "Cache-Control": "no-store" } },
           );

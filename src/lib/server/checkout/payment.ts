@@ -7,12 +7,13 @@ import type { MonoInvoice, MonoPaymentSource } from "@/domain/payment";
 import { paymentTransition } from "@/domain/payment";
 import { technicalFailureCodes } from "@/domain/unpaid-orders";
 import {
-  availabilityChanged,
   consumeStock,
   releaseStock,
+  consumedBatches,
 } from "@/domain/checkout-stock";
 import type { CatalogRecord } from "@/domain/managed-catalog";
 import {
+  orderStockLines,
   isCheckoutOrderId,
   type Order,
   type OrderEvent,
@@ -22,7 +23,7 @@ import { catalogCollections } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { orderCollection, orderData } from "../orders/storage";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
-import { markCatalogStale } from "../catalog/stale";
+import { refreshStockCatalog, type CatalogStockChange } from "../catalog/stale";
 import { promotionBook } from "../promotions/storage";
 import { createMonoInvoice, monoInvoiceStatus } from "../payments/mono";
 import { errorLabel, logCommerce } from "../observability";
@@ -145,13 +146,17 @@ export async function applyPayment(
         inventory: applied.order.inventoryState,
       },
     );
-  if (applied.stockFlipped) markCatalogStale("caviar");
+  await refreshStockCatalog(applied.stockChanges);
   if (applied.announced)
     void notify(
       "order",
       applied.order.number,
       ownerTicket(ownerOrderFields(applied.order)),
-      { throttleKey: `${applied.order.id}-paid`, disclose: true },
+      {
+        throttleKey: `${applied.order.id}-paid`,
+        taxi: applied.order.delivery?.method === "taxi",
+        disclose: true,
+      },
     );
   return applied.order;
 }
@@ -197,11 +202,16 @@ async function applyPaymentTransaction(
       invoice,
     );
     if (!next)
-      return { order, changed: false, announced: false, stockFlipped: false };
+      return { order, changed: false, announced: false, stockChanges: [] };
     const changesInventory =
       order.inventoryState === "reserved" &&
       (next === "paid" || next === "failed" || next === "refunded");
-    const ids = [...new Set(order.lines.map((line) => line.productId))];
+    const snapshot = structuredClone({
+      lines: order.lines,
+      ...(order.inventoryLines && { inventoryLines: order.inventoryLines }),
+    });
+    const nextLines = orderStockLines(snapshot);
+    const ids = [...new Set(nextLines.map((line) => line.productId))];
     const records = changesInventory
       ? (
           await tx.getAll(
@@ -218,14 +228,14 @@ async function applyPaymentTransaction(
     const eventId = `mono-${invoice.invoiceId}-${Date.parse(invoice.modifiedDate)}-${invoice.status}`;
     const eventRef = ref.collection("activity").doc(eventId);
     if ((await tx.get(eventRef)).exists)
-      return { order, changed: false, announced: false, stockFlipped: false };
+      return { order, changed: false, announced: false, stockChanges: [] };
     const paidMail =
       next === "paid"
         ? await tx.get(ref.collection("notifications").doc("paid"))
         : null;
     let inventoryIssue = false;
-    let stockFlipped = false;
-    const nextLines = structuredClone(order.lines);
+    const stockChanges: CatalogStockChange[] = [];
+
     if (changesInventory) {
       try {
         for (const record of records) {
@@ -240,17 +250,12 @@ async function applyPaymentTransaction(
                 ? consumeStock(stock, line.quantity, kyivDate())
                 : releaseStock(stock, line.quantity);
             if (next === "paid")
-              line.batches = stock.batches.flatMap((batch) => {
-                const left =
-                  nextStock.batches.find(
-                    (b) =>
-                      b.code === batch.code && b.expiresOn === batch.expiresOn,
-                  )?.quantity ?? 0;
-                return batch.quantity > left
-                  ? [{ ...batch, quantity: batch.quantity - left }]
-                  : [];
-              });
-            if (availabilityChanged(stock, nextStock)) stockFlipped = true;
+              line.batches = consumedBatches(stock, nextStock);
+            stockChanges.push({
+              variantId: line.variantId,
+              before: stock,
+              after: nextStock,
+            });
             record.data.stock[line.variantId] = nextStock;
           }
         }
@@ -285,7 +290,7 @@ async function applyPaymentTransaction(
     const updated: Order = {
       ...order,
       payment,
-      lines: inventoryIssue ? order.lines : nextLines,
+      ...(!inventoryIssue && snapshot),
       revision: order.revision + 1,
       ...(changesInventory &&
         !inventoryIssue && {
@@ -311,7 +316,9 @@ async function applyPaymentTransaction(
       );
     tx.update(ref, {
       payment: updated.payment,
-      lines: updated.lines,
+      ...(updated.inventoryLines
+        ? { inventoryLines: updated.inventoryLines }
+        : { lines: updated.lines }),
       inventoryState: updated.inventoryState,
       status: updated.status,
       revision: updated.revision,
@@ -360,7 +367,7 @@ async function applyPaymentTransaction(
       order: updated,
       changed: true,
       announced: next === "paid" && !paidMail?.exists,
-      stockFlipped: stockFlipped && !inventoryIssue,
+      stockChanges: inventoryIssue ? [] : stockChanges,
     };
   });
 }

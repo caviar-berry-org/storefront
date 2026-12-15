@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolve } from "node:path";
+import { christmasCampaign } from "../../src/content/christmas-sets.ts";
+import { promoCampaignPath } from "../../src/lib/catalog-collections.ts";
 import { serverModule } from "../helpers/server-module.ts";
 import {
   inquiryCategory,
@@ -91,6 +93,7 @@ function fixture() {
   }
   const db = {
     collection,
+    doc: (path: string) => ({ ...ref(path), get: async () => snap(path) }),
     runTransaction: async (fn: any) => {
       let release!: () => void;
       const prior = serial;
@@ -446,4 +449,97 @@ test("inquiry stock links preserve the selected pack or gift identity", () => {
     }),
     null,
   );
+});
+
+test("set restock checks composition, available packs, retries and Kyiv expiry before sending", async (t) => {
+  const previous = process.env.RESTOCK_EMAIL_ENABLED;
+  process.env.RESTOCK_EMAIL_ENABLED = "true";
+  t.after(() => {
+    if (previous === undefined) delete process.env.RESTOCK_EMAIL_ENABLED;
+    else process.env.RESTOCK_EMAIL_ENABLED = previous;
+  });
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2027-01-14T21:59:50Z"),
+  });
+  const f = fixture();
+  const previousEnv = process.env;
+  process.env = {
+    ...previousEnv,
+    APP_ENV: "development",
+    PROMO_SETS_ENABLED: "true",
+    CATALOG_SOURCE: "firestore",
+  };
+  t.after(() => {
+    process.env = previousEnv;
+  });
+  f.rows.set(promoCampaignPath, { ...christmasCampaign });
+  const base = {
+    kind: "notify",
+    targetId: "promo-sets/good-company",
+    status: "new",
+    createdAt: Date.parse("2027-01-14T21:59:50Z"),
+    locale: "en",
+    promoVersion: "original",
+    contact: "test@example.com",
+    name: "Test",
+  };
+  f.rows.set("inquiries/one", base);
+  f.rows.set("inquiries/old", { ...base, promoVersion: "different" });
+  f.rows.set("inquiries/demo", { ...base, test: true });
+  let stockQuantity = 0,
+    offline = false;
+  const sends: string[] = [];
+  const service = serverModule<
+    typeof import("../../src/lib/server/mail/jobs.ts")
+  >("src/lib/server/mail/jobs.ts", {
+    [firestore]: { firebaseAdminDatabase: () => f.db },
+    "../catalog/storefront": { freshCaviar: async () => [] },
+    "../catalog/promo-sets": {
+      transactionalPromoOffer: async () => christmasCampaign,
+      freshPromoSets: async () => {
+        if (offline) throw Error("unavailable");
+        return [{ id: "good-company", version: "original", stockQuantity }];
+      },
+    },
+    "./smtp": {
+      smtpTransport: () => ({ close: () => {} }),
+      sendMail: async (_to: string, message: { text: string }) =>
+        sends.push(message.text),
+    },
+  });
+  await service.queueRestockMail();
+  assert(!f.rows.has("mailJobs/restock-one"));
+  stockQuantity = 1;
+  await service.queueRestockMail();
+  await service.queueRestockMail();
+  assert(!f.rows.has("mailJobs/restock-old"));
+  assert(!f.rows.has("mailJobs/restock-demo"));
+  assert.match(
+    f.rows.get("mailJobs/restock-one")?.url,
+    /\/en\/promo-sets\/good-company$/,
+  );
+  offline = true;
+  await service.deliverMailJobs();
+  assert.equal(f.rows.get("mailJobs/restock-one")?.attempts, 0);
+  offline = false;
+  await service.deliverMailJobs();
+  await service.deliverMailJobs();
+  assert.equal(sends.length, 1);
+  assert.match(sends[0]!, /set you asked about/);
+  assert.doesNotMatch(sends[0]!, /full range/);
+  assert.match(
+    restockMessage("ua", "Тест", "https://example.com/ua", true).text,
+    /Набір, на який/,
+  );
+  f.rows.set("inquiries/late", { ...base, locale: "ua" });
+  await service.queueRestockMail();
+  assert.equal(f.rows.get("mailJobs/restock-late")?.state, "pending");
+  f.rows.set("inquiries/after", base);
+  t.mock.timers.setTime(Date.parse("2027-01-14T22:00:00Z"));
+  await service.queueRestockMail();
+  await service.deliverMailJobs();
+  assert.equal(sends.length, 1);
+  assert.equal(f.rows.get("inquiries/after")?.mailState, "suppressed");
+  assert.equal(f.rows.get("mailJobs/restock-late")?.state, "suppressed");
 });

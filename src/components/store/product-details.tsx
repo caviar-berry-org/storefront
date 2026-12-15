@@ -11,10 +11,11 @@ import {
 import { isVariantAvailable, type Product } from "@/domain/catalog";
 import { productCharacteristics } from "@/domain/product-characteristics";
 import { catalogEcommerceItem } from "@/domain/ecommerce";
-import { quantityLimit } from "@/domain/cart";
+import { quantityLimit, lineLimit } from "@/domain/cart";
 import { formatMoney } from "@/lib/format-money";
 import { Arrow } from "@/components/ui/arrow";
 import { Accordion } from "@/components/ui/accordion";
+import { ProductDelivery } from "./product-delivery";
 import { Gallery } from "./gallery";
 import { Quantity } from "./quantity";
 import {
@@ -41,6 +42,7 @@ export function ProductDetails({
 }) {
   const {
     variantUpdates,
+    sets,
     setQuantity: changeCartQuantity,
     lines,
     checkingQuantity,
@@ -128,7 +130,9 @@ export function ProductDetails({
         viewedVariant.current === view && Boolean(article.current?.isConnected),
     );
   }, [analyticsPage, covered, locale, product, variant]);
-  const limit = quantityLimit(variant);
+  const limit = sets.length
+    ? lineLimit(variant.id, displayedLines, [product], sets)
+    : quantityLimit(variant);
   const remaining = Math.max(
     0,
     limit -
@@ -377,26 +381,7 @@ export function ProductDetails({
             >
               <p>{product.pairing}</p>
             </Accordion>
-            <Accordion heading={sectionHeading} title={t("footer.link1")}>
-              <div className="pp-delivery">
-                <div>
-                  <b>{t("delivery.text2")}</b>
-                  <p>{t("delivery.paragraph1")}</p>
-                </div>
-                <div>
-                  <b>{t("delivery.text3")}</b>
-                  <ul>
-                    <li>{t("delivery.text4")}</li>
-                    <li>{t("delivery.paymentWallets")}</li>
-                    <li>{t("delivery.text5")}</li>
-                  </ul>
-                </div>
-                <div>
-                  <b>{t("delivery.text6")}</b>
-                  <p>{t("delivery.paragraph2")}</p>
-                </div>
-              </div>
-            </Accordion>
+            <ProductDelivery heading={sectionHeading} />
           </div>
         </div>
       </div>

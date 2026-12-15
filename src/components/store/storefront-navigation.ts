@@ -1,4 +1,4 @@
-let pendingSection: string | undefined;
+let pendingSection: { id: string; path: string } | undefined;
 let checkedInitialFragment = false;
 let sectionFrame = 0;
 
@@ -13,23 +13,29 @@ function scheduleSectionScroll() {
     }
     // Touch dialogs restore the page position on unlock. Scroll only afterwards.
     if (
-      location.hash !== `#${pendingSection}` ||
+      location.pathname !== pendingSection.path ||
       document.documentElement.classList.contains("lock") ||
       document.querySelector("dialog.layer[open]") ||
-      !document.getElementById(pendingSection)
+      !document.getElementById(pendingSection.id)
     ) {
       sectionFrame = requestAnimationFrame(finish);
       return;
     }
-    const section = pendingSection;
+    const section = pendingSection.id;
     pendingSection = undefined;
+    if (location.hash !== `#${section}`)
+      history.replaceState(
+        null,
+        "",
+        `${location.pathname}${location.search}#${section}`,
+      );
     scrollToSection(section);
   }
   sectionFrame = requestAnimationFrame(finish);
 }
 
-export function requestSectionScroll(section: string) {
-  pendingSection = section;
+export function requestSectionScroll(id: string, path = location.pathname) {
+  pendingSection = { id, path };
   scheduleSectionScroll();
 }
 
@@ -39,18 +45,22 @@ export function scrollToSection(section: string) {
     target
       ?.querySelector(".collage")
       ?.scrollTo({ left: 0, behavior: "instant" });
-  const heading = target?.querySelector("h2");
+  const heading = section === "promo-sets" ? null : target?.querySelector("h2");
   (heading ?? target)?.scrollIntoView({ block: "start", inline: "nearest" });
 }
 
 export function completeSectionScroll() {
-  let section = pendingSection;
+  if (pendingSection) {
+    checkedInitialFragment = true;
+    scheduleSectionScroll();
+    return;
+  }
+  let section: string | undefined;
   if (!checkedInitialFragment) {
     checkedInitialFragment = true;
     const navigation = performance.getEntriesByType("navigation")[0] as
       PerformanceNavigationTiming | undefined;
     if (
-      !section &&
       navigation &&
       navigation.type !== "back_forward" &&
       new URL(navigation.name).pathname === location.pathname

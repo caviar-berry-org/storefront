@@ -3,6 +3,7 @@ import { tracking } from "@/content/tracking";
 import { findVariant } from "@/domain/catalog";
 import { customerSearchTerm } from "@/domain/customer-directory";
 import { formatMoney } from "@/lib/format-money";
+import { cartPromoSets } from "../catalog/promo-sets";
 import { storefrontCaviar } from "../catalog/storefront";
 import { firebaseAdminDatabase } from "../firestore";
 import { sendTopicMessage, type TopicMessage } from "../notify/telegram";
@@ -75,6 +76,7 @@ function ticket(
   row: FollowupIncident,
   id: string,
   products: Awaited<ReturnType<typeof storefrontCaviar>>,
+  sets: Awaited<ReturnType<typeof cartPromoSets>>,
 ): TopicMessage {
   const payment = {
     online: "Карткою онлайн",
@@ -125,7 +127,8 @@ function ticket(
     const match = findVariant(products, line.variantId);
     const label = match
       ? `${match.product.name}, ${match.variant.weightGrams} г`
-      : line.variantId;
+      : (sets.find((s) => s.variantId === line.variantId)?.name ??
+        line.variantId);
     const text = `• ${oneLine(label)} × ${line.quantity}`;
     const omitted = `Ще позицій: ${row.items.length - index}`;
     if (
@@ -200,6 +203,10 @@ export async function checkDeliveryIncident(id: string) {
     now < initial.firstAt + followupWindow
       ? await storefrontCaviar("ua").catch(() => [])
       : undefined;
+  const sets =
+    products && initial.items.some((l) => l.variantId.startsWith("promo-"))
+      ? await cartPromoSets(products).catch(() => [])
+      : [];
   if (products) active = await currentProductionFollowupEnabled();
   const claim = await db.runTransaction(async (tx) => {
     const row = (await tx.get(ref)).data() as FollowupIncident | undefined;
@@ -238,7 +245,7 @@ export async function checkDeliveryIncident(id: string) {
   if (claim === undefined) return;
   const result = await sendTopicMessage(
     process.env.TELEGRAM_TOPIC_ERROR?.trim(),
-    ticket(claim.row, id, products ?? []),
+    ticket(claim.row, id, products ?? [], sets),
   );
   if (
     result.state === "retry" &&

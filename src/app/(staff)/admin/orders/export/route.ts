@@ -5,7 +5,7 @@ import { staffCopy } from "@/i18n/staff-uk";
 import { orderCollection } from "@/lib/server/orders/storage";
 import { getStaffSession } from "@/lib/server/staff-session";
 import { workbookSheets } from "@/lib/server/workbook";
-import type { Order, OrderLine } from "@/domain/orders";
+import type { Order, OrderLine, OrderPack } from "@/domain/orders";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -18,7 +18,10 @@ const kyiv = (value: unknown) =>
 const amount = (minor: unknown) =>
   typeof minor === "number" ? (minor / 100).toFixed(2) : copy.none;
 const day = (value: string) => value.split("-").reverse().join(".");
-const pack = (line: OrderLine) => `${line.weightGrams} ${copy.weight}`;
+const pack = (line: OrderLine | OrderPack) =>
+  line.weightGrams === undefined
+    ? copy.none
+    : `${line.weightGrams} ${copy.weight}`;
 
 /**
  * One cell per order, so the orders sheet keeps one row per order and its
@@ -28,9 +31,10 @@ const pack = (line: OrderLine) => `${line.weightGrams} ${copy.weight}`;
 const composition = (lines: OrderLine[] | undefined) =>
   lines?.length
     ? lines
-        .map(
-          (line) =>
-            `${line.name} · ${pack(line)} × ${line.quantity} ${copy.unit}`,
+        .map((line) =>
+          line.kind === "promo-sets"
+            ? `${line.name} × ${line.quantity} ${copy.unit}${line.gift ? " · " + line.gift : ""}`
+            : `${line.name} · ${pack(line)} × ${line.quantity} ${copy.unit}`,
         )
         .join("; ")
     : copy.none;
@@ -42,7 +46,7 @@ const composition = (lines: OrderLine[] | undefined) =>
  * one. Quantity, price and line total sit on the line's first row only; a line
  * split across batches must not count its money twice.
  */
-function positions(line: OrderLine): unknown[][] {
+function positions(line: OrderLine | OrderPack): unknown[][] {
   const taken = line.batches ?? [];
   const covered = taken.reduce((sum, item) => sum + item.quantity, 0);
   const batches: [unknown, unknown, unknown][] = taken.map((item) => [
@@ -58,8 +62,12 @@ function positions(line: OrderLine): unknown[][] {
     line.name,
     pack(line),
     index === 0 ? line.quantity : "",
-    index === 0 ? amount(line.unitPriceMinor) : "",
-    index === 0 ? amount(line.quantity * line.unitPriceMinor) : "",
+    ...("unitPriceMinor" in line
+      ? [
+          index === 0 ? amount(line.unitPriceMinor) : "",
+          index === 0 ? amount(line.quantity * line.unitPriceMinor) : "",
+        ]
+      : []),
     code,
     units,
     expiry,
@@ -110,6 +118,7 @@ export async function GET() {
         catalog.expiry,
       ],
     ];
+    const packs: unknown[][] = [lines[0]!.filter((_, i) => i !== 6 && i !== 7)];
     while (true) {
       const page = await query
         .limit(batch)
@@ -127,6 +136,7 @@ export async function GET() {
           "payment.status",
           "delivery",
           "lines",
+          "inventoryLines",
         )
         .get();
       for (const doc of page.docs) {
@@ -150,11 +160,7 @@ export async function GET() {
           amount(order.subtotalMinor),
           amount(order.discountMinor),
           amount(order.shippingMinor),
-          order.delivery
-            ? order.delivery.method === "branch"
-              ? copy.branch
-              : copy.courier
-            : copy.none,
+          order.delivery ? copy[order.delivery.method] : copy.none,
           order.delivery?.city || copy.none,
           order.delivery?.destination || copy.none,
           order.delivery?.trackingNumber || copy.none,
@@ -163,6 +169,9 @@ export async function GET() {
         for (const line of order.lines ?? [])
           for (const row of positions(line))
             lines.push([order.number, date, status, ...row]);
+        for (const pack of order.inventoryLines ?? [])
+          for (const row of positions(pack))
+            packs.push([order.number, date, status, ...row]);
       }
       if (page.size < batch) break;
       query = query.startAfter(page.docs.at(-1)!);
@@ -172,6 +181,7 @@ export async function GET() {
         workbookSheets([
           { name: staffCopy.sections.orders, rows: orders },
           { name: copy.items, rows: lines },
+          ...(packs.length > 1 ? [{ name: copy.packing, rows: packs }] : []),
         ]),
       ),
       {

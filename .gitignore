@@ -26,3 +26,6 @@ CLAUDE.md
 
 # Operating notes live on the maintainer's machine, not in a public tree.
 docs/
+
+# Legacy local photo previews
+/public/assets/img/promo-preview/

@@ -91,12 +91,14 @@ export function memoryFirestore() {
   const collection = (path: string) => ({
     path,
     doc: (id = String(Math.random())) => ref(`${path}/${id}`),
+    select: () => query(path, []),
     where: (field: string, op: string, expected: unknown) =>
       query(path, [{ field, op, expected }]),
     orderBy: (field: string, direction: "asc" | "desc" = "asc") => ({
       path,
       orderField: field,
       direction,
+      get: async () => ({ docs: runQuery(path, []) }),
       limit: (take: number) => ({
         path,
         orderField: field,

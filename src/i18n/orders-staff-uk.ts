@@ -79,6 +79,8 @@ export const ordersCopy = {
   },
   types: { online: "Онлайн", iban: "IBAN", corporate: "Корпоративне" },
   items: "Склад замовлення",
+  perSet: "На один набір",
+  packing: "Комплектація всього замовлення",
   unit: "шт.",
   weight: "г",
   batch: "Партія",
@@ -96,6 +98,9 @@ export const ordersCopy = {
   courierComment: "Коментар для кур’єра",
   branch: "У відділення",
   courier: "Кур’єром",
+  taxi: "Таксі по Києву",
+  taxiPriority: "Таксі · Подзвонити першочергово",
+  taxiLabel: "Дані для водія",
   payment: "Оплата",
   methods: { online: "Карткою онлайн", iban: "Переказ за реквізитами" },
   paymentStates: {

@@ -335,7 +335,10 @@ test("hero actions retain the reference underline and keyboard focus", async ({
     await expect(link).toBeFocused();
   }
   await links.first().click();
-  await expect(page).toHaveURL(/ua#ikra$/);
+  const target = (await page.locator("#promo-sets").count())
+    ? "promo-sets"
+    : "ikra";
+  await expect(page).toHaveURL(new RegExp(`/ua#${target}$`));
 });
 
 test("cart remains usable when storage reads work but writes fail", async ({

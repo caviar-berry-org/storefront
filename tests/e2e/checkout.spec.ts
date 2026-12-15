@@ -79,7 +79,8 @@ test("English checkout validates delivery, preserves the draft, and handles API 
   await page.locator("#hdr").getByRole("button", { name: /Cart/ }).click();
   await cart.getByRole("button", { name: "Place order" }).click();
   const submit = checkout.locator("button[type=submit]");
-  await submit.click({ force: true });
+  await submit.focus();
+  await submit.press("Enter");
   await expect(checkout.getByRole("alert")).toHaveText(
     "Complete the required fields and agree to the processing of your data.",
   );
@@ -93,13 +94,17 @@ test("English checkout validates delivery, preserves the draft, and handles API 
   await expect(
     checkout.getByRole("radio", { name: "Parcel locker" }),
   ).toHaveCount(0);
-  await checkout.getByRole("radio", { name: "Branch", exact: true }).check();
+  await checkout
+    .getByRole("radio", { name: /^(Nova Poshta · )?Branch$/ })
+    .check();
 
   await checkout.getByRole("radio", { name: "Courier" }).check();
   await checkout.locator("#checkout-street").fill("Test");
   await checkout.getByRole("option", { name: "Test Street" }).click();
   await checkout.locator("#checkout-house").fill("1");
-  await checkout.getByRole("radio", { name: "Branch", exact: true }).check();
+  await checkout
+    .getByRole("radio", { name: /^(Nova Poshta · )?Branch$/ })
+    .check();
   await expect(checkout.locator("#checkout-address")).toHaveValue("Branch 1");
   await expect(
     checkout.getByRole("link", { name: "Personal data processing" }),
@@ -116,7 +121,7 @@ test("English checkout validates delivery, preserves the draft, and handles API 
     "shopper@example.com",
   );
   await expect(
-    checkout.getByRole("radio", { name: "Branch", exact: true }),
+    checkout.getByRole("radio", { name: /^(Nova Poshta · )?Branch$/ }),
   ).toBeChecked();
   await expect(
     checkout.getByRole("radio", { name: "Company invoice" }),
@@ -338,4 +343,33 @@ for (const locale of ["ua", "en"] as const) {
     expect(keys[2]).toBeTruthy();
     expect(keys[2]).not.toBe(keys[0]);
   });
+}
+
+for (const locale of ["ua", "en"]) {
+  test(
+    "checkout updates the holiday notice across Kyiv midnight in " + locale,
+    async ({ page }) => {
+      await page.clock.install({ time: new Date("2027-12-28T21:58:00Z") });
+      await page.goto("/" + locale);
+      await page
+        .locator("#hdr")
+        .getByRole("button", { name: /Кошик|Cart/ })
+        .click();
+      await page.locator("#cart .cart-foot > button.btn--block").click();
+      const checkout = page.locator("#checkout");
+      const notice = checkout.getByRole("note");
+      const name = checkout.locator("#checkout-name");
+      await name.fill("Anna");
+      await expect(notice).toHaveCount(0);
+      await page.clock.fastForward(120000);
+      await expect(notice).toHaveText(
+        locale === "ua"
+          ? "31 грудня та 1 січня замовлення не обробляємо й не відправляємо."
+          : "We don’t process or dispatch orders on 31 December or 1 January.",
+      );
+      await page.clock.fastForward(4 * 86400000);
+      await expect(notice).toHaveCount(0);
+      await expect(name).toHaveValue("Anna");
+    },
+  );
 }

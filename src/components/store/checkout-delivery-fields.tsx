@@ -5,6 +5,55 @@ import { ui } from "@/components/ui/styles";
 import { FormFeedback } from "@/components/forms/form-feedback";
 import { useTranslator } from "@/i18n/client";
 import { DeliveryField } from "./delivery-field";
+const taxiFields = [
+  ["city", "delivery.taxiCity", "address-level2", 120],
+  ["address", "delivery.taxiStreet", "address-line1", 250],
+  ["taxiDetails", "delivery.taxiDetails", "address-line2", 120],
+] as const;
+type TaxiField = (typeof taxiFields)[number][0];
+export function TaxiFields({
+  data,
+  errors,
+  updateField,
+  validateOnBlur,
+}: {
+  data: CheckoutInput;
+  errors: CheckoutErrors;
+  updateField: (key: TaxiField, value: string) => void;
+  validateOnBlur: (key: TaxiField) => void;
+}) {
+  const t = useTranslator();
+  return (
+    <>
+      <p className="mb-3 text-sm">{t("delivery.taxiHint")}</p>
+      {taxiFields.map(([key, label, autocomplete, limit]) => (
+        <div
+          key={key}
+          className={"field " + ui.field + (errors[key] ? " err" : "")}
+        >
+          <label htmlFor={"checkout-" + key}>{t(label)}</label>
+          <input
+            id={"checkout-" + key}
+            name={key}
+            className={"in " + ui.in}
+            value={data[key] ?? ""}
+            maxLength={limit}
+            required={key !== "taxiDetails"}
+            autoComplete={autocomplete}
+            onChange={(e) => updateField(key, e.target.value)}
+            onBlur={() => validateOnBlur(key)}
+            aria-invalid={Boolean(errors[key])}
+            aria-describedby={"hint-" + key}
+          />
+          <FormFeedback id={"hint-" + key} className="hint">
+            {errors[key]}
+          </FormFeedback>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function CheckoutDeliveryFields({
   data,
   setData,

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { CatalogKind } from "../domain/managed-catalog.ts";
+import type { PublishedCatalogKind } from "../domain/managed-catalog.ts";
 
 type Environment = Record<string, string | undefined>;
 
@@ -9,14 +9,14 @@ export function cloudName(environment: Environment = process.env) {
 }
 
 export function catalogAssetFolder(
-  kind: CatalogKind,
+  kind: PublishedCatalogKind,
   environment: Environment = process.env,
 ) {
   const root =
     environment.APP_ENV === "production"
       ? "caviar-berry-prod"
       : "caviar-berry-dev";
-  return `${root}/${kind === "caviar" ? "storefront" : "gift-sets"}`;
+  return `${root}/${kind === "caviar" ? "storefront" : kind}`;
 }
 
 export function catalogAssetId(
@@ -38,7 +38,7 @@ export function catalogAssetId(
 
 export async function uploadCatalogImage(
   file: Blob,
-  kind: CatalogKind,
+  kind: PublishedCatalogKind,
   environment: Environment = process.env,
   assetId: string = randomUUID(),
 ) {

@@ -1,3 +1,7 @@
+import {
+  orderLineLabel,
+  isCarrierTrackingNumber,
+} from "../../../domain/orders.ts";
 import uaMail from "../../../content/mail/ua.json" with { type: "json" };
 import enMail from "../../../content/mail/en.json" with { type: "json" };
 import { getTranslator } from "../../../i18n/index.ts";
@@ -6,7 +10,6 @@ import { escapeHtml, renderLayout, type Block } from "./layout.ts";
 import { contacts, primaryPhone } from "../../../content/contacts.ts";
 import { paymentDetails } from "../../../content/payment-details.ts";
 import type { MailMessage } from "./smtp.ts";
-import { isCarrierTrackingNumber } from "../../../domain/orders.ts";
 
 export { escapeHtml };
 
@@ -158,7 +161,9 @@ export function orderMessage(
       ? ([
           [
             t("mail.deliveryLabel"),
-            `${t("mail.carrier")} · ${t(order.delivery.method === "branch" ? "mail.deliveryBranch" : "mail.deliveryCourier")}`,
+            order.delivery.method === "taxi"
+              ? t("mail.taxi")
+              : `${t("mail.carrier")} · ${t(order.delivery.method === "branch" ? "mail.deliveryBranch" : "mail.deliveryCourier")}`,
           ],
           [
             t("mail.addressLabel"),
@@ -233,6 +238,9 @@ export function orderMessage(
             : t(invoice ? "mail.orderIntroInvoice" : "mail.orderIntroTransfer"),
       },
       { k: "facts", items: facts },
+      ...(order.delivery?.method === "taxi"
+        ? ([{ k: "p", v: t("mail.taxiHint") }] as Block[])
+        : []),
       {
         k: "table",
         head: [
@@ -243,7 +251,7 @@ export function orderMessage(
         rows: order.lines.map(
           (line) =>
             [
-              `${line.name}, ${line.weightGrams} ${t("common.grams")}`,
+              orderLineLabel(line, t("common.grams")),
               `${line.quantity} × ${money(line.unitPriceMinor)}`,
               money(line.unitPriceMinor * line.quantity),
             ] as [string, string, string],
@@ -269,7 +277,9 @@ export function orderMessage(
         ? ([{ k: "facts", items: contact }] as Block[])
         : ([] as Block[])),
       ...bankBlocks,
-      ...(kind === "shipment" && order.delivery?.trackingNumber
+      ...(kind === "shipment" &&
+      order.delivery?.method !== "taxi" &&
+      order.delivery?.trackingNumber
         ? ([
             {
               k: "p",
@@ -330,24 +340,30 @@ export function mailTranslator(locale: Locale) {
   };
 }
 
-/**
- * Availability mail is deliberately generic: the trigger stays per pack, but the
- * customer-facing copy announces the restocked range instead of naming one jar.
- */
-export function restockMessage(locale: Locale, name: string, url: string) {
+export function restockMessage(
+  locale: Locale,
+  name: string,
+  url: string,
+  promo = false,
+) {
   const t = mailTranslator(locale);
+  const body = t(promo ? "restock.setBody" : "restock.body");
   return render(
     locale,
-    t("restock.subject"),
+    t(promo ? "restock.setSubject" : "restock.subject"),
     [
       { k: "lead", v: t("restock.greeting", { name }) },
-      { k: "p", v: t("restock.body") },
+      { k: "p", v: body },
       { k: "p", v: t("restock.occasion") },
-      { k: "button", href: url, label: t("mail.shopCta") },
+      {
+        k: "button",
+        href: url,
+        label: t(promo ? "restock.setCta" : "mail.shopCta"),
+      },
       { k: "note", v: t("restock.note") },
       { k: "signoff", v: t("restock.signOff"), team: t("mail.team") },
     ],
-    t("restock.body"),
+    body,
   );
 }
 
@@ -393,6 +409,8 @@ export function ownerOrderFields(
   const d = uaMail;
   return {
     id: order.id,
+    ...(order.delivery?.method === "taxi" &&
+      order.delivery.comment && { comment: order.delivery.comment }),
     number: order.number,
     createdAt: new Date(order.createdAt).toLocaleString("uk-UA", {
       timeZone: "Europe/Kyiv",
@@ -403,7 +421,7 @@ export function ownerOrderFields(
     lines: order.lines
       .map(
         (line) =>
-          `${line.name}, ${line.weightGrams} г × ${line.quantity}: ${line.unitPriceMinor / 100} грн/шт. = ${(line.unitPriceMinor * line.quantity) / 100} грн`,
+          `${orderLineLabel(line, "г")} × ${line.quantity}: ${line.unitPriceMinor / 100} грн/шт. = ${(line.unitPriceMinor * line.quantity) / 100} грн`,
       )
       .join("\n"),
     total: `${order.totalMinor / 100} грн`,
@@ -421,11 +439,21 @@ export function ownerOrderFields(
         order.payment.status as keyof (typeof d)["owner.paymentStates"]
       ] ?? order.payment.status,
     delivery: order.delivery
-      ? Object.entries(d["owner.deliveryFields"])
-          .map(([key, label]) => {
-            const value = order.delivery![key as keyof typeof order.delivery];
-            return value ? `${label}: ${value}` : "";
-          })
+      ? [
+          order.delivery.method === "taxi" ? d["mail.taxi"] : "",
+          ...Object.entries(d["owner.deliveryFields"])
+            .filter(
+              ([key]) => key !== "comment" || order.delivery?.method !== "taxi",
+            )
+            .map(([key, label]) => {
+              const value = order.delivery![key as keyof typeof order.delivery];
+              const field =
+                key === "destination" && order.delivery?.method === "taxi"
+                  ? d["mail.addressLabel"]
+                  : label;
+              return value ? `${field}: ${value}` : "";
+            }),
+        ]
           .filter(Boolean)
           .join("\n")
       : "",

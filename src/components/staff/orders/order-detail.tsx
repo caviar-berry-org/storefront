@@ -195,7 +195,7 @@ export function OrderDetail({
                 {copy[delivery.method]}
               </StaffFact>
             )}
-            {delivery?.trackingNumber && (
+            {delivery?.method !== "taxi" && delivery?.trackingNumber && (
               <StaffFact
                 label={copy.tracking}
                 weight="strong"
@@ -224,7 +224,11 @@ export function OrderDetail({
             {label && (
               <StaffCopyButton
                 value={label}
-                label={copy.shippingLabel}
+                label={
+                  delivery?.method === "taxi"
+                    ? copy.taxiLabel
+                    : copy.shippingLabel
+                }
                 variant="action"
               />
             )}
@@ -244,7 +248,7 @@ export function OrderDetail({
           <OrderItems order={order} canOpenInventory={canOpenInventory} />
         </CatalogGroup>
 
-        {delivery && (
+        {delivery && delivery.method !== "taxi" && (
           <CatalogGroup
             title={copy.shipmentTitle}
             help={copy.trackingHelp}

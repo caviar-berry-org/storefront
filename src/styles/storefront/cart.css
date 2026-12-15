@@ -47,6 +47,12 @@
 .cart-foot .totals {
   margin: 14px 0 18px;
 }
+#cart .panel {
+  padding-bottom: 0;
+}
+#cart .cart-foot {
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
 .promo-msg .err {
   color: #a23a2a;
 }

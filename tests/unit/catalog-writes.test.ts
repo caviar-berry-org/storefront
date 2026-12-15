@@ -22,6 +22,7 @@ function database() {
   const db = {
     collection: (path: string) => ({
       doc: (id = `audit-${++sequence}`) => ref(`${path}/${id}`),
+      select: () => ({ path, field: "rank" }),
       orderBy: (field: string, direction: "asc" | "desc" = "asc") => ({
         limit: (take: number) => ({ path, field, direction, take }),
       }),

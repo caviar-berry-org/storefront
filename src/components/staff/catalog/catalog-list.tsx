@@ -5,11 +5,12 @@ import { useRef, useState } from "react";
 import { catalogPageAction } from "@/app/(staff)/admin/products/actions";
 import {
   type CatalogCursor,
-  type CatalogKind,
+  type PublishedCatalogKind,
   type CatalogListEntry,
   type InventoryRow,
 } from "@/domain/managed-catalog";
 import { catalogStaffCopy as copy } from "@/i18n/catalog-staff-uk";
+import { promoStaffCopy as promo } from "@/i18n/promo-staff-uk";
 import { Photo } from "@/components/ui/photo";
 import { CatalogActions } from "./catalog-actions";
 import { StaffBusy, StaffNotice } from "../staff-feedback";
@@ -23,7 +24,7 @@ type Page = {
 };
 
 type Props = {
-  kind: CatalogKind | "inventory";
+  kind: PublishedCatalogKind | "inventory";
   initial: Page | null;
   archived?: boolean;
 };
@@ -78,7 +79,10 @@ function CatalogListState({ kind, initial, archived = false }: Props) {
   }
 
   return (
-    <div aria-busy={pending}>
+    <div
+      aria-busy={pending}
+      className={kind === "promo-sets" ? styles.promoList : undefined}
+    >
       {failure && (
         <StaffNotice message={copy.errors.unavailable} guidance="retry">
           <button
@@ -93,7 +97,13 @@ function CatalogListState({ kind, initial, archived = false }: Props) {
       )}
       {pending && <StaffBusy />}
       {data && !data.rows.length && (
-        <p>{archived ? copy.archiveEmpty : copy.empty}</p>
+        <p>
+          {archived
+            ? copy.archiveEmpty
+            : kind === "promo-sets"
+              ? promo.empty
+              : copy.empty}
+        </p>
       )}
       {kind === "inventory" ? (
         <InventoryTable
@@ -101,13 +111,25 @@ function CatalogListState({ kind, initial, archived = false }: Props) {
           reload={() => go(number)}
         />
       ) : (
-        <div className={styles.cards}>
+        <div
+          className={kind === "promo-sets" ? styles.promoCards : styles.cards}
+        >
           {(data?.rows as CatalogListEntry[] | undefined)?.map(
             (record, index) => {
-              const { title, image, alt, subtitle } = record;
+              const { title, image, imageSrcSet, alt, subtitle } = record;
               return (
                 <article key={record.id} className={styles.card}>
-                  {image && (
+                  {imageSrcSet ? (
+                    <img
+                      src={image}
+                      srcSet={imageSrcSet}
+                      sizes="auto, (width < 700px) calc(50vw - 40px), 400px"
+                      alt={alt}
+                      className={styles.image}
+                      loading={index === 0 ? "eager" : "lazy"}
+                      decoding="async"
+                    />
+                  ) : image ? (
                     <Photo
                       src={image}
                       alt={alt}
@@ -115,9 +137,14 @@ function CatalogListState({ kind, initial, archived = false }: Props) {
                       sizes="320px"
                       loading={index === 0 ? "eager" : "lazy"}
                     />
-                  )}
+                  ) : null}
                   <h3>{title}</h3>
                   <p>{subtitle}</p>
+                  {record.buildable !== undefined && (
+                    <p className={styles.muted}>
+                      {promo.buildable} · <strong>{record.buildable}</strong>
+                    </p>
+                  )}
                   <StatusBadge
                     kind="catalog"
                     value={
@@ -129,7 +156,9 @@ function CatalogListState({ kind, initial, archived = false }: Props) {
                     }
                   >
                     {record.published
-                      ? copy.published
+                      ? kind === "promo-sets"
+                        ? promo.published
+                        : copy.published
                       : record.everPublished
                         ? copy.hidden
                         : copy.draft}

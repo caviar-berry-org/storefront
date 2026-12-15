@@ -11,6 +11,12 @@ import { StatusBadge } from "../status-badge";
 export function OrderBadges({ order }: { order: OrderSummary }) {
   return (
     <div className={directory.badges}>
+      {order.delivery?.method === "taxi" &&
+        (order.status === "new" ? (
+          <StatusBadge tone="new">{copy.taxiPriority}</StatusBadge>
+        ) : (
+          <strong>{copy.taxi}</strong>
+        ))}
       <StatusBadge kind="order" value={order.status}>
         {copy.statuses[order.status]}
       </StatusBadge>

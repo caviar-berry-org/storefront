@@ -315,24 +315,29 @@ export function OrderMail({ order }: { order: Operated }) {
             ["paid", copy.mailPaid],
             ["shipment", copy.mailShipment],
           ] as const
-        ).map(([kind, label]) => (
-          <StaffFact key={kind} label={label}>
-            {order.mail?.[kind] &&
-            copy.mailStates[
-              order.mail[kind] as keyof typeof copy.mailStates
-            ] ? (
-              <StatusBadge kind="mail" value={order.mail[kind]!}>
-                {
-                  copy.mailStates[
-                    order.mail[kind] as keyof typeof copy.mailStates
-                  ]
-                }
-              </StatusBadge>
-            ) : (
-              copy.none
-            )}
-          </StaffFact>
-        ))}
+        )
+          .filter(
+            ([kind]) =>
+              kind !== "shipment" || order.delivery?.method !== "taxi",
+          )
+          .map(([kind, label]) => (
+            <StaffFact key={kind} label={label}>
+              {order.mail?.[kind] &&
+              copy.mailStates[
+                order.mail[kind] as keyof typeof copy.mailStates
+              ] ? (
+                <StatusBadge kind="mail" value={order.mail[kind]!}>
+                  {
+                    copy.mailStates[
+                      order.mail[kind] as keyof typeof copy.mailStates
+                    ]
+                  }
+                </StatusBadge>
+              ) : (
+                copy.none
+              )}
+            </StaffFact>
+          ))}
       </StaffFacts>
       <div className={catalog.controls}>
         <button

@@ -58,6 +58,7 @@ function fixture(quantity = 2) {
   const stale: [string, unknown][] = [];
   const mocks = {
     "next/cache": {
+      unstable_cache: (fn: unknown) => fn,
       revalidateTag: (tag: string, profile: unknown) => {
         stale.push([tag, profile]);
       },
@@ -1842,19 +1843,40 @@ test("a repeated checkout returns the first order, dated before the repeat began
   assert.ok(another.createdAt >= fresh);
 });
 
-test("the storefront is refreshed only when a pack sells out or comes back", async () => {
-  const f = fixture();
-  const first = await f.creation.createOrder(f.input, randomUUID(), "test");
-  assert.deepEqual(f.stale, []);
-  const last = await f.creation.createOrder(f.input, randomUUID(), "test");
-  assert.deepEqual(f.stale, [["store-catalog-caviar", "max"]]);
-  await f.payment.ensureInvoice(first);
-  await f.payment.applyPayment(success(first), "webhook");
-  assert.equal(f.stale.length, 1);
-  await f.payment.ensureInvoice(last);
-  await f.payment.applyPayment(success(last, "expired"), "scheduled");
-  assert.equal(f.stale.length, 2);
-});
+for (const [enabled, now, profile] of [
+  [false, "2026-12-20T10:00:00Z", "max"],
+  [true, "2026-12-20T10:00:00Z", "max"],
+  [true, "2027-01-14T22:00:00Z", "max"],
+] as const) {
+  test(
+    "ordinary catalogue refresh without a published campaign, promo flag " +
+      enabled +
+      " at " +
+      now,
+    async (t) => {
+      t.mock.timers.enable({ apis: ["Date"], now: Date.parse(now) });
+      const previous = process.env;
+      process.env = { ...previous, PROMO_SETS_ENABLED: String(enabled) };
+      t.after(() => {
+        process.env = previous;
+      });
+      const f = fixture();
+      const first = await f.creation.createOrder(f.input, randomUUID(), "test");
+      assert.deepEqual(f.stale, []);
+      const last = await f.creation.createOrder(f.input, randomUUID(), "test");
+      assert.deepEqual(f.stale, [["store-catalog-caviar", profile]]);
+      await f.payment.ensureInvoice(first);
+      await f.payment.applyPayment(success(first), "webhook");
+      assert.equal(f.stale.length, 1);
+      await f.payment.ensureInvoice(last);
+      await f.payment.applyPayment(success(last, "expired"), "scheduled");
+      assert.deepEqual(f.stale, [
+        ["store-catalog-caviar", profile],
+        ["store-catalog-caviar", profile],
+      ]);
+    },
+  );
+}
 
 test("only the step between in stock and sold out counts as an availability change", () => {
   const stock = (quantity: number | null, reserved: number) => ({

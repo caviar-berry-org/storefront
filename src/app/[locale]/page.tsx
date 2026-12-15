@@ -2,6 +2,7 @@ import { getTranslator } from "@/i18n";
 import { isLocale } from "@/i18n/routing";
 import { notFound } from "next/navigation";
 import { HeroSection } from "@/components/sections/hero";
+import { PromoSection } from "@/components/sections/promo-sets";
 import { CatalogSection } from "@/components/sections/catalog";
 import { GiftsSection } from "@/components/sections/gifts";
 import { PartnersSection } from "@/components/sections/partners";
@@ -66,6 +67,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         <Section className="hero pt-[var(--hdr-h)]">
           <HeroSection locale={locale} />
         </Section>
+        <PromoSection locale={locale} />
         <Section id="ikra">
           <CatalogSection locale={locale} />
         </Section>

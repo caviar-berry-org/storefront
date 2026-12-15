@@ -1,3 +1,4 @@
+import { HeroCatalogLink } from "@/components/store/promo/hero-catalog-link";
 import { StorefrontLink } from "@/components/store/storefront-link";
 import { ui } from "@/components/ui/styles";
 import { SplitText } from "@/components/ui/typography";
@@ -46,7 +47,7 @@ export function HeroSection({ locale }: { locale: Locale }) {
                 <span className="max-[640px]:block">{t("hero.slogan2")}</span>
               </SplitText>
             </h1>
-            <StorefrontLink className={`b-link ${ui.bLink}`} section="ikra">
+            <HeroCatalogLink className={`b-link ${ui.bLink}`}>
               {t("about.link1")}
               <svg className="arr" viewBox="0 0 22 9" aria-hidden="true">
                 <path
@@ -55,7 +56,7 @@ export function HeroSection({ locale }: { locale: Locale }) {
                   stroke="currentColor"
                 ></path>
               </svg>
-            </StorefrontLink>
+            </HeroCatalogLink>
           </div>{" "}
           <StorefrontLink className={`b-link ${ui.bLink}`} section="about">
             {t("hero.link1")}

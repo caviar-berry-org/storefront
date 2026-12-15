@@ -28,6 +28,7 @@ export function InquiryForm({
   corporate = false,
   targetId,
   targetLabel,
+  promoVersion,
   variantId,
 }: {
   title: string;
@@ -37,6 +38,7 @@ export function InquiryForm({
   targetId?: string;
   targetLabel?: string;
   variantId?: string;
+  promoVersion?: string;
 }) {
   const t = useTranslator();
   const id = useId();
@@ -82,6 +84,7 @@ export function InquiryForm({
       title,
       {
         ...data,
+        promoVersion,
         contact: normalizeInquiryPhone(data.contact) ?? data.contact.trim(),
       },
       targetId,
@@ -101,7 +104,9 @@ export function InquiryForm({
       title={t("submission.title")}
       description={t(
         notify
-          ? "submission.notifyBody"
+          ? targetId?.startsWith("promo-sets/")
+            ? "promoSet.subscribed"
+            : "submission.notifyBody"
           : write
             ? "submission.writeBody"
             : "submission.giftBody",

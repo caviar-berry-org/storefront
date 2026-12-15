@@ -135,36 +135,68 @@
 }
 
 /* Name and line total lead; pack, batch and expiry recede behind them. */
-.lines li {
+.lines > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
+  overflow-wrap: anywhere;
 }
 
-.lines li > strong {
+.lines > li > strong {
   font-size: 1rem;
   font-weight: 700;
   white-space: nowrap;
 }
 
-.lines li > div > :is(a, strong) {
+.lines > li > div > :is(a, strong) {
   font-size: 0.96rem;
   font-weight: 650;
 }
 
-.lines li > div > a {
+.lines > li > div > a {
   color: var(--accent-ink);
 }
 
+.lines .muted strong {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.setContents {
+  composes: muted;
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
+
+.setContents ul {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+  list-style: disc;
+}
+
+.setContents li + li {
+  margin-top: 4px;
+}
+
+.packingHeading {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+}
+
+.packingHeading h3 {
+  margin: 0;
+}
+
 .events li:first-child,
-.lines li:first-child {
+.lines > li:first-child {
   border-top: 0;
   padding-top: 0;
 }
 
-.lines li,
+.lines > li,
 .totals div {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
   gap: 4px 12px;
   padding: 8px 0;
   border-top: 1px solid var(--border);
@@ -222,6 +254,12 @@
 .totals {
   max-width: 360px;
   margin: 0 0 0 auto;
+}
+
+.totals div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
 
 .totals dt,

@@ -1,3 +1,4 @@
+import { cartCampaign } from "@/lib/server/catalog/promo-sets";
 import { getTranslator } from "@/i18n";
 import {
   defaultLocale,
@@ -8,6 +9,7 @@ import {
 } from "@/i18n/routing";
 import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
+import { taxiDeliveryEnabled } from "@/lib/server/delivery/taxi";
 import { StoreProvider } from "@/components/store/store-provider";
 import { StoreOverlays } from "@/components/store/store-overlays";
 import { Header } from "@/components/store/header";
@@ -76,10 +78,11 @@ export default async function RootLayout({
   const { locale: segment } = await params;
   const locale = isLocale(segment) ? segment : defaultLocale;
   const t = getTranslator(locale);
-  const [products, gifts, offer] = await Promise.all([
+  const [products, gifts, offer, campaign] = await Promise.all([
     storefrontCaviar(locale),
     storefrontGifts(locale),
     storefrontPromotionSettings(),
+    cartCampaign(locale),
   ]);
   const analyticsPaths =
     site.production && site.url.origin === tracking.google.origin
@@ -125,6 +128,8 @@ export default async function RootLayout({
             </Suspense>
           )}
           <StoreProvider
+            taxiEnabled={taxiDeliveryEnabled()}
+            campaign={campaign}
             products={products}
             gifts={gifts}
             preserveUnknown={managedCatalogEnabled()}

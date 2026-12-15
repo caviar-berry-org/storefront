@@ -186,6 +186,7 @@ test("public inquiry route rejects bots and invalid fields; only persisted reque
     [resolve("src/lib/server/inquiry-submission.ts")]: {
       InquiryLimit,
       InquiryConflict,
+      InquirySelectionUnavailable: class extends Error {},
       saveInquiry: async (
         _input: unknown,
         _requestId: string,
@@ -235,4 +236,80 @@ test("public inquiry route rejects bots and invalid fields; only persisted reque
   fail = true;
   assert.equal((await send(request)).status, 503);
   assert.equal(saved, 1);
+});
+
+test("promo inquiries bind the authoritative set, preserve retries and reject stale or fabricated requests", async () => {
+  const f = fixture();
+  let available = 0,
+    offline = false;
+  const { POST } = serverModule<
+    typeof import("../../src/app/api/inquiries/route.ts")
+  >("src/app/api/inquiries/route.ts", {
+    ...f.mocks,
+    "next/server": { after: () => assert.fail("notification on subscription") },
+    "next/headers": { cookies: async () => ({ get: () => undefined }) },
+    [resolve("src/lib/server/catalog/promo-sets.ts")]: {
+      transactionalPromoOffer: async () => ({ id: "campaign" }),
+      freshPromoSets: async () => {
+        if (offline) throw Error("offline");
+        return [
+          {
+            id: "good-company",
+            version: "v1",
+            stockQuantity: available,
+            name: "Для міцної компанії",
+          },
+        ];
+      },
+    },
+  });
+  const id = "ba4af8ee-8cc1-4247-8839-520500a5efec";
+  const send = (patch: Record<string, unknown> = {}) =>
+    POST(
+      new Request("http://localhost:3000/api/inquiries", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "http://localhost:3000",
+          "Idempotency-Key": id,
+          "X-Storefront-Locale": "en",
+          "x-forwarded-for": "192.0.2.10",
+        },
+        body: JSON.stringify({
+          ...request,
+          kind: "notify",
+          subject: "untrusted",
+          targetId: "promo-sets/good-company",
+          promoVersion: "v1",
+          ...patch,
+        }),
+      }),
+    );
+  assert.equal((await send({ promoVersion: "v0" })).status, 409);
+  assert.equal((await send({ promoVersion: undefined })).status, 409);
+  assert.equal((await send({ targetId: "promo-sets/hidden" })).status, 409);
+  assert.equal((await send({ variantId: "trout-200" })).status, 409);
+  assert.equal((await send({ targetId: "promo-sets/../wrong" })).status, 409);
+  available = 1;
+  assert.equal((await (await send()).json()).code, "PRODUCT_AVAILABLE");
+  assert.equal(f.rows.size, 0);
+  available = 0;
+  assert.equal((await send()).status, 200);
+  assert.equal((await send()).status, 200);
+  assert.equal((await send({ name: "Another name" })).status, 409);
+  const record = f.rows.get("inquiries/" + id);
+  assert.equal(record?.subject, "Для міцної компанії");
+  assert.equal(record?.promoVersion, "v1");
+  assert.equal(record?.locale, "en");
+  assert.equal(record?.marketingConsent, false);
+  assert.equal(
+    [...f.rows.keys()].filter((k) => k.includes("/activity/")).length,
+    1,
+  );
+  assert.equal(
+    [...f.rows.keys()].filter((k) => k.startsWith("mailJobs/")).length,
+    0,
+  );
+  offline = true;
+  assert.equal((await send()).status, 503);
 });

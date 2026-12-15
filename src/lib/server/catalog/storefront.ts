@@ -9,6 +9,7 @@ import {
   giftView,
   productView,
   type CatalogKind,
+  type PublishedCatalogKind,
   type CatalogData,
 } from "@/domain/managed-catalog";
 import { kyivDate } from "@/domain/inquiry";
@@ -120,6 +121,6 @@ export async function publishedGiftExists(id: string) {
   return (await publicCollection("gift-sets").doc(id).get()).exists;
 }
 
-export function refreshCatalog(kind: CatalogKind) {
+export function refreshCatalog(kind: PublishedCatalogKind) {
   updateTag(tag(kind));
 }
