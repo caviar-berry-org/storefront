@@ -22,6 +22,8 @@ import staffStyles from "@/components/staff/staff.module.css";
 import { staffCopy } from "@/i18n/staff-uk";
 import { catalogStaffCopy as copy } from "@/i18n/catalog-staff-uk";
 import { catalogStaff } from "@/lib/server/catalog/access";
+import { readPromoEditorSets } from "@/lib/server/catalog/promo-editor";
+import { promoStaffCopy } from "@/i18n/promo-staff-uk";
 import { requireStaffSession } from "@/lib/server/staff-session";
 import {
   readCatalogPackChoices,
@@ -64,10 +66,15 @@ export async function ProductsPage({
   if (!(await catalogStaff())) return <p role="alert">{copy.errors.denied}</p>;
   const query = await searchParams;
   if (kind === "archive") {
-    const archiveKind = query.kind === "gift-sets" ? "gift-sets" : "caviar";
-    const initial = await readCatalogPage(archiveKind, null, true).catch(
-      () => null,
-    );
+    const archiveKind =
+      query.kind === "gift-sets" || query.kind === "promo-sets"
+        ? query.kind
+        : "caviar";
+    const initial = await (
+      archiveKind === "promo-sets"
+        ? readPromoEditorSets(null, true)
+        : readCatalogPage(archiveKind, null, true)
+    ).catch(() => null);
     return (
       <>
         <StaffHeading title={staffCopy.sections.products} />
@@ -99,6 +106,13 @@ export async function ProductsPage({
             aria-current={archiveKind === "gift-sets" ? "page" : undefined}
           >
             {staffCopy.sections.giftSets}
+          </AdminLink>
+          <AdminLink
+            className={styles.button}
+            href="/admin/products/archive?kind=promo-sets"
+            aria-current={archiveKind === "promo-sets" ? "page" : undefined}
+          >
+            {promoStaffCopy.title}
           </AdminLink>
         </nav>
         <CatalogList

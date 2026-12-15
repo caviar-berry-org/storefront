@@ -5,6 +5,7 @@ import {
   christmasCampaign,
   christmasSets,
 } from "../../src/content/christmas-sets.ts";
+import { orderCollectionPath } from "../../src/domain/orders.ts";
 import { promoCapacity } from "../../src/domain/promo-sets.ts";
 import {
   catalogCollections,
@@ -20,6 +21,10 @@ function fixture() {
   const mocks = {
     [resolve("src/lib/server/firestore.ts")]: {
       firebaseAdminDatabase: () => database.db,
+    },
+    [resolve("src/lib/server/orders/storage.ts")]: {
+      orderCollection: () =>
+        database.db.collection(orderCollectionPath("development")),
     },
     "next/cache": { unstable_cache: (method: unknown) => method },
   };
@@ -200,4 +205,50 @@ test("a failed save preserves the published revision, references and audit", asy
     ),
   );
   assert.deepEqual(rows, previous);
+});
+
+test("archiving a legacy offer preserves its rank and deletion protects orders before and after history markers", async () => {
+  const { editor, rows } = fixture();
+  const offer = christmasSets[0]!;
+  const { id, rank, data } = offer;
+  const { records, published } = catalogCollections["promo-sets"];
+  const record = `${records}/${id}`;
+  const projection = `${published}/${id}`;
+  const pack = `${catalogSupport.packReferences}/${data.items[0]!.variantId}`;
+  const history = `${catalogSupport.historicalReferences}/promo-sets-${id}`;
+  const order = `${orderCollectionPath("development")}/legacy-order`;
+  rows.set(record, { ...offer });
+  rows.set(projection, { ...offer });
+  rows.set(pack, { count: 2 });
+
+  await editor.changePromoEditorVisibility(id, 0, "hide", "alice");
+  assert.equal(rows.has(projection), false);
+  assert.equal(rows.get(record)?.archived, true);
+  assert.equal(rows.get(pack)?.count, 3);
+  await assert.rejects(
+    editor.changePromoEditorVisibility(id, 0, "restore", "bob"),
+  );
+  await editor.changePromoEditorVisibility(id, 1, "restore", "alice");
+  assert.equal(rows.get(projection)?.published, true);
+  assert.equal(rows.get(record)?.rank, rank);
+
+  rows.set(order, { lines: [{ kind: "promo-sets", productId: id }] });
+  await assert.rejects(
+    editor.changePromoEditorVisibility(id, 2, "delete", "alice"),
+    /linked: history/,
+  );
+  rows.delete(order);
+  rows.set(history, { orders: true });
+  await assert.rejects(
+    editor.changePromoEditorVisibility(id, 2, "delete", "alice"),
+    /linked: history/,
+  );
+  assert.equal(rows.get(pack)?.count, 3);
+  assert.equal(rows.get(projection)?.published, true);
+
+  rows.delete(history);
+  await editor.changePromoEditorVisibility(id, 2, "delete", "alice");
+  assert.equal(rows.has(record), false);
+  assert.equal(rows.has(projection), false);
+  assert.equal(rows.get(pack)?.count, 2);
 });

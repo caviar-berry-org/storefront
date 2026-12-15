@@ -11,6 +11,7 @@ import {
 } from "../helpers/promo-checkout.ts";
 import { serverModule } from "../helpers/server-module.ts";
 import type { initialCaviar } from "../../src/lib/catalog-fixtures.ts";
+import { catalogSupport } from "../../src/lib/catalog-collections.ts";
 import { invoiceBasket } from "../../src/domain/payment.ts";
 import { promotionCampaign } from "../../src/domain/promotion.ts";
 import type { Order } from "../../src/domain/orders.ts";
@@ -31,6 +32,13 @@ test("the set and loose jars share one reservation and one payment", async (t) =
   const f = fixture();
   const order = await f.payment.ensureInvoice(await f.create());
   assert.equal(order.lines.length, 3);
+  for (const line of order.lines.filter((line) => line.kind === "promo-sets"))
+    assert.equal(
+      f.rows.get(
+        `${catalogSupport.historicalReferences}/promo-sets-${line.productId}`,
+      )?.orders,
+      true,
+    );
   assert.equal(f.stock().reserved, 3);
   assert.equal(f.stock("trout-200").reserved, 3);
   assert.deepEqual(f.jobs(), []);

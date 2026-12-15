@@ -96,6 +96,8 @@ export type CatalogListEntry = Pick<
   image: string;
   alt: string;
   subtitle: string;
+  buildable?: number;
+  imageSrcSet?: string;
 };
 export type CatalogPage = {
   rows: CatalogListEntry[];

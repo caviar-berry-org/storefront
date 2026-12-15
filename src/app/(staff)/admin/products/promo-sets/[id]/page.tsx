@@ -19,16 +19,27 @@ const root = "/admin/products/promo-sets";
 
 export default async function PromoEditorPage({
   params,
+  searchParams,
 }: PageProps<"/admin/products/promo-sets/[id]">) {
   await requireStaffSession();
   if (!(await catalogStaff()))
     return <p role="alert">{catalog.errors.denied}</p>;
   const { id } = await params;
   if (!validCatalogId(id)) notFound();
-  const back = { href: root, label: catalog.back };
+  const { from } = await searchParams;
+  const back = {
+    href:
+      from === "archive" && id !== "new" && id !== "campaign"
+        ? "/admin/products/archive?kind=promo-sets"
+        : root,
+    label: catalog.back,
+  };
   const retry = (
     <StaffNotice message={catalog.errors.unavailable} guidance="retry">
-      <a className={styles.button} href={root + "/" + id}>
+      <a
+        className={styles.button}
+        href={`${root}/${id}${from === "archive" ? "?from=archive" : ""}`}
+      >
         Повторити
       </a>
     </StaffNotice>
@@ -59,7 +70,11 @@ export default async function PromoEditorPage({
   if (id !== "new" && !record) notFound();
   return (
     <StaffRecord back={back} title={record?.data.name.ua ?? copy.add}>
-      <PromoEditor record={record ?? undefined} packs={packs} back={root} />
+      <PromoEditor
+        record={record ?? undefined}
+        packs={packs}
+        back={back.href}
+      />
     </StaffRecord>
   );
 }

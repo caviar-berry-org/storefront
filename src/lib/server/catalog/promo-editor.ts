@@ -3,14 +3,26 @@ import "server-only";
 import { FieldPath } from "firebase-admin/firestore";
 
 import { christmasCampaign } from "@/content/christmas-sets";
-import { matchesProfile } from "@/content/promo-profiles";
+import {
+  matchesProfile,
+  promoServingPhotoWidths,
+} from "@/content/promo-profiles";
 import { kyivDate } from "@/domain/inquiry";
 import {
+  catalogPageSize,
   productView,
+  type CatalogPage,
   type CatalogCursor,
   type CatalogRecord,
 } from "@/domain/managed-catalog";
-import { projectPromoSet, type PromoSetRecord } from "@/domain/promo-sets";
+import {
+  projectPromoSet,
+  promoCapacity,
+  type PromoSetRecord,
+} from "@/domain/promo-sets";
+import { formatMoney } from "@/lib/format-money";
+import { orderCollection } from "../orders/storage";
+import type { Order } from "@/domain/orders";
 import {
   catalogCollections,
   catalogSupport,
@@ -18,7 +30,7 @@ import {
 } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { CatalogFieldError } from "./form-fields";
-import { CatalogConflict } from "./mutation-errors";
+import { CatalogConflict, CatalogLinked } from "./mutation-errors";
 import { readManagedPromoCampaign } from "./promo-campaign";
 import { promoCampaignInput, promoOfferInput } from "./promo-form";
 import {
@@ -89,35 +101,75 @@ export async function readPromoEditorSet(id: string) {
   );
 }
 
-export async function readPromoEditorSets(cursor?: CatalogCursor) {
-  const size = 12;
+export async function readPromoEditorSets(
+  cursor: CatalogCursor | null = null,
+  archived = false,
+): Promise<CatalogPage> {
   const ordered = firebaseAdminDatabase()
     .collection(paths.records)
     .orderBy("rank")
-    .orderBy(FieldPath.documentId());
-  const rows = await (
-    cursor ? ordered.startAfter(cursor.rank, cursor.id) : ordered
-  )
+    .orderBy(FieldPath.documentId())
     .select(
       "data.name",
       "data.priceMinor",
       "data.items",
+      "data.gallery",
       "published",
       "everPublished",
       "archived",
       "rank",
       "revision",
     )
-    .limit(size + 1)
-    .get();
-  const records = rows.docs.slice(0, size).flatMap((doc) => {
-    const row = offerRecord(doc);
-    return row ? [row] : [];
+    .limit(catalogPageSize + 1);
+  const records: CatalogRecord<"promo-sets">[] = [];
+  let after = cursor;
+  while (records.length <= catalogPageSize) {
+    const page = await (
+      after ? ordered.startAfter(after.rank, after.id) : ordered
+    ).get();
+    for (const doc of page.docs) {
+      const row = offerRecord(doc);
+      if (row && (row.everPublished && !row.published) === archived)
+        records.push(row);
+    }
+    const last = page.docs.at(-1);
+    if (!last || page.size <= catalogPageSize) break;
+    after = { rank: last.get("rank") as number, id: last.id };
+  }
+  const available = new Map(
+    !archived && records.length
+      ? (await readPromoEditorInventory()).map((pack) => [
+          pack.id,
+          pack.available,
+        ])
+      : [],
+  );
+  const rows = records.slice(0, catalogPageSize).map(({ data, ...row }) => {
+    const photo = data.gallery?.find(
+      ({ key, src }) => src || Object.hasOwn(promoServingPhotoWidths, key),
+    );
+    const key = photo?.key as keyof typeof promoServingPhotoWidths;
+    const widths = photo?.src ? undefined : promoServingPhotoWidths[key];
+    const base = `/assets/img/promo-sets/${key}`;
+    return {
+      ...row,
+      title: data.name.ua,
+      subtitle: formatMoney(data.priceMinor, "ua"),
+      image: photo?.src ?? (widths ? `${base}-1450.webp` : ""),
+      ...(widths && {
+        imageSrcSet: `${base}-206.webp ${widths[0]}w, ${base}-1450.webp ${widths[1]}w`,
+      }),
+      alt: photo?.alt.ua ?? "",
+      ...(!archived && { buildable: promoCapacity(data.items, available) }),
+    };
   });
-  const last = records.at(-1);
+  const last = rows.at(-1);
   return {
-    records,
-    next: last && rows.size > size ? { rank: last.rank, id: last.id } : null,
+    rows,
+    next:
+      last && records.length > catalogPageSize
+        ? { rank: last.rank, id: last.id }
+        : null,
   };
 }
 
@@ -174,34 +226,9 @@ export async function savePromoEditorSet(
       revision: revision + 1,
     };
 
-    if (published) {
-      if (!ids.length) throw new CatalogFieldError("itemCount");
-      if (!data.gallery.length) throw new CatalogFieldError("photoCount");
-      const view = projectPromoSet(record, products, "ua");
-      if (!view || !matchesProfile(view))
-        throw new CatalogFieldError("profileId");
-      if (data.profileId && !view.profileId)
-        throw new CatalogFieldError("profileId");
-    }
-    const before = previous?.revision
-      ? previous.data.items.map((item) => item.variantId)
-      : [];
-    const changed = [...new Set([...ids, ...before])].filter(
-      (key) => ids.includes(key) !== before.includes(key),
-    );
-    const refs = changed.map((key) =>
-      db.collection(packReferencesCollection).doc(key),
-    );
-    const counters = refs.length ? await tx.getAll(...refs) : [];
+    if (published) validatePublication(record, products);
+    await updatePackReferences(db, tx, previous, ids);
     if (next) tx.set(next.sequence, { rank: next.rank });
-    counters.forEach((counter, index) => {
-      const delta = ids.includes(changed[index]!) ? 1 : -1;
-      tx.set(
-        counter.ref,
-        { count: Math.max(0, Number(counter.get("count") ?? 0) + delta) },
-        { merge: true },
-      );
-    });
     writeCatalogRecord(tx, db, kind, record);
     tx.create(db.collection(catalogSupport.audit).doc(), {
       kind,
@@ -218,6 +245,101 @@ export async function savePromoEditorSet(
       revision: record.revision,
     });
   });
+}
+
+export async function changePromoEditorVisibility(
+  id: string,
+  revision: number,
+  operation: "hide" | "restore" | "delete",
+  staffId: string,
+) {
+  const db = firebaseAdminDatabase();
+  const ref = db.collection(paths.records).doc(id);
+  await db.runTransaction(async (tx) => {
+    const current = offerRecord(await tx.get(ref));
+    if (!current || current.revision !== revision) throw new CatalogConflict();
+
+    if (operation === "delete") {
+      const history = await tx.get(
+        db.collection(catalogSupport.historicalReferences).doc(`${kind}-${id}`),
+      );
+      if (history.exists) throw new CatalogLinked("history");
+      if (current.everPublished) {
+        const orders = await tx.get(orderCollection(db).select("lines"));
+        if (
+          orders.docs.some((doc) =>
+            (doc.get("lines") as Order["lines"] | undefined)?.some(
+              (line) => line.kind === kind && line.productId === id,
+            ),
+          )
+        )
+          throw new CatalogLinked("history");
+      }
+      await updatePackReferences(db, tx, current, []);
+      tx.delete(ref);
+      tx.delete(db.collection(paths.published).doc(id));
+    } else {
+      const published = operation === "restore";
+      if (published === current.published) throw new CatalogConflict();
+      const record = {
+        ...current,
+        published,
+        everPublished: current.everPublished || published,
+        revision: revision + 1,
+      };
+      const ids = current.data.items.map((item) => item.variantId);
+      if (published)
+        validatePublication(record, await readPromoPacks(db, tx, ids));
+      await updatePackReferences(db, tx, current, ids);
+      writeCatalogRecord(tx, db, kind, record);
+    }
+    tx.create(db.collection(catalogSupport.audit).doc(), {
+      kind,
+      recordId: id,
+      staffId,
+      action: operation,
+      at: Date.now(),
+      revision: revision + 1,
+    });
+  });
+}
+
+function validatePublication(
+  record: CatalogRecord<"promo-sets">,
+  products: Awaited<ReturnType<typeof readPromoPacks>>,
+) {
+  const { data } = record;
+  if (!data.items.length) throw new CatalogFieldError("itemCount");
+  if (!data.gallery.length) throw new CatalogFieldError("photoCount");
+  const view = projectPromoSet(record, products, "ua");
+  if (!view || !matchesProfile(view) || (data.profileId && !view.profileId))
+    throw new CatalogFieldError("profileId");
+}
+
+async function updatePackReferences(
+  db: FirebaseFirestore.Firestore,
+  tx: FirebaseFirestore.Transaction,
+  previous: CatalogRecord<"promo-sets"> | null,
+  ids: string[],
+) {
+  const before = previous?.revision
+    ? previous.data.items.map((item) => item.variantId)
+    : [];
+  const changed = [...new Set([...ids, ...before])].filter(
+    (key) => ids.includes(key) !== before.includes(key),
+  );
+  if (!changed.length) return;
+  const counters = await tx.getAll(
+    ...changed.map((key) => db.collection(packReferencesCollection).doc(key)),
+  );
+  for (const counter of counters) {
+    const delta = ids.includes(counter.id) ? 1 : -1;
+    tx.set(
+      counter.ref,
+      { count: Math.max(0, Number(counter.get("count") ?? 0) + delta) },
+      { merge: true },
+    );
+  }
 }
 
 async function readPromoPacks(

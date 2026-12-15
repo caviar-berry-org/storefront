@@ -315,6 +315,16 @@ export async function createOrder(
           ) - Math.round((eligibleBefore * order.promotion.percent) / 100);
         eligibleBefore += gross;
       }
+    for (const line of order.lines) {
+      if (line.kind === "promo-sets")
+        tx.set(
+          db
+            .collection(catalogSupport.historicalReferences)
+            .doc(`promo-sets-${line.productId}`),
+          { orders: true },
+          { merge: true },
+        );
+    }
     const stockLines = orderStockLines(order);
     for (const record of currentRecords) {
       for (const line of stockLines.filter(

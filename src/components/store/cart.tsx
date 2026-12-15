@@ -308,7 +308,7 @@ export function Cart() {
           <CartTotals />
           {hasSets && summary.setsPreviewOnly && (
             <p className="cart-line-feedback" role="status">
-              {t("cart.setPreview")}
+              {t(hasJars ? "cart.setPreview" : "cart.setPreviewOnly")}
             </p>
           )}
           {summary.overLimit && (

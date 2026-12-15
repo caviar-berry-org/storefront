@@ -533,5 +533,6 @@
   "promoSet.changed": "The offer has changed. Refresh the page.",
   "cart.setPromoRule": "Promo codes do not apply to promotional sets.",
   "cart.setPreview": "Remove the sets from your cart to order the other items.",
+  "cart.setPreviewOnly": "Checkout is currently unavailable for promotional sets.",
   "cart.reviewStock": "Check the availability of the items in your cart."
 }

@@ -9,6 +9,7 @@ import {
   validCatalogId,
   type CatalogCursor,
   type CatalogKind,
+  type PublishedCatalogKind,
   type Stock,
 } from "@/domain/managed-catalog";
 import { catalogStaff } from "@/lib/server/catalog/access";
@@ -17,6 +18,7 @@ import {
   readCatalogPage,
   readInventoryPage,
 } from "@/lib/server/catalog/queries";
+import { readPromoEditorSets } from "@/lib/server/catalog/promo-editor";
 import { refreshCatalog } from "@/lib/server/catalog/storefront";
 import { saveCatalogRecord } from "@/lib/server/catalog/save-record";
 import { writeCatalogVisibility } from "@/lib/server/catalog/visibility";
@@ -50,7 +52,7 @@ function validCursor(cursor: CatalogCursor | null) {
 }
 
 export async function catalogPageAction(
-  kind: CatalogKind | "inventory",
+  kind: PublishedCatalogKind | "inventory",
   cursor: CatalogCursor | null,
   archived = false,
 ) {
@@ -61,6 +63,8 @@ export async function catalogPageAction(
   )
     return null;
   try {
+    if (kind === "promo-sets")
+      return await readPromoEditorSets(cursor, archived);
     if (kind === "inventory") return await readInventoryPage(cursor);
     return catalogKinds.includes(kind)
       ? await readCatalogPage(kind, cursor, archived)

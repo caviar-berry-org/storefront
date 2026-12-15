@@ -627,6 +627,40 @@ test("promo card angles respect manual focus, scroll hysteresis and reduced moti
 
 for (const locale of ["ua", "en"] as const) {
   test(
+    "a preview-only set explains why checkout is disabled in " + locale,
+    async ({ page, request }) => {
+      test.skip(!preview, "Requires the isolated seasonal catalogue");
+      const status = await request.get(
+        "/api/promo-sets/status?locale=" + locale,
+      );
+      const { campaign } = await status.json();
+      expect(campaign.checkout).toBe(false);
+      const { variantId, version, priceMinor } = campaign.sets[0];
+      await page.addInitScript(
+        (line) => {
+          sessionStorage.setItem("ucb-loaded", "1");
+          sessionStorage.setItem("ucb-pop", "1");
+          localStorage.setItem("ucb-cart-v1", JSON.stringify([line]));
+        },
+        { variantId, version, priceMinor, quantity: 1 },
+      );
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/" + locale);
+      await page
+        .locator("#hdr")
+        .getByRole("button", { name: /Кошик|Cart|Bag|Basket/i })
+        .click();
+      const cart = page.locator("#cart");
+      await expect(cart.locator(".cart-foot > button")).toBeDisabled();
+      await expect(cart.locator(".cart-foot > .cart-line-feedback")).toHaveText(
+        locale === "ua"
+          ? "Оформлення акційних наборів зараз недоступне."
+          : "Checkout is currently unavailable for promotional sets.",
+      );
+    },
+  );
+
+  test(
     "an outdated set keeps its own cart row and never clears the individual jar in " +
       locale,
     async ({ page }) => {

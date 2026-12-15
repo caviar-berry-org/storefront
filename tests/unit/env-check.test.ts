@@ -9,7 +9,7 @@ const script = resolve("scripts/check-env.ts");
 const message = "SMTP_HOST must be the mail hostname";
 
 /** Runs the real CLI against a synthetic .env.local, never the developer's own. */
-function checkLocal(overrides: Record<string, string>) {
+function checkLocal(overrides: Record<string, string>, development = "") {
   const env: Record<string, string> = {
     APP_ENV: "development",
     SITE_URL: "http://localhost:3000",
@@ -22,6 +22,8 @@ function checkLocal(overrides: Record<string, string>) {
     ...overrides,
   };
   const directory = mkdtempSync(join(tmpdir(), "env-check-"));
+  if (development)
+    writeFileSync(join(directory, ".env.development.local"), development);
   writeFileSync(
     join(directory, ".env.local"),
     Object.entries(env)
@@ -31,6 +33,7 @@ function checkLocal(overrides: Record<string, string>) {
   try {
     execFileSync(process.execPath, [script], {
       cwd: directory,
+      env: { NODE_ENV: "development" },
       encoding: "utf8",
       stdio: "pipe",
     });
@@ -40,6 +43,15 @@ function checkLocal(overrides: Record<string, string>) {
     return (error as { stderr?: string }).stderr ?? "";
   }
 }
+
+test("local checks report fixture-only sets and validate next dev overrides", () => {
+  const result = checkLocal(
+    { PROMO_SETS_LOCAL_CATALOG: "false", TAXI_DELIVERY_ENABLED: "true" },
+    "PROMO_SETS_ENABLED=true\nPROMO_SETS_LOCAL_CATALOG=true\nTAXI_DELIVERY_ENABLED=typo",
+  );
+  assert.match(result, /PROMO_SETS_LOCAL_CATALOG.*checkout/);
+  assert.match(result, /TAXI_DELIVERY_ENABLED must be true or false/);
+});
 
 test("the site domain is refused as an SMTP host in development too", () => {
   // The apex points at the site host, so DEV mail dies exactly as production

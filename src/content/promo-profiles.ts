@@ -86,6 +86,20 @@ export const promoServingPhotos = [
   "serving-8",
   "serving-9",
 ] as const;
+export const promoServingPhotoWidths = {
+  "serving-0": [137, 966],
+  "serving-11": [137, 967],
+  "serving-13": [131, 921],
+  "serving-18": [137, 967],
+  "serving-19": [206, 1450],
+  "serving-2": [206, 1450],
+  "serving-8": [137, 966],
+  "serving-9": [137, 966],
+} satisfies Record<
+  (typeof promoServingPhotos)[number],
+  readonly [number, number]
+>;
+
 const photos = new Set<string>(["profile", "top", ...promoServingPhotos]);
 
 export function matchesProfile(set: PromoSetView) {

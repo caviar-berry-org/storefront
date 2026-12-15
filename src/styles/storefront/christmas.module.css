@@ -35,6 +35,11 @@
   gap: 24px;
   margin-bottom: 3.3vh;
 }
+.intro > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .intro h2 {
   overflow-wrap: anywhere;
   font: 400 clamp(38px, 4vw, 70px)/1 var(--b-cond);
@@ -255,6 +260,7 @@
 }
 .gift,
 .ready {
+  overflow-wrap: anywhere;
   margin-top: 7px;
   font-size: clamp(12.5px, 0.91vw, 15px);
   color: var(--accent);

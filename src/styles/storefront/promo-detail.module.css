@@ -7,7 +7,7 @@
 }
 .nav {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   min-height: 76px;
@@ -15,6 +15,9 @@
   border-bottom: 1px dotted var(--line);
 }
 .nav a {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   justify-self: start;
   color: var(--b-ink);
 }

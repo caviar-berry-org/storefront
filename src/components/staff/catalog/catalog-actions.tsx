@@ -2,7 +2,12 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { changeCatalogVisibility } from "@/app/(staff)/admin/products/actions";
-import type { CatalogKind, CatalogListEntry } from "@/domain/managed-catalog";
+import { changePromoSetVisibilityAction } from "@/app/(staff)/admin/products/promo-sets/actions";
+import { promoStaffCopy as promo } from "@/i18n/promo-staff-uk";
+import type {
+  PublishedCatalogKind,
+  CatalogListEntry,
+} from "@/domain/managed-catalog";
 import { catalogStaffCopy as copy } from "@/i18n/catalog-staff-uk";
 import { AdminLink } from "../admin-link";
 import { StaffConfirm } from "../staff-confirm";
@@ -32,7 +37,7 @@ export function CatalogActions({
   archived,
 }: {
   record: CatalogListEntry;
-  kind: CatalogKind;
+  kind: PublishedCatalogKind;
   title: string;
   archived: boolean;
   reload: () => Promise<void>;
@@ -54,12 +59,19 @@ export function CatalogActions({
     setBusy(true);
     setError(null);
     try {
-      const result = await changeCatalogVisibility(
-        kind,
-        record.id,
-        record.revision,
-        operation,
-      );
+      const result =
+        kind === "promo-sets"
+          ? await changePromoSetVisibilityAction(
+              record.id,
+              record.revision,
+              operation,
+            )
+          : await changeCatalogVisibility(
+              kind,
+              record.id,
+              record.revision,
+              operation,
+            );
       if ("error" in result) return setError(result.error);
       setOperation(null);
       await reload();
@@ -106,7 +118,13 @@ export function CatalogActions({
       <StaffConfirm
         open={operation !== null}
         title={title}
-        body={operation ? copy.confirmation[operation] : ""}
+        body={
+          operation === "restore" && kind === "promo-sets"
+            ? promo.restoreBody
+            : operation
+              ? copy.confirmation[operation]
+              : ""
+        }
         confirmLabel={
           operation === "restore"
             ? restoreLabel
@@ -119,7 +137,12 @@ export function CatalogActions({
         error={
           error
             ? {
-                message: copy.errors[error],
+                message:
+                  kind === "promo-sets" &&
+                  operation === "restore" &&
+                  error === "invalid"
+                    ? promo.restoreInvalid
+                    : copy.errors[error],
                 technical: error === "unavailable",
                 // Stock is the one blocker staff can clear themselves, so the
                 // refusal carries the way there instead of only naming it.

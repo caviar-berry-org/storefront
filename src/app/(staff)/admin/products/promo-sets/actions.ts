@@ -10,6 +10,7 @@ import {
   type CatalogMutationResult,
 } from "@/lib/server/catalog/mutation-errors";
 import {
+  changePromoEditorVisibility,
   savePromoCampaign,
   savePromoEditorSet,
 } from "@/lib/server/catalog/promo-editor";
@@ -24,6 +25,7 @@ function validRevision(revision: number) {
 function refreshPromoSets() {
   refreshCatalog("promo-sets");
   revalidatePath(root);
+  revalidatePath("/admin/products/archive");
   revalidatePath(root + "/[id]", "page");
   revalidatePath("/[locale]", "layout");
   after(async () => {
@@ -70,4 +72,26 @@ export async function savePromoSetAction(
   }
   refreshPromoSets();
   return { id: recordId };
+}
+
+export async function changePromoSetVisibilityAction(
+  id: string,
+  revision: number,
+  operation: "hide" | "restore" | "delete",
+): Promise<CatalogMutationResult> {
+  const staff = await catalogStaff();
+  if (!staff) return { error: "denied" };
+  if (
+    !validCatalogId(id) ||
+    !validRevision(revision) ||
+    !["hide", "restore", "delete"].includes(operation)
+  )
+    return { error: "invalid" };
+  try {
+    await changePromoEditorVisibility(id, revision, operation, staff.uid);
+  } catch (error) {
+    return knownCatalogError(error) ?? { error: "unavailable" };
+  }
+  refreshPromoSets();
+  return { id };
 }
