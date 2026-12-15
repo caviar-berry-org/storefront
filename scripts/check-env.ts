@@ -118,8 +118,21 @@ function checkEnvironment(
     if (env[key] && !["true", "false"].includes(env[key]))
       issues.push(`${key} must be true or false.`);
   }
+  if (
+    production &&
+    env.PROMO_SETS_ENABLED === "true" &&
+    (env.CATALOG_SOURCE !== "firestore" ||
+      env.FIREBASE_PROJECT_ID !== "caviar-berry-prod")
+  )
+    issues.push(
+      "Production promo sets require CATALOG_SOURCE=firestore and FIREBASE_PROJECT_ID=caviar-berry-prod.",
+    );
   if (!production) {
     const promo = env.PROMO_SETS_ENABLED === "true";
+    if (promo && projectId === "caviar-berry-prod")
+      issues.push(
+        "Development promo sets cannot use the production catalogue.",
+      );
     const fixtures = !env.VERCEL && env.PROMO_SETS_LOCAL_CATALOG === "true";
     const managed = env.CATALOG_SOURCE === "firestore" && !fixtures;
     if (promo && fixtures)

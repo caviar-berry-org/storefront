@@ -148,15 +148,17 @@ test("one jar below a shared pack threshold sells out a set while loose stock re
   assert.deepEqual(views(christmasSets, "ua", missing), []);
 });
 
-test("flag, time and DEV guard every read including direct lookup, outages never substitute fixtures", async (t) => {
+test("flag, catalogue and time guard every read, outages never substitute fixtures", async (t) => {
   const start = Date.parse("2026-12-14T12:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now: start });
-  const prior = { ...process.env };
+  const prior = process.env;
+  process.env = {
+    ...prior,
+    FIREBASE_PROJECT_ID: "caviar-berry-dev",
+    PROMO_SETS_LOCAL_CATALOG: "false",
+  };
   t.after(() => {
-    for (const key of ["APP_ENV", "PROMO_SETS_ENABLED", "CATALOG_SOURCE"]) {
-      if (prior[key] === undefined) delete process.env[key];
-      else process.env[key] = prior[key];
-    }
+    process.env = prior;
   });
   process.env.APP_ENV = "development";
   process.env.CATALOG_SOURCE = "firestore";
@@ -203,8 +205,21 @@ test("flag, time and DEV guard every read including direct lookup, outages never
   assert.equal(await api.storefrontPromoSet("en", "big-boss"), undefined);
   process.env.PROMO_SETS_ENABLED = "true";
   process.env.APP_ENV = "production";
+  process.env.VERCEL_ENV = "production";
   assert.deepEqual((await api.storefrontPromoCampaign("ua"))?.sets ?? [], []);
+  process.env.FIREBASE_PROJECT_ID = "caviar-berry-prod";
+  process.env.CATALOG_SOURCE = "";
+  assert.equal(await api.storefrontPromoSet("ua", "christmas"), undefined);
+  process.env.CATALOG_SOURCE = "firestore";
+  process.env.VERCEL_ENV = "preview";
+  assert.equal(await api.cartCampaign("ua"), undefined);
   process.env.APP_ENV = "development";
+  assert.equal(await api.cartCampaign("ua"), undefined);
+  process.env.APP_ENV = "production";
+  process.env.VERCEL_ENV = "production";
+  delete process.env.PROMO_SETS_ENABLED;
+  assert.equal(await api.storefrontPromoCampaign("ua"), null);
+  process.env.PROMO_SETS_ENABLED = "true";
   t.mock.timers.setTime(Date.parse("2027-01-14T22:00:00Z"));
   assert.deepEqual((await api.storefrontPromoCampaign("en"))?.sets ?? [], []);
   assert.deepEqual([reads, caviar], [0, 0]);
@@ -239,6 +254,9 @@ test("flag, time and DEV guard every read including direct lookup, outages never
   };
   assert.deepEqual((await api.storefrontPromoCampaign("ua"))?.sets ?? [], []);
   t.mock.timers.setTime(start);
+  process.env.APP_ENV = "development";
+  process.env.FIREBASE_PROJECT_ID = "caviar-berry-dev";
+  process.env.VERCEL_ENV = "preview";
   process.env.CATALOG_SOURCE = "";
   assert.equal(
     ((await api.storefrontPromoCampaign("en"))?.sets ?? []).length,

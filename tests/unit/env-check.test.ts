@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -51,6 +51,29 @@ test("local checks report fixture-only sets and validate next dev overrides", ()
   );
   assert.match(result, /PROMO_SETS_LOCAL_CATALOG.*checkout/);
   assert.match(result, /TAXI_DELIVERY_ENABLED must be true or false/);
+});
+
+test("production promo sets require the production Firestore catalogue", () => {
+  const issues = (overrides: Record<string, string>) =>
+    spawnSync(process.execPath, [script, "--production"], {
+      encoding: "utf8",
+      env: {
+        NODE_ENV: "production",
+        APP_ENV: "production",
+        PROMO_SETS_ENABLED: "true",
+        CATALOG_SOURCE: "firestore",
+        FIREBASE_PROJECT_ID: "caviar-berry-prod",
+        ...overrides,
+      },
+    }).stderr;
+  const message = /Production promo sets require/;
+  assert.match(issues({ FIREBASE_PROJECT_ID: "caviar-berry-dev" }), message);
+  assert.match(issues({ CATALOG_SOURCE: "" }), message);
+  assert.doesNotMatch(issues({}), message);
+  assert.doesNotMatch(
+    issues({ PROMO_SETS_ENABLED: "false", CATALOG_SOURCE: "" }),
+    message,
+  );
 });
 
 test("the site domain is refused as an SMTP host in development too", () => {

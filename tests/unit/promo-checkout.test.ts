@@ -469,7 +469,37 @@ test(
   },
 );
 
-test("only published offers on managed development checkout can sell", async (t) => {
+test("production mixed orders require the production catalogue and settle after the switch is off", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: last });
+  const previous = process.env;
+  process.env = { ...previous };
+  t.after(() => {
+    process.env = previous;
+  });
+  const f = fixture();
+  const data = f.input();
+  process.env.APP_ENV = "production";
+  process.env.VERCEL_ENV = "production";
+  await assert.rejects(f.create(data), /STOCK/);
+  process.env.FIREBASE_PROJECT_ID = "caviar-berry-prod";
+  process.env.PROMO_SETS_ENABLED = "false";
+  await assert.rejects(f.create(data), /STOCK/);
+  assert.equal(f.stock().reserved, 0);
+  process.env.PROMO_SETS_ENABLED = "true";
+  const order = await f.payment.ensureInvoice(await f.create(data));
+  assert.equal(order.inventoryState, "reserved");
+  assert.equal(f.stock().reserved, 3);
+  assert.equal(f.jobs().length, 0);
+  process.env.PROMO_SETS_ENABLED = "false";
+  await assert.rejects(f.create(data), /STOCK/);
+  const paid = await f.payment.applyPayment(event(order), "webhook");
+  assert.equal(paid.payment.status, "paid");
+  assert.equal(paid.inventoryState, "consumed");
+  assert.equal(f.stock().quantity, 97);
+  assert.equal(f.stock().reserved, 0);
+});
+
+test("only published offers on managed checkout can sell", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: last });
   const f = fixture();
   const data = f.input();
