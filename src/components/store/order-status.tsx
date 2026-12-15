@@ -1,4 +1,5 @@
 "use client";
+import type { DeliveryMethod } from "@/domain/checkout";
 import { contacts } from "@/content/contacts";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslator } from "@/i18n/client";
@@ -41,7 +42,12 @@ type Receipt = {
   appUrl?: string;
   invoiceState?: string;
   syncUnavailable?: boolean;
-  delivery?: { city: string; destination: string; trackingNumber?: string };
+  delivery?: {
+    method: DeliveryMethod;
+    city: string;
+    destination: string;
+    trackingNumber?: string;
+  };
 };
 export function OrderStatusView({ id }: { id: string }) {
   const t = useTranslator();
@@ -211,7 +217,13 @@ export function OrderStatusView({ id }: { id: string }) {
             </p>
           )}
           <p className="mt-3 text-sm text-black/60">
-            {t("order.deliveryNote")}
+            {order.delivery?.method === "taxi" ? (
+              <>
+                {t("delivery.taxiLabel")}. {t("delivery.taxiHint")}
+              </>
+            ) : (
+              t("order.deliveryNote")
+            )}
           </p>
           {order.payment === "pending" && order.method === "online" && (
             <div className="mt-8 space-y-4">

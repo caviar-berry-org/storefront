@@ -49,6 +49,14 @@ test("a disclosed ticket carries the contact and the customer's own words", asyn
     assert.match(body, /\+380 \(99\) 143-56-79/);
     assert.match(body, /<b>Товари:<\/b>\nПреміум/);
 
+    await telegram.notify(
+      "order",
+      "CB-TEST",
+      { Коментар: "<call> & wait" },
+      { taxi: true, disclose: true, throttleKey: "test-taxi" },
+    );
+    assert.ok(body.startsWith("⏱️ Таксі по Києву\n"));
+    assert.match(body, /&lt;call&gt; &amp; wait/);
     // The same fields without the opt-in stay redacted.
     await telegram.notify(
       "error",

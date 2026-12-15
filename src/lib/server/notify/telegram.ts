@@ -114,7 +114,12 @@ export async function notify(
   category: NotifyCategory,
   title: string,
   fields: NotifyFields = {},
-  options: { throttleKey?: string; disclose?: boolean; lead?: string } = {},
+  options: {
+    throttleKey?: string;
+    disclose?: boolean;
+    lead?: string;
+    taxi?: boolean;
+  } = {},
 ): Promise<boolean> {
   if (!telegramEnabled()) return false;
   const token = process.env.TELEGRAM_BOT_TOKEN!.trim();
@@ -137,6 +142,7 @@ export async function notify(
       return `<b>${escapeHtml(name)}:</b>${text.includes("\n") ? "\n" : " "}${text}`;
     });
   const text = [
+    ...(category === "order" && options.taxi ? ["⏱️ Таксі по Києву"] : []),
     `${heading[category]} · ${show(title)}`,
     ...(options.lead ? [escapeHtml(options.lead)] : []),
     ...lines,

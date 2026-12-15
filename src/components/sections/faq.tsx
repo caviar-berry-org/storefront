@@ -1,3 +1,4 @@
+import { taxiDeliveryEnabled } from "@/lib/server/delivery/taxi";
 import { ui } from "@/components/ui/styles";
 import { SplitText } from "@/components/ui/typography";
 import { getTranslator } from "@/i18n";
@@ -73,6 +74,13 @@ export function FaqSection({ locale }: { locale: Locale }) {
                 <p className={`b-p ${ui.bP}`}>{t("faq.paragraph8")}</p>
               </div>
             </Accordion>
+            {taxiDeliveryEnabled() && (
+              <Accordion title={t("faq.taxi")}>
+                <div>
+                  <p className={"b-p " + ui.bP}>{t("faq.taxiAnswer")}</p>
+                </div>
+              </Accordion>
+            )}
           </div>
         </div>
       </div>

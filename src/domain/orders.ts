@@ -1,3 +1,4 @@
+import type { DeliveryMethod } from "./checkout.ts";
 import { customerSearchTerm, type CustomerType } from "./customer-directory.ts";
 import type { MonoPaymentSource, MonoStatus } from "./payment.ts";
 
@@ -31,6 +32,7 @@ export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
 export type PaymentMethod = "online" | "iban";
 
 export type OrderSummary = {
+  delivery?: { method: DeliveryMethod };
   id: string;
   number: string;
   createdAt: number;
@@ -129,7 +131,7 @@ export type Order = OrderSummary & {
   discountMinor: number;
   shippingMinor?: number;
   delivery?: {
-    method: "branch" | "courier";
+    method: DeliveryMethod;
     city: string;
     cityRef?: string;
     region?: string;

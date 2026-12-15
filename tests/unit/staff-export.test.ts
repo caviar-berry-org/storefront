@@ -259,6 +259,11 @@ test("set sales and their aggregated batches never share a money column", async 
   const order = {
     ...stored[0],
     number: "CB-SETS",
+    delivery: {
+      method: "taxi",
+      city: "Біла Церква",
+      destination: "Test 1, кв. 7",
+    },
     totalMinor: 1555000,
     subtotalMinor: 1555000,
     lines: [
@@ -285,6 +290,8 @@ test("set sales and their aggregated batches never share a money column", async 
   const book = await exported([order]);
   const sheet = (id: number) =>
     grid(book.get("xl/worksheets/sheet" + id + ".xml")!);
+  assert.ok(sheet(1)[1]!.includes("Таксі по Києву"));
+  assert.ok(sheet(1)[1]!.includes("Test 1, кв. 7"));
   assert.match(sheet(1)[1]!.at(-1)!, /BIG BOSS.*Ложечка/);
   assert.equal(sheet(2).length, 2);
   assert.doesNotMatch(sheet(2)[1]![4]!, /г|undefined/);

@@ -160,11 +160,7 @@ export async function GET() {
           amount(order.subtotalMinor),
           amount(order.discountMinor),
           amount(order.shippingMinor),
-          order.delivery
-            ? order.delivery.method === "branch"
-              ? copy.branch
-              : copy.courier
-            : copy.none,
+          order.delivery ? copy[order.delivery.method] : copy.none,
           order.delivery?.city || copy.none,
           order.delivery?.destination || copy.none,
           order.delivery?.trackingNumber || copy.none,

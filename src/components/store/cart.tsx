@@ -1,4 +1,5 @@
 "use client";
+import type { DeliveryMethod } from "@/domain/checkout";
 import { CartItem } from "./cart/cart-item";
 import { AnimatedAmount } from "./cart/animated-amount";
 import { FormFeedback } from "@/components/forms/form-feedback";
@@ -340,10 +341,10 @@ export function Cart() {
     </>
   );
 }
-export function CartTotals() {
+export function CartTotals({ delivery }: { delivery?: DeliveryMethod }) {
   const t = useTranslator();
   const locale = useLocale();
-  const { summary, promotion, lines, products } = useStore();
+  const { summary, promotion, lines, products, taxiEnabled } = useStore();
   const { discountMinor, totalMinor } = promotionTotals(
     summary.subtotalMinor,
     promotion,
@@ -367,7 +368,15 @@ export function CartTotals() {
       )}
       <div>
         <span>{t("delivery.text2")}</span>
-        <small>{t("cart.text6")}</small>
+        <small>
+          {t(
+            delivery === "taxi"
+              ? "delivery.taxiFare"
+              : taxiEnabled && !delivery
+                ? "cart.deliveryOptions"
+                : "cart.text6",
+          )}
+        </small>
       </div>
       <div className="grand">
         <span>{t("cart.text7")}</span>

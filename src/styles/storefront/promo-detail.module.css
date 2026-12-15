@@ -337,6 +337,13 @@
     bottom: var(--purchase-height, 110px);
     max-height: var(--cookie-available-height);
   }
+  .clock {
+    gap: 0;
+    line-height: 1.18;
+  }
+  .page .details {
+    row-gap: 20px;
+  }
   .page .summary > .panel {
     margin-top: 0;
   }
@@ -354,6 +361,11 @@
   }
   .page:has(.panel) .details :is(a, button) {
     scroll-margin-bottom: calc(var(--purchase-height, 110px) + 10px);
+  }
+}
+@media (max-width: 429px) {
+  .nav:lang(uk) a {
+    max-width: 12.5em;
   }
 }
 @media (max-width: 425px) {

@@ -9,6 +9,7 @@ import {
 } from "@/i18n/routing";
 import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
+import { taxiDeliveryEnabled } from "@/lib/server/delivery/taxi";
 import { StoreProvider } from "@/components/store/store-provider";
 import { StoreOverlays } from "@/components/store/store-overlays";
 import { Header } from "@/components/store/header";
@@ -127,6 +128,7 @@ export default async function RootLayout({
             </Suspense>
           )}
           <StoreProvider
+            taxiEnabled={taxiDeliveryEnabled()}
             campaign={campaign}
             products={products}
             gifts={gifts}

@@ -79,6 +79,7 @@ interface StoreContextValue {
   products: readonly Product[];
   variantUpdates: VariantUpdates;
   gifts: readonly GiftView[];
+  taxiEnabled: boolean;
   checkoutDraft: CheckoutInput;
   setCheckoutDraft: (data: CheckoutInput) => void;
   setCheckoutDelivery: (delivery: DeliveryMethod) => void;
@@ -102,6 +103,7 @@ interface StoreContextValue {
 }
 const StoreContext = createContext<StoreContextValue | null>(null);
 export function StoreProvider({
+  taxiEnabled = false,
   children,
   products: catalogue,
   campaign,
@@ -109,6 +111,7 @@ export function StoreProvider({
   preserveUnknown,
 }: {
   children: ReactNode;
+  taxiEnabled?: boolean;
   campaign?: { checkout: boolean; deadline: number; sets: CartSet[] };
   products: readonly Product[];
   gifts: readonly GiftView[];
@@ -151,16 +154,53 @@ export function StoreProvider({
     [raw, products, preserveUnknown],
   );
   const [checkoutDraft, setCheckoutDraft] = useState(initialCheckout);
-  const checkoutAddresses = useRef<Partial<Record<DeliveryMethod, string>>>({});
+  const addresses = useRef<{
+    taxi?: Pick<CheckoutInput, "city" | "address" | "taxiDetails">;
+    np?: Omit<
+      CheckoutInput,
+      "name" | "phone" | "email" | "consent" | "payment" | "comment"
+    >;
+    branch?: { city?: string; address: string };
+  }>({});
   function setCheckoutDelivery(delivery: DeliveryMethod) {
-    checkoutAddresses.current[checkoutDraft.delivery] = checkoutDraft.address;
+    const { name, phone, email, payment, comment, consent, ...current } =
+      checkoutDraft;
+    const common = { name, phone, email, payment, comment, consent };
+    const saved = addresses.current;
+    if (current.delivery === "taxi")
+      saved.taxi = {
+        city: current.city,
+        address: current.address,
+        taxiDetails: current.taxiDetails,
+      };
+    else {
+      saved.np = current;
+      if (current.delivery === "branch")
+        saved.branch = { city: current.cityRef, address: current.address };
+    }
+    if (delivery === "taxi") {
+      setCheckoutDraft({
+        ...common,
+        delivery,
+        city: "",
+        address: "",
+        ...saved.taxi,
+      });
+      return;
+    }
+    const np = saved.np;
+    const address =
+      delivery === "courier"
+        ? np?.street
+        : saved.branch?.city === np?.cityRef
+          ? saved.branch?.address
+          : "";
     setCheckoutDraft({
-      ...checkoutDraft,
+      ...common,
+      city: "",
+      ...np,
       delivery,
-      address:
-        delivery === "courier"
-          ? (checkoutDraft.street ?? "")
-          : (checkoutAddresses.current[delivery] ?? ""),
+      address: address ?? "",
     });
   }
   function completeOrder(id: string, purchased: CartLine[]) {
@@ -185,6 +225,7 @@ export function StoreProvider({
         .filter((line) => line.quantity > 0),
     );
     setPromotion(null);
+    addresses.current = {};
     setCheckoutDraft(initialCheckout);
     try {
       sessionStorage.removeItem("ucb-promo-code");
@@ -431,6 +472,7 @@ export function StoreProvider({
         variantUpdates: updates,
         gifts,
         checkoutDraft,
+        taxiEnabled,
         setCheckoutDraft,
         setCheckoutDelivery,
         lines,

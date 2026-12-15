@@ -22,7 +22,8 @@ export async function deliverCustomerNotifications(
   const entries = [
     "created",
     "paid",
-    ...(initial?.delivery?.trackingNumber
+    ...(initial?.delivery?.method !== "taxi" &&
+    initial?.delivery?.trackingNumber
       ? [`shipment-${initial.delivery.trackingNumber}`]
       : []),
   ];
@@ -57,7 +58,8 @@ export async function deliverCustomerNotifications(
             (order.payment.method !== "online" ||
               order.payment.status !== "paid")) ||
           (kind === "shipment" &&
-            (["cancelled", "dispute"].includes(order.status) ||
+            (order.delivery?.method === "taxi" ||
+              ["cancelled", "dispute"].includes(order.status) ||
               order.payment.status !== "paid" ||
               order.delivery?.trackingNumber !== entry.slice(9))) ||
           !data.exists ||

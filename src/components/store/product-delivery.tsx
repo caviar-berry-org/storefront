@@ -1,22 +1,24 @@
 "use client";
+import { useStore } from "./store-provider";
 import { Accordion } from "@/components/ui/accordion";
 import { useTranslator } from "@/i18n/client";
 
 export function ProductDelivery({
   heading,
-  taxiFromKyiv = false,
+  dispatchFromKyiv = false,
 }: {
   heading: "h2" | "h3";
-  taxiFromKyiv?: boolean;
+  dispatchFromKyiv?: boolean;
 }) {
   const t = useTranslator();
+  const { taxiEnabled } = useStore();
   return (
     <Accordion heading={heading} title={t("footer.link1")}>
       <div className="pp-delivery">
         <div>
           <b>{t("delivery.text2")}</b>
           <p>{t("delivery.paragraph1")}</p>
-          {taxiFromKyiv && <p>{t("delivery.taxi")}</p>}
+          {taxiEnabled && <p>{t("delivery.taxi")}</p>}
         </div>
         <div>
           <b>{t("delivery.text3")}</b>
@@ -29,7 +31,7 @@ export function ProductDelivery({
         <div>
           <b>{t("delivery.text6")}</b>
           <p>
-            {taxiFromKyiv
+            {dispatchFromKyiv
               ? t("delivery.dispatchKyiv")
               : t("delivery.paragraph2")}
           </p>

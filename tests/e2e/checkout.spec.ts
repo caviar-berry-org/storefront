@@ -93,13 +93,17 @@ test("English checkout validates delivery, preserves the draft, and handles API 
   await expect(
     checkout.getByRole("radio", { name: "Parcel locker" }),
   ).toHaveCount(0);
-  await checkout.getByRole("radio", { name: "Branch", exact: true }).check();
+  await checkout
+    .getByRole("radio", { name: /^(Nova Poshta · )?Branch$/ })
+    .check();
 
   await checkout.getByRole("radio", { name: "Courier" }).check();
   await checkout.locator("#checkout-street").fill("Test");
   await checkout.getByRole("option", { name: "Test Street" }).click();
   await checkout.locator("#checkout-house").fill("1");
-  await checkout.getByRole("radio", { name: "Branch", exact: true }).check();
+  await checkout
+    .getByRole("radio", { name: /^(Nova Poshta · )?Branch$/ })
+    .check();
   await expect(checkout.locator("#checkout-address")).toHaveValue("Branch 1");
   await expect(
     checkout.getByRole("link", { name: "Personal data processing" }),
@@ -116,7 +120,7 @@ test("English checkout validates delivery, preserves the draft, and handles API 
     "shopper@example.com",
   );
   await expect(
-    checkout.getByRole("radio", { name: "Branch", exact: true }),
+    checkout.getByRole("radio", { name: /^(Nova Poshta · )?Branch$/ }),
   ).toBeChecked();
   await expect(
     checkout.getByRole("radio", { name: "Company invoice" }),

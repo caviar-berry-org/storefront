@@ -1,4 +1,5 @@
 import { contacts } from "@/content/contacts";
+import { taxiDeliveryEnabled } from "@/lib/server/delivery/taxi";
 import { ui } from "@/components/ui/styles";
 import { SplitText } from "@/components/ui/typography";
 import { getTranslator } from "@/i18n";
@@ -24,6 +25,7 @@ export function DeliverySection({ locale }: { locale: Locale }) {
             <div>
               <div className={`b-p ${ui.bP}`}>
                 <p>{t("delivery.paragraph1")}</p>
+                {taxiDeliveryEnabled() && <p>{t("delivery.taxi")}</p>}
               </div>
             </div>
           </Accordion>

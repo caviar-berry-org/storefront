@@ -124,7 +124,7 @@ export default async function PromoPage({
               )}
             </div>
             <div className={"b-accs " + d.shipping}>
-              <ProductDelivery heading="h2" taxiFromKyiv />
+              <ProductDelivery heading="h2" dispatchFromKyiv />
             </div>
             <p className={d.limited}>
               {campaign.winterDecor && <Winter effect="spark" />}

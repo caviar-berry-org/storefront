@@ -11,6 +11,8 @@ import {
 } from "@/domain/cart";
 import {
   validateCheckout,
+  contactFields,
+  taxiLine,
   normalizePhone,
   type CheckoutInput,
 } from "@/domain/checkout";
@@ -97,12 +99,17 @@ export async function POST(request: Request) {
   if (code === null)
     return formError(t, 422, "INVALID_PROMO", "cart.invalidPromo");
   const selected = contact as unknown as CheckoutInput;
+  const allowed = new Set<string>(contactFields(selected.delivery));
+  if (Object.keys(contact).some((k) => !allowed.has(k)))
+    return formError(t, 400, "INVALID_REQUEST", "forms.invalidRequest");
+  const taxi = selected.delivery === "taxi";
   const normalized: CheckoutInput = {
     name: selected.name.trim(),
     phone: normalizePhone(selected.phone)!,
     email: selected.email.trim().toLowerCase(),
-    city: selected.city.trim(),
-    address: selected.address.trim(),
+    city: taxi ? taxiLine(selected.city) : selected.city.trim(),
+    address: taxi ? taxiLine(selected.address) : selected.address.trim(),
+    ...(taxi && { taxiDetails: taxiLine(selected.taxiDetails ?? "") }),
     delivery: selected.delivery,
     payment: selected.payment ?? "online",
     comment: selected.comment ?? "",
@@ -192,7 +199,8 @@ export async function POST(request: Request) {
         deliverMailJobs(),
         // After the transaction: a retry would announce it twice. A card
         // order is announced from `applyPayment`, once the money is there.
-        order.payment.method === "online"
+        order.payment.method === "online" ||
+        (replayed && order.delivery?.method === "taxi")
           ? Promise.resolve(false)
           : notify(
               "order",
@@ -201,6 +209,7 @@ export async function POST(request: Request) {
               {
                 // Every order is its own news, so nothing is throttled away.
                 throttleKey: order.id,
+                taxi: order.delivery?.method === "taxi",
                 disclose: true,
                 ...(replayed && { lead: repeatLead.order }),
               },
@@ -218,7 +227,7 @@ export async function POST(request: Request) {
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    if (error instanceof DirectoryFailure) {
+    if (!taxi && error instanceof DirectoryFailure) {
       const at = Date.now();
       after(async () => {
         await recordDeliveryFailure(
@@ -247,9 +256,11 @@ export async function POST(request: Request) {
           422,
           "INVALID_CONTACT",
           "checkout.text1",
-          normalized.delivery === "courier"
-            ? { street: t("delivery.selectStreet") }
-            : { address: t("delivery.selectBranch") },
+          taxi
+            ? { delivery: t("delivery.taxiUnavailable") }
+            : normalized.delivery === "courier"
+              ? { street: t("delivery.selectStreet") }
+              : { address: t("delivery.selectBranch") },
         );
       if (error.code === "PROMO")
         return formError(t, 422, "INVALID_PROMO", "cart.promoRejected");

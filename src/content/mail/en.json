@@ -1,4 +1,6 @@
 {
+  "mail.taxi": "Taxi in Kyiv",
+  "mail.taxiHint": "Pay the driver on delivery at the carrier’s rates. Our manager will contact you to confirm the address, fare, date and time of delivery.",
   "mail.testSubject": "Caviar Berry email check",
   "mail.testBody": "This is a test email sent through Hostpro SMTP. If you can see it, delivery to your address works.",
   "mail.bannerAlt": "Ukrainian Caviar Berry — refined, high-quality caviar",

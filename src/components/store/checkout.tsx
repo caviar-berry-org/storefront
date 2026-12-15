@@ -1,7 +1,7 @@
 "use client";
 import { promotionEligibleSubtotal, promotionTotals } from "@/domain/promotion";
 import { CheckoutHolidayNotice } from "./checkout-holiday-notice";
-import { CheckoutDeliveryFields } from "./checkout-delivery-fields";
+import { CheckoutDeliveryFields, TaxiFields } from "./checkout-delivery-fields";
 import { readPhoneInput } from "@/components/forms/phone-input";
 import { MAX_PHONE_LENGTH } from "@/domain/contact";
 import { FormFeedback } from "@/components/forms/form-feedback";
@@ -13,6 +13,7 @@ import { localizedPath } from "@/i18n/routing";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   deliveryMethods,
+  checkoutContact,
   normalizePhone,
   paymentMethods,
   validateCheckout,
@@ -52,6 +53,12 @@ const fields = [
 const deliveryLabels = {
   branch: "checkout.text6",
   courier: "checkout.text7",
+  taxi: "delivery.taxiLabel",
+} as const;
+const carrierLabels = {
+  branch: "delivery.npBranch",
+  courier: "delivery.npCourier",
+  taxi: "delivery.taxiLabel",
 } as const;
 const paymentLabels = {
   online: "checkout.onlineCard",
@@ -74,6 +81,7 @@ const fieldNames: FieldName[] = [
   "city",
   "delivery",
   "address",
+  "taxiDetails",
   "street",
   "house",
   "apartment",
@@ -101,6 +109,7 @@ export function Checkout() {
     promotion,
     products,
     checkoutDraft: data,
+    taxiEnabled,
     setCheckoutDraft: setData,
     setCheckoutDelivery,
     setOverlay,
@@ -173,7 +182,8 @@ export function Checkout() {
     setMessage("");
     setStockErrors([]);
     const validation = validateCheckout(data, t);
-    if (!data.cityRef) validation.city = t("delivery.selectCity");
+    if (data.delivery !== "taxi" && !data.cityRef)
+      validation.city = t("delivery.selectCity");
     if (data.delivery === "courier" && !data.streetRef)
       validation.street = t("delivery.selectStreet");
     if (data.delivery === "branch" && !data.branchRef)
@@ -190,7 +200,10 @@ export function Checkout() {
     setBusy(true);
     try {
       const order = {
-        contact: { ...data, phone: normalizePhone(data.phone) },
+        contact: {
+          ...checkoutContact(data),
+          phone: normalizePhone(data.phone),
+        },
         items: lines,
         expectedSubtotalMinor: summary.subtotalMinor,
         expectedTotalMinor: promotionTotals(
@@ -340,10 +353,12 @@ export function Checkout() {
     data.name.trim() &&
     data.phone.trim() &&
     data.email.trim() &&
-    data.cityRef &&
-    (data.delivery === "branch"
-      ? data.branchRef
-      : data.streetRef && data.house?.trim()) &&
+    (data.delivery === "taxi"
+      ? data.city.trim() && data.address.trim()
+      : data.cityRef &&
+        (data.delivery === "branch"
+          ? data.branchRef
+          : data.streetRef && data.house?.trim())) &&
     data.consent,
   );
   return (
@@ -396,56 +411,75 @@ export function Checkout() {
               </div>
             ))}
             <CheckoutHolidayNotice />
-            <fieldset className="field">
+            <fieldset className="field" aria-invalid={Boolean(errors.delivery)}>
               <legend>{t("checkout.text5")}</legend>
-              <p className="mb-3 text-sm text-black/60">
-                {t("delivery.provider")}
-              </p>
+              {!taxiEnabled && (
+                <p className="mb-3 text-sm text-black/60">
+                  {t("delivery.provider")}
+                </p>
+              )}
               <div className="choice flex flex-wrap gap-2">
-                {deliveryMethods.map((type) => (
-                  <label key={type}>
-                    <input
-                      type="radio"
-                      id={type === "branch" ? "checkout-delivery" : undefined}
-                      name="delivery"
-                      value={type}
-                      checked={data.delivery === type}
-                      aria-describedby={
-                        errors.delivery ? "hint-delivery" : undefined
-                      }
-                      onChange={() => {
-                        setCheckoutDelivery(type);
-                        setErrors({
-                          ...errors,
-                          delivery: undefined,
-                          address: undefined,
-                          street: undefined,
-                          house: undefined,
-                          apartment: undefined,
-                          floor: undefined,
-                          entrance: undefined,
-                          courierComment: undefined,
-                        });
-                        setMessage("");
-                      }}
-                    />
-                    <span className={ui.draftUnderline}>
-                      {t(deliveryLabels[type])}
-                    </span>
-                  </label>
-                ))}
+                {deliveryMethods
+                  .filter((type) => taxiEnabled || type !== "taxi")
+                  .map((type) => (
+                    <label key={type}>
+                      <input
+                        type="radio"
+                        id={type === "branch" ? "checkout-delivery" : undefined}
+                        name="delivery"
+                        value={type}
+                        checked={data.delivery === type}
+                        aria-describedby={
+                          errors.delivery ? "hint-delivery" : undefined
+                        }
+                        onChange={() => {
+                          setCheckoutDelivery(type);
+                          setErrors({
+                            ...errors,
+                            delivery: undefined,
+                            city: undefined,
+                            taxiDetails: undefined,
+                            address: undefined,
+                            street: undefined,
+                            house: undefined,
+                            apartment: undefined,
+                            floor: undefined,
+                            entrance: undefined,
+                            courierComment: undefined,
+                          });
+                          setMessage("");
+                        }}
+                      />
+                      <span className={ui.draftUnderline}>
+                        {t(
+                          taxiEnabled
+                            ? carrierLabels[type]
+                            : deliveryLabels[type],
+                        )}
+                      </span>
+                    </label>
+                  ))}
               </div>
               <FormFeedback id="hint-delivery" className="hint">
                 {errors.delivery}
               </FormFeedback>
             </fieldset>
-            <CheckoutDeliveryFields
-              data={data}
-              setData={setData}
-              errors={errors}
-              setErrors={setErrors}
-              updateField={updateField}
-            />
+            {data.delivery === "taxi" ? (
+              <TaxiFields
+                data={data}
+                updateField={updateField}
+                errors={errors}
+                validateOnBlur={validateOnBlur}
+              />
+            ) : (
+              <CheckoutDeliveryFields
+                data={data}
+                setData={setData}
+                errors={errors}
+                setErrors={setErrors}
+                updateField={updateField}
+              />
+            )}
             <fieldset className="field">
               <legend>{t("checkout.text8")}</legend>
               <div className="choice checkout-payment-options">
@@ -602,7 +636,7 @@ export function Checkout() {
             </div>
           ) : null;
         })}
-        <CartTotals />
+        <CartTotals delivery={data.delivery} />
       </aside>
     </div>
   );

@@ -299,7 +299,9 @@ for (const locale of ["ua", "en"] as const) {
       await expect(delivery.getByRole("listitem")).toHaveCount(3);
       await expect(delivery).toContainText("Apple Pay");
       await expect(delivery).toContainText(locale === "ua" ? "Києва" : "Kyiv");
-      await expect(delivery).toContainText(/таксі|taxi/i);
+      if (process.env.TAXI_DELIVERY_ENABLED === "true")
+        await expect(delivery).toContainText(/таксі|taxi/i);
+      else await expect(delivery).not.toContainText(/таксі|taxi/i);
       await expect(article).not.toContainText(/31 грудня|31 December/);
       expect(Math.abs((await galleryTop()) - before)).toBeLessThanOrEqual(1);
       await toggle.click();

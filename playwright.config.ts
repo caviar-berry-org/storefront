@@ -54,6 +54,7 @@ export default defineConfig({
           SITE_URL: baseURL,
           CATALOG_SOURCE: "",
           PROMO_SETS_ENABLED: process.env.PROMO_SETS_ENABLED ?? "false",
+          TAXI_DELIVERY_ENABLED: process.env.TAXI_DELIVERY_ENABLED ?? "false",
           CHECKOUT_ENABLED: "false",
           ORDER_EMAIL_ENABLED: "false",
           PROMOTION_EMAIL_ENABLED: "false",

@@ -46,7 +46,7 @@ import { checkoutOrderId, orderCollection, orderData } from "../orders/storage";
 import { freshCaviar } from "../catalog/storefront";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
 import { catalogAvailabilityChanged, markCatalogStale } from "../catalog/stale";
-import { resolveDelivery } from "../delivery/nova-poshta";
+import { resolveOrderDelivery } from "../delivery/resolve";
 import { promotionBook, campaign } from "../promotions/storage";
 
 export const digest = (value: string) =>
@@ -136,7 +136,7 @@ export async function createOrder(
     !unpaidCapacity(await outstandingUnpaid(db), input.expectedTotalMinor)
   )
     throw new CheckoutFailure("UNPAID", "outstanding");
-  if (!(await resolveDelivery(input.contact)))
+  if (!(await resolveOrderDelivery(input.contact)))
     throw new CheckoutFailure("DELIVERY");
   const publicProducts = await freshCaviar(input.locale);
   const promoRef =
@@ -152,7 +152,7 @@ export async function createOrder(
         throw new CheckoutFailure("CONFLICT");
       return { ...existing, replayed: true as const };
     }
-    const delivery = await resolveDelivery(input.contact, tx);
+    const delivery = await resolveOrderDelivery(input.contact, tx);
     if (!delivery) throw new CheckoutFailure("DELIVERY");
     const catalog = await readOrderCatalog(
       tx,

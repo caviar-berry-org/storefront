@@ -152,7 +152,11 @@ export async function applyPayment(
       "order",
       applied.order.number,
       ownerTicket(ownerOrderFields(applied.order)),
-      { throttleKey: `${applied.order.id}-paid`, disclose: true },
+      {
+        throttleKey: `${applied.order.id}-paid`,
+        taxi: applied.order.delivery?.method === "taxi",
+        disclose: true,
+      },
     );
   return applied.order;
 }

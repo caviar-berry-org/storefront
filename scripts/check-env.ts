@@ -111,6 +111,9 @@ function checkEnvironment(
     if (has(key) && !/^-?\d+$/.test(env[key]!.trim()))
       issues.push(`${key} must be a numeric Telegram id.`);
 
+  const taxi = env.TAXI_DELIVERY_ENABLED;
+  if (taxi && taxi !== "false" && taxi !== "true")
+    issues.push("TAXI_DELIVERY_ENABLED must be true or false.");
   const followup = env.CHECKOUT_DELIVERY_FOLLOWUP_ENABLED;
   if (followup && !["true", "false"].includes(followup))
     issues.push("CHECKOUT_DELIVERY_FOLLOWUP_ENABLED must be true or false.");

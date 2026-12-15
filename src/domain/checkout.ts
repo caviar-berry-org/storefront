@@ -6,13 +6,14 @@ export function showHolidayNotice(kyivDay: string) {
   return monthDay >= "12-29" || monthDay === "01-01";
 }
 
-export const deliveryMethods = ["branch", "courier"] as const;
+export const deliveryMethods = ["branch", "courier", "taxi"] as const;
 export type DeliveryMethod = (typeof deliveryMethods)[number];
 export const paymentMethods = ["online", "transfer", "invoice"] as const;
 export type PaymentMethod = (typeof paymentMethods)[number];
 const deliveryAddressErrors = {
   branch: "checkout.errorBranch",
   courier: "checkout.errorCourier",
+  taxi: "delivery.taxiAddressError",
 } as const;
 export interface CheckoutInput {
   name: string;
@@ -29,6 +30,7 @@ export interface CheckoutInput {
   floor?: string;
   courierComment?: string;
   address: string;
+  taxiDetails?: string;
   delivery: DeliveryMethod;
   payment?: PaymentMethod;
   comment: string;
@@ -47,6 +49,64 @@ export const initialCheckout: CheckoutInput = {
   consent: false,
 };
 export type CheckoutErrors = Partial<Record<keyof CheckoutInput, string>>;
+const methodFields = {
+  branch: ["cityRef", "branchRef"],
+  courier: [
+    "cityRef",
+    "street",
+    "streetRef",
+    "house",
+    "apartment",
+    "entrance",
+    "floor",
+    "courierComment",
+  ],
+  taxi: ["taxiDetails"],
+} as const;
+const commonFields = [
+  "name",
+  "phone",
+  "email",
+  "delivery",
+  "payment",
+  "consent",
+  "comment",
+  "city",
+  "address",
+] as const;
+export function contactFields(delivery: DeliveryMethod) {
+  return [...commonFields, ...methodFields[delivery]];
+}
+export function checkoutContact(data: CheckoutInput) {
+  return Object.fromEntries(
+    contactFields(data.delivery).map((key) => [key, data[key]]),
+  );
+}
+
+export function taxiLine(value: string) {
+  return value.trim().replace(/\s+/gu, " ");
+}
+function invalidLine(value: unknown, limit: number, min: number) {
+  return (
+    typeof value !== "string" ||
+    value.length > limit ||
+    /\p{Cc}/u.test(value) ||
+    taxiLine(value).length < min
+  );
+}
+export function taxiErrors(
+  data: Partial<Record<keyof CheckoutInput, unknown>>,
+  t: Translator = defaultTranslator,
+) {
+  const errors: CheckoutErrors = {};
+  if (invalidLine(data.city, 120, 2)) errors.city = t("checkout.text15");
+  if (invalidLine(data.address, 250, 3))
+    errors.address = t("delivery.taxiAddressError");
+  if (data.taxiDetails !== undefined && invalidLine(data.taxiDetails, 120, 0))
+    errors.taxiDetails = t("delivery.taxiDetailsError");
+  return errors;
+}
+
 export function validateCheckout(
   data: Partial<Record<keyof CheckoutInput, unknown>>,
   t: Translator = defaultTranslator,
@@ -76,6 +136,7 @@ export function validateCheckout(
     errors.address = t(
       delivery ? deliveryAddressErrors[delivery] : "checkout.text16",
     );
+  if (delivery === "taxi") Object.assign(errors, taxiErrors(data, t));
   if (delivery === "courier") {
     for (const field of ["street", "house"] as const) {
       if (

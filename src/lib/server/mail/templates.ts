@@ -161,7 +161,9 @@ export function orderMessage(
       ? ([
           [
             t("mail.deliveryLabel"),
-            `${t("mail.carrier")} · ${t(order.delivery.method === "branch" ? "mail.deliveryBranch" : "mail.deliveryCourier")}`,
+            order.delivery.method === "taxi"
+              ? t("mail.taxi")
+              : `${t("mail.carrier")} · ${t(order.delivery.method === "branch" ? "mail.deliveryBranch" : "mail.deliveryCourier")}`,
           ],
           [
             t("mail.addressLabel"),
@@ -236,6 +238,9 @@ export function orderMessage(
             : t(invoice ? "mail.orderIntroInvoice" : "mail.orderIntroTransfer"),
       },
       { k: "facts", items: facts },
+      ...(order.delivery?.method === "taxi"
+        ? ([{ k: "p", v: t("mail.taxiHint") }] as Block[])
+        : []),
       {
         k: "table",
         head: [
@@ -272,7 +277,9 @@ export function orderMessage(
         ? ([{ k: "facts", items: contact }] as Block[])
         : ([] as Block[])),
       ...bankBlocks,
-      ...(kind === "shipment" && order.delivery?.trackingNumber
+      ...(kind === "shipment" &&
+      order.delivery?.method !== "taxi" &&
+      order.delivery?.trackingNumber
         ? ([
             {
               k: "p",
@@ -402,6 +409,8 @@ export function ownerOrderFields(
   const d = uaMail;
   return {
     id: order.id,
+    ...(order.delivery?.method === "taxi" &&
+      order.delivery.comment && { comment: order.delivery.comment }),
     number: order.number,
     createdAt: new Date(order.createdAt).toLocaleString("uk-UA", {
       timeZone: "Europe/Kyiv",
@@ -430,11 +439,17 @@ export function ownerOrderFields(
         order.payment.status as keyof (typeof d)["owner.paymentStates"]
       ] ?? order.payment.status,
     delivery: order.delivery
-      ? Object.entries(d["owner.deliveryFields"])
-          .map(([key, label]) => {
-            const value = order.delivery![key as keyof typeof order.delivery];
-            return value ? `${label}: ${value}` : "";
-          })
+      ? [
+          order.delivery.method === "taxi" ? d["mail.taxi"] : "",
+          ...Object.entries(d["owner.deliveryFields"])
+            .filter(
+              ([key]) => key !== "comment" || order.delivery?.method !== "taxi",
+            )
+            .map(([key, label]) => {
+              const value = order.delivery![key as keyof typeof order.delivery];
+              return value ? `${label}: ${value}` : "";
+            }),
+        ]
           .filter(Boolean)
           .join("\n")
       : "",

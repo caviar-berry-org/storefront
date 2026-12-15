@@ -38,11 +38,12 @@ test("the set and loose jars share one reservation and one payment", async (t) =
   assert.equal(f.jobs().length, 2);
   assert.equal(f.alerts.length, 1);
 });
-test("checkout route: three baskets × two NP methods × three payments in both languages", async (t) => {
+test("checkout route: three baskets × three delivery methods × three payments in both languages", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: last });
   const f = fixture(),
     post = checkout(f);
   const seed = structuredClone(f.rows);
+  process.env.TAXI_DELIVERY_ENABLED = "true";
   let cases = 0;
   for (const locale of ["ua", "en"] as const)
     for (const items of [
@@ -50,7 +51,7 @@ test("checkout route: three baskets × two NP methods × three payments in both 
       [f.set("big-boss", 2)],
       [f.set("big-boss"), f.set("christmas"), f.loose],
     ])
-      for (const delivery of ["branch", "courier"] as const)
+      for (const delivery of ["branch", "courier", "taxi"] as const)
         for (const payment of ["online", "transfer", "invoice"] as const) {
           f.rows.clear();
           for (const [key, row] of structuredClone(seed)) f.rows.set(key, row);
@@ -61,8 +62,12 @@ test("checkout route: three baskets × two NP methods × three payments in both 
             delivery,
             payment,
             address: "Test 1",
-            street: "Test",
-            house: "1",
+            ...(delivery === "courier" && { street: "Test", house: "1" }),
+            ...(delivery === "taxi" && {
+              city: "  Біла   Церква  ",
+              taxiDetails: " кв.   7 ",
+              comment: "Без дзвінка у двері",
+            }),
           });
           const response = await post(data);
           const body = await response.json();
@@ -70,7 +75,10 @@ test("checkout route: three baskets × two NP methods × three payments in both 
           let order = f.rows.get(
             "orderBooks/development/orders/" + body.orderId,
           ) as unknown as Order;
-          assert.deepEqual(f.delivery, [delivery, delivery + "-tx"]);
+          assert.deepEqual(
+            f.delivery,
+            delivery === "taxi" ? [] : [delivery, delivery + "-tx"],
+          );
           assert.equal(order.payment.status, "pending");
           assert.equal(
             order.type,
@@ -117,6 +125,27 @@ test("checkout route: three baskets × two NP methods × three payments in both 
             JSON.stringify([basket, message.text, message.html, f.alerts]),
             /undefined [гg]/,
           );
+          if (delivery === "taxi") {
+            assert.deepEqual(order.delivery, {
+              method: "taxi",
+              city: "Біла Церква",
+              destination: "Test 1, кв. 7",
+              comment: "Без дзвінка у двері",
+            });
+            assert.equal((f.alerts[0]![3] as { taxi: boolean }).taxi, true);
+            assert.equal(
+              Object.values(f.alerts[0]![2] as object)[0],
+              "Без дзвінка у двері",
+            );
+            for (const body of [message.text, message.html]) {
+              assert.match(
+                body,
+                locale === "ua" ? /Таксі по Києву/ : /Taxi in Kyiv/,
+              );
+              assert.match(body, locale === "ua" ? /водієві/ : /driver/);
+              assert.doesNotMatch(body, /Nova Poshta|Нов[аої]+ пошт/iu);
+            }
+          }
           assert.equal(purchaseEcommerce(order)?.value, order.totalMinor / 100);
           if (data.items[0]!.version) {
             const line = order.lines[0]!;
@@ -154,7 +183,8 @@ test("checkout route: three baskets × two NP methods × three payments in both 
           } else assert.equal(order.inventoryLines, undefined);
           cases++;
         }
-  assert.equal(cases, 36);
+  assert.equal(cases, 54);
+  delete process.env.TAXI_DELIVERY_ENABLED;
 });
 
 test("midnight closes new sales but not retries and the issued invoice", async (t) => {

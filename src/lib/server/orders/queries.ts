@@ -24,6 +24,7 @@ const summaryFields = [
   "type",
   "status",
   "payment.status",
+  "delivery.method",
   "totalMinor",
   "promotion",
 ];
