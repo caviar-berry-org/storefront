@@ -30,7 +30,7 @@ a[data-sold-out] .above > span {
 article[data-sold-out]:not(:has(a[data-item]:hover, a[data-item]:focus))
   .above
   > span {
-  opacity: 0.72;
+  filter: brightness(0.74);
 }
 @media (prefers-reduced-motion: no-preference) {
   :global(html:not(.rm)) :is(.profile, .above) {
@@ -39,6 +39,6 @@ article[data-sold-out]:not(:has(a[data-item]:hover, a[data-item]:focus))
       transform 0.65s ease-out;
   }
   :global(html:not(.rm)) .above > span {
-    transition: opacity 0.3s ease;
+    transition: filter 0.3s ease;
   }
 }

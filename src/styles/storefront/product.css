@@ -198,8 +198,7 @@
   border: 0;
   padding-top: 24px;
 }
-#pmodal.pm-b-mode .pp-sticky,
-#pmodal.pm-b-mode .pp-thumbs {
+#pmodal.pm-b-mode .pp-sticky {
   top: 16px;
 }
 @media (max-width: 640px) {

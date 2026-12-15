@@ -97,8 +97,33 @@ export function PromoPanel({ children }: { children: ReactNode }) {
     const observer = new ResizeObserver(measure);
     observer.observe(panel, { box: "border-box" });
     measure();
+
+    const main = panel.closest("main");
+    const nav = main?.querySelector("." + s.nav);
+    const lowerSections = new Set<Element>();
+    let atTop = false;
+    const sections = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === nav) atTop = entry.intersectionRatio === 1;
+          else if (entry.isIntersecting) lowerSections.add(entry.target);
+          else lowerSections.delete(entry.target);
+        }
+        panel.toggleAttribute(
+          "data-past-set",
+          !atTop && lowerSections.size > 0,
+        );
+      },
+      { threshold: [0, 1] },
+    );
+    const related = main?.querySelector("." + s.related);
+    const footer = document.querySelector("footer[data-block=footer]");
+    for (const section of [nav, related, footer]) {
+      if (section) sections.observe(section);
+    }
     return () => {
-      observer?.disconnect();
+      observer.disconnect();
+      sections.disconnect();
       document.body.style.removeProperty("--purchase-height");
     };
   }, []);

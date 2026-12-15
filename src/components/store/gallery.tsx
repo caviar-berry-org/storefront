@@ -33,9 +33,7 @@ export function Gallery({
   }, [variantId]);
   return (
     <>
-      <div
-        className={`pp-thumbs sticky top-[64px] grid gap-[8px] max-[640px]:hidden`}
-      >
+      <div className={`pp-thumbs grid gap-[8px] max-[640px]:hidden`}>
         {photos.map((photo, index) => (
           <button
             className={`pp-th relative w-[72px] h-[72px] grid [place-items:center] p-[9px] [background:#fff] overflow-hidden [border:0] cursor-pointer [outline:1px_solid_transparent] [outline-offset:-1px] pp-th-ph`}

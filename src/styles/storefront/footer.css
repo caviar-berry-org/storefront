@@ -116,7 +116,7 @@
 .static .hdr {
   position: absolute !important;
 }
-.static :is(.ls-media, .faqb-media, .pp-sticky, .pp-thumbs) {
+.static :is(.ls-media, .faqb-media, .pp-sticky) {
   position: relative !important;
   top: 0 !important;
 }

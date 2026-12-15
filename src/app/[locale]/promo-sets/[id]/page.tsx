@@ -71,9 +71,14 @@ export default async function PromoPage({
       >
         <PageVisit />
         <ProfileClips />
-        {campaign.winterDecor && <Winter effect="field" />}
+        {campaign.winterDecor && (
+          <>
+            <Winter effect="field" />
+            <Winter effect="lights" />
+          </>
+        )}
         <div className={d.nav}>
-          <StorefrontBackLink section={"promo-" + id}>
+          <StorefrontBackLink section="promo-sets">
             {t("promoSet.back")}
           </StorefrontBackLink>
           <PromoClock deadline={deadline} initial={initial} />
@@ -99,24 +104,25 @@ export default async function PromoPage({
             soldOut={!set.stockQuantity}
           />
           <div className={s.info + " " + d.info}>
-            <span className={d.kind}>{t("promoSet.kind")}</span>
-            <h1>{set.name}</h1>
-            <SetMeasure set={set} locale={locale} />
-            <p className={s.ready}>{t("promoSet.ready")}</p>
-            <SetContents set={set} locale={locale} />
-            <SetPrices set={set} locale={locale} detail />
-            {set.stockQuantity ? (
-              <SetPurchase
-                detail
-                id={set.variantId}
-                version={set.version}
-                price={set.priceMinor}
-              />
-            ) : (
-              <PromoPanel>
-                <SetNotify set={set} locale={locale} />
-              </PromoPanel>
-            )}
+            <div className={d.summary}>
+              <h1>{t("promoSet.title", { name: set.name })}</h1>
+              <SetMeasure set={set} locale={locale} />
+              <p className={s.ready}>{t("promoSet.ready")}</p>
+              <SetContents set={set} locale={locale} />
+              <SetPrices set={set} locale={locale} detail />
+              {set.stockQuantity ? (
+                <SetPurchase
+                  detail
+                  id={set.variantId}
+                  version={set.version}
+                  price={set.priceMinor}
+                />
+              ) : (
+                <PromoPanel>
+                  <SetNotify set={set} locale={locale} />
+                </PromoPanel>
+              )}
+            </div>
             <div className={"b-accs " + d.shipping}>
               <ProductDelivery heading="h2" taxiFromKyiv />
             </div>
@@ -153,7 +159,6 @@ export default async function PromoPage({
           <FooterSection locale={locale} />
         </div>
       </footer>
-      <div className={d.spacer} aria-hidden="true" />
     </>
   );
 }

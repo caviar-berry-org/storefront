@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslator } from "@/i18n/client";
 import { lineLimit, MAX_CART_SUBTOTAL_MINOR } from "@/domain/cart";
 import { useStore, type CartChangeError } from "../store-provider";
@@ -31,21 +31,30 @@ export function SetPurchase({
     changed,
     campaignSets,
   } = useStore();
+  const feedbackId = useId();
   const lastAdd = useRef(0);
   const [quantity, choose] = useState(1);
   const [error, setError] = useState<CartChangeError | null>(null);
-  const [pending, start] = useState(false);
+  const [pending, setPending] = useState(false);
   const t = useTranslator();
   const set = sets.find((row) => row.variantId === id);
   if (!set && campaignSets.length)
-    return <p role="status">{t("promoSet.ended")}</p>;
+    return (
+      <p className={s.notice} role="status">
+        {t("promoSet.ended")}
+      </p>
+    );
   if (
     !set ||
     set.version !== version ||
     price !== set.priceMinor ||
     changed.includes(id)
   )
-    return <p role="status">{t("cart.changedSet")}</p>;
+    return (
+      <p className={s.notice} role="status">
+        {t("promoSet.changed")}
+      </p>
+    );
   const inCart = lines.find((l) => l.variantId === id)?.quantity ?? 0;
   const left = lineLimit(id, lines, products, sets) - inCart;
   const budget = Math.floor(
@@ -63,7 +72,8 @@ export function SetPurchase({
       <button
         type="button"
         className={"b-btn " + ui.bBtn + " " + s.buy}
-        disabled={checkingQuantity || !available}
+        disabled={checkingQuantity || pending || !available}
+        aria-describedby={issue ? feedbackId : undefined}
         aria-busy={pending}
         onClick={async () => {
           if (
@@ -74,10 +84,10 @@ export function SetPurchase({
           )
             return;
           lastAdd.current = Date.now();
-          start(true);
+          setPending(true);
           setError(null);
           const result = await setQuantity(id, amount, { increment: true });
-          start(false);
+          setPending(false);
           if (result) {
             lastAdd.current = 0;
             setError(result);
@@ -87,25 +97,27 @@ export function SetPurchase({
           }
         }}
       >
-        {t(
-          pending
-            ? "cart.checking"
-            : detail
-              ? "product.addToCart"
-              : "promoSet.buy",
-        )}
+        <span aria-hidden={pending}>
+          {t(detail ? "product.addToCart" : "promoSet.buy")}
+        </span>
+        {pending && <span>{t("cart.checking")}</span>}
       </button>
       {issue && (
-        <p role="status" className="cart-line-feedback">
-          <CartFeedback isSet error={issue} />
+        <p role="status" id={feedbackId} className={s.feedback}>
+          {issue.kind === "unavailable" ? (
+            t("promoSet.retryStock")
+          ) : issue.kind === "changed" ? (
+            t("cart.reviewStock")
+          ) : (
+            <CartFeedback isSet error={issue} />
+          )}
         </p>
       )}
     </>
   );
   return detail ? (
-    <>
+    <div className={s.purchase}>
       <Quantity
-        className={s.quantity}
         value={amount}
         max={available}
         label={t("cart.setQuantity", { name: set.name })}
@@ -117,7 +129,7 @@ export function SetPurchase({
         }}
       />
       <PromoPanel>{button}</PromoPanel>
-    </>
+    </div>
   ) : (
     <div className={s.action}>{button}</div>
   );

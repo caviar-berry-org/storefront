@@ -45,7 +45,7 @@ export function sparkler(night: boolean) {
     const x = 39,
       y = 37;
     const wire = night ? "#ab8b5a" : "#826038";
-    line(c, x, y, 81, 73, 1.12, wire);
+    line(c, x, y, 89, 80, 1.12, wire);
     line(c, x, y, 62, 56.6, 2.9, night ? "#977046" : "#725136");
     line(c, x - 1, y - 1, 54, 50, 1.2, "#ffcd7b");
     for (let j = 0; j < 16; j++)
@@ -107,7 +107,7 @@ export function sparkler(night: boolean) {
 
   return (c: Context, t: number, w: number, h: number) => {
     c.save();
-    c.scale(w / 94, h / 78);
+    c.scale(w / 94, h / 84);
     sparkle(c, t, night);
     c.restore();
   };

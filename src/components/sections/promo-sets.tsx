@@ -131,7 +131,7 @@ function PromoCard({ set, locale }: SetProps) {
   const href = localizedPath(locale, "/promo-sets/" + set.id);
   return (
     <article
-      className={s.card}
+      className={s.card + " b-rv"}
       data-set={set.id}
       data-profile={set.profileId}
       data-sold-out={set.stockQuantity === 0 || undefined}
@@ -192,7 +192,7 @@ export async function PromoSection({ locale }: { locale: Locale }) {
       <div className={s.wrap}>
         <div className={s.intro}>
           <div>
-            <h2>
+            <h2 className="b-rv">
               {before}
               {accent && (
                 <>
@@ -207,7 +207,7 @@ export async function PromoSection({ locale }: { locale: Locale }) {
                 </>
               )}
             </h2>
-            <div className={s.note}>
+            <div className={s.note + " b-rv"}>
               <svg
                 aria-hidden="true"
                 viewBox="0 0 94 66"
@@ -220,7 +220,7 @@ export async function PromoSection({ locale }: { locale: Locale }) {
               {campaign.packaging[locale]}
             </div>
           </div>
-          <p>
+          <p className="b-rv">
             {campaign.winterDecor && <Winter effect="spark" />}
             <b>{t("promoSet.limited")}</b>
             {t("promoSet.period", {

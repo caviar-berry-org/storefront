@@ -97,12 +97,18 @@ export function Cart() {
     lines,
     summary,
     checkingQuantity,
+    sets,
     removals,
     setOverlay,
     promotion,
     products,
     setPromotion,
   } = useStore();
+  const hasSets = lines.some(
+    (line) =>
+      line.version !== undefined &&
+      sets.some((set) => set.variantId === line.variantId),
+  );
   const hasJars = lines.some((l) => !l.version);
   const [promoInput, setPromoInput] = useState<string>();
   const [promoMessage, setPromoMessage] = useState<
@@ -226,7 +232,12 @@ export function Cart() {
                     }}
                     aria-invalid={invalidPromo}
                     aria-describedby={
-                      invalidPromo || promotion ? "promo-status" : undefined
+                      [
+                        (invalidPromo || promotion) && "promo-status",
+                        hasSets && "set-promo-rule",
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
                     }
                   />
                   {(promoInput ?? promotion?.code ?? "").length > 0 && (
@@ -286,12 +297,12 @@ export function Cart() {
                   </>
                 )}
               </FormFeedback>
+              {hasSets && (
+                <p id="set-promo-rule" className="muted mt-2 text-sm">
+                  {t("cart.setPromoRule")}
+                </p>
+              )}
             </>
-          )}
-          {lines.some((line) => line.version !== undefined) && (
-            <p className="muted" role="status">
-              {t("cart.setPreview")}
-            </p>
           )}
           <CartTotals />
           {summary.overLimit && (

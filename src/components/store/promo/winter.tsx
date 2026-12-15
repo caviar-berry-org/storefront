@@ -1,12 +1,9 @@
 "use client";
 import { useEffect, useRef } from "react";
+import type { Effect } from "./winter-scene";
 import s from "@/styles/storefront/promo-winter.module.css";
 
-export function Winter({
-  effect,
-}: {
-  effect: "lights" | "spark" | "snow" | "field";
-}) {
+export function Winter({ effect }: { effect: Effect }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
@@ -49,6 +46,8 @@ export function Winter({
         return;
       }
       draw(time);
+      if (!canvas.hasAttribute("data-painted"))
+        canvas.setAttribute("data-painted", "");
       prev = performance.now();
       if (!reduced()) frame = requestAnimationFrame(tick);
     }
@@ -71,7 +70,7 @@ export function Winter({
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [effect]);
-  return (
+  const canvas = (
     <canvas
       ref={ref}
       data-winter-effect={effect}
@@ -79,4 +78,5 @@ export function Winter({
       className={s[effect]}
     />
   );
+  return effect === "field" ? <div className={s.sky}>{canvas}</div> : canvas;
 }

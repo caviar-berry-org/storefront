@@ -39,7 +39,7 @@ export function scrollToSection(section: string) {
     target
       ?.querySelector(".collage")
       ?.scrollTo({ left: 0, behavior: "instant" });
-  const heading = target?.querySelector("h2");
+  const heading = section === "promo-sets" ? null : target?.querySelector("h2");
   (heading ?? target)?.scrollIntoView({ block: "start", inline: "nearest" });
 }
 

@@ -17,7 +17,8 @@ export function CartFeedback({
 }) {
   const t = useTranslator();
   const locale = useLocale();
-  if (error.kind === "changed") return t("cart.changedSet");
+  if (error.kind === "changed")
+    return t(isSet ? "cart.changedSet" : "cart.reviewStock");
   if (error.kind === "subtotal")
     return (
       <>

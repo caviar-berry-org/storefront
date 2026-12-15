@@ -7,6 +7,10 @@
 }
 .campaign {
   position: relative;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  scroll-margin-top: var(--detail-header-clearance);
   --accent: #dfbe87;
   --sub: #dddcd8;
   --secondary: #b6b3ad;
@@ -17,11 +21,12 @@
   color: var(--title);
 }
 .wrap {
-  --intro-space: clamp(36px, 4.8vh, 64px);
+  width: 100%;
+  --intro-space: clamp(60px, 6.8svh, 84px);
   max-width: 1780px;
   margin: auto;
   padding: var(--intro-space) max(82px, calc(66px + env(safe-area-inset-right)))
-    2vh;
+    clamp(44px, 6svh, 78px);
 }
 .intro {
   display: flex;
@@ -36,8 +41,27 @@
   letter-spacing: 0.025em;
   text-transform: uppercase;
 }
-.campaign[data-block] .intro h2 {
-  scroll-margin-top: calc(var(--detail-header-clearance) + var(--intro-space));
+:global(.js:not(.rm)) .campaign :global(.b-rv) {
+  transition-duration: 0.56s;
+  transition-delay: var(--delay, 0s);
+}
+:global(.js:not(.rm)) .campaign :global(.b-rv:not(.b-in)) {
+  transform: translateY(10px);
+}
+:global(.js:not(.rm)) .campaign .card:focus-within {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+.note,
+.intro p {
+  --delay: 65ms;
+}
+.card {
+  --delay: 110ms;
+}
+.card:nth-child(n + 3) {
+  --delay: 165ms;
 }
 .intro em {
   font: 400 1.34em/0.83 var(--b-script);
@@ -46,7 +70,7 @@
   letter-spacing: 0;
 }
 .note {
-  font-size: clamp(14px, 1.04vw, 18px);
+  font-size: clamp(13px, 0.95vw, 16px);
   color: var(--sub);
   display: flex;
   align-items: center;
@@ -86,8 +110,10 @@
   position: relative;
   min-height: clamp(250px, 31.8vh, 400px);
 }
-.card a,
-.details a {
+.card h3 a,
+.more,
+.photo,
+.pack {
   text-decoration: none;
 }
 .card a:focus-visible,
@@ -126,7 +152,7 @@
 .info h3,
 .info h1 {
   overflow-wrap: anywhere;
-  font: 400 clamp(24px, 9.1cqw, 41px)/1 var(--b-cond);
+  font: 400 1em/1 var(--b-cond);
   letter-spacing: -0.006em;
   text-transform: uppercase;
   text-wrap: balance;
@@ -191,7 +217,10 @@
   margin-left: 0.4em;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :global(html:not(.rm)) :is(.side, .vessel, .overheadJar, .pack svg) {
+  :global(html:not(.rm)) .side {
+    transition: filter 0.3s ease;
+  }
+  :global(html:not(.rm)) :is(.vessel, .overheadJar, .pack svg) {
     transition: opacity 0.3s ease;
   }
   :global(html:not(.rm))
@@ -212,7 +241,7 @@
 .gift,
 .ready {
   margin-top: 7px;
-  font-size: clamp(13px, 1vw, 17px);
+  font-size: clamp(12.5px, 0.91vw, 15px);
   color: var(--accent);
 }
 .prices {
@@ -242,10 +271,10 @@
 }
 .actions {
   margin-top: 12px;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 6px 10px;
   color: var(--sub);
   font-size: clamp(13px, 4.2cqw, 16px);
 }
@@ -278,17 +307,26 @@
   opacity: 0.78;
 }
 .card[data-sold-out] .side {
-  opacity: 0.72;
+  filter: brightness(0.74);
 }
 .card[data-sold-out]:has(.pack:hover) .side,
 .card[data-sold-out]:has(.pack:focus) .side {
-  opacity: 1;
+  filter: none;
 }
 @media (min-width: 761px) {
-  .grid:has(.notify) .card .actions {
+  .card .actions {
     min-height: 44px;
-    align-items: end;
   }
+  .card .notify {
+    font-size: clamp(10.5px, 3.15cqw, 13px);
+    gap: 6px;
+    letter-spacing: 0;
+    padding-right: 4px;
+    text-wrap: pretty;
+  }
+}
+.card h3 {
+  font-size: clamp(22px, 7.55cqw, 37px);
 }
 @container (max-width: 318px) {
   .card .notify {
@@ -508,7 +546,7 @@
 }
 .details .info h1 {
   overflow-wrap: anywhere;
-  font-size: clamp(32px, 9cqw, 54px);
+  font-size: clamp(25px, 8.8cqw, 54px);
 }
 .details .contents {
   margin: clamp(16px, 2.5svh, 30px) 0 0;
@@ -522,7 +560,6 @@
   margin-top: clamp(18px, 2.8svh, 34px);
   font-size: clamp(15px, 3.3cqw, 18px);
   font-weight: 500;
-  color: var(--b-ink);
   text-wrap: pretty;
 }
 .details .measure {
@@ -563,7 +600,7 @@
   .details {
     row-gap: 12px;
   }
-  .details .info > .prices {
+  .details .prices {
     margin-top: 24px;
   }
   .details .pack {
@@ -571,10 +608,6 @@
   }
 }
 @media (min-width: 761px) and (max-width: 1180px) and (orientation: portrait) {
-  .details .info h1 {
-    overflow-wrap: anywhere;
-    font-size: clamp(36px, 10cqw, 50px);
-  }
   .details .ready {
     font-size: 17px;
   }
@@ -601,8 +634,8 @@
 
 @media (min-width: 1001px) and (max-height: 850px) {
   .wrap {
-    --intro-space: 31px;
-    padding-bottom: 12px;
+    --intro-space: 58px;
+    padding-bottom: 54px;
   }
   .grid {
     --y: 22px;
@@ -623,13 +656,26 @@
   .card .actions {
     margin-top: 5px;
   }
-  .info h3 {
-    font-size: min(9.1cqw, 30px);
-  }
 }
 @media (max-width: 1240px) {
+  .wrap {
+    --intro-space: clamp(78px, 8.6svh, 104px);
+    padding-inline: max(16px, env(safe-area-inset-left))
+      max(16px, env(safe-area-inset-right));
+  }
   .grid {
-    --x: 32px;
+    --x: 16px;
+  }
+  .intro {
+    gap: 16px;
+    align-items: end;
+    margin-bottom: clamp(26px, 3.3svh, 40px);
+  }
+  .intro h2 {
+    font-size: clamp(34px, 4.5vw, 42px);
+  }
+  .card :is(a, button) {
+    scroll-margin-bottom: calc(86px + env(safe-area-inset-bottom));
   }
   .card {
     grid-template-columns: minmax(0, 1fr) minmax(0, 62%);
@@ -646,13 +692,6 @@
   }
   .grid {
     --y: 44px;
-    --x: 6vw;
-  }
-  .intro {
-    flex-wrap: wrap;
-  }
-  .intro p {
-    text-align: left;
   }
 }
 @media (max-width: 760px) {
@@ -661,12 +700,12 @@
     gap: 0;
   }
   .wrap {
-    --intro-space: 36px;
-    padding-inline: 16px;
-    padding-bottom: 12px;
+    --intro-space: 57px;
+    padding-bottom: 26px;
   }
   .intro {
     flex-direction: column;
+    align-items: center;
     gap: 18px;
     margin-bottom: 10px;
     text-align: center;
@@ -680,7 +719,7 @@
   }
   .note {
     margin-top: 14px;
-    font-size: 13px;
+    font-size: 12.5px;
     justify-content: center;
   }
   .card {
@@ -710,20 +749,21 @@
   }
   .card .actions {
     margin-top: 8px;
-    padding-right: calc(env(safe-area-inset-right) + 68px);
-    gap: 6px 16px;
+    display: flex;
     flex-wrap: wrap;
-    justify-content: flex-start;
+    padding-right: 66px;
+    gap: 4px 10px;
   }
   .card .more {
     margin-left: 0;
+    font-size: clamp(11px, 3.1cqw, 13px);
     display: flex;
     align-items: center;
     min-height: 44px;
     padding-block: 5px;
   }
-  .info h3 {
-    font-size: min(9cqw, 31px);
+  .card h3 {
+    font-size: clamp(22px, 7.55cqw, 31px);
   }
   .details {
     grid-template-columns: minmax(0, 1fr);

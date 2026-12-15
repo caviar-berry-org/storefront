@@ -84,12 +84,36 @@ for (const locale of ["ua", "en"] as const) {
       const set = "/" + locale + "/promo-sets/good-company";
       const pack = "/" + locale + "/products/trout?variant=trout-200";
       await page.goto(set);
+      const back = page.locator(".storefront-back");
+      await expect(back).toHaveAttribute("href", "/" + locale + "#promo-sets");
+      await back.click();
+      const section = page.locator("#promo-sets");
+      await expect(section).toBeVisible();
+      await expect
+        .poll(() =>
+          section.evaluate((el) =>
+            Math.abs(
+              el.getBoundingClientRect().top -
+                document.getElementById("hdr")!.getBoundingClientRect().bottom,
+            ),
+          ),
+        )
+        .toBeLessThanOrEqual(2);
+      expect(
+        await section.evaluate((el) => el.clientHeight >= innerHeight),
+      ).toBe(true);
+      await page.locator("#promo-good-company h3 a").click();
+      await expect(page).toHaveURL(set);
       await page.locator('a[data-item][href="' + pack + '"]').click();
       await expect(page).toHaveURL(pack);
       await expect(
         page.locator('.product-packs input[value="trout-200"]'),
       ).toBeChecked();
       expect(page.context().pages()).toHaveLength(1);
+      await expect(page.locator(".pp-thumbs").first()).not.toHaveCSS(
+        "position",
+        "sticky",
+      );
       await page.goBack();
       await expect(page).toHaveURL(set);
       await expect(
@@ -156,20 +180,22 @@ for (const locale of ["ua", "en"] as const)
         ).toBeTruthy();
       }
       const photo = sold.locator('[role="img"]');
-      await expect(photo).toHaveCSS("opacity", "0.72");
+      await expect(photo).toHaveCSS("opacity", "1");
+      await expect(photo).toHaveCSS("filter", "brightness(0.74)");
       if ((page.viewportSize()?.width ?? 0) > 760) {
         const link = sold.locator('a[href$="?variant=trout-200"]');
         if (!hasTouch) {
           await link.hover();
-          await expect(photo).toHaveCSS("opacity", "1");
+          await expect(photo).toHaveCSS("filter", "none");
           await expect(
             sold.locator('[data-pack="trout-100"]').first(),
           ).toHaveCSS("opacity", "0.47");
           await page.mouse.move(0, 0);
-          await expect(photo).toHaveCSS("opacity", "0.72");
+          await expect(photo).toHaveCSS("opacity", "1");
+          await expect(photo).toHaveCSS("filter", "brightness(0.74)");
         }
         await link.focus();
-        await expect(photo).toHaveCSS("opacity", "1");
+        await expect(photo).toHaveCSS("filter", "none");
         await expect(sold.locator('[data-pack="trout-200"]')).toHaveCount(5);
         await expect(sold.locator('[data-pack="trout-100"]').first()).toHaveCSS(
           "opacity",
@@ -242,8 +268,34 @@ for (const locale of ["ua", "en"] as const) {
           .getByRole("region")
           .evaluate((el) => el.getBoundingClientRect().top);
       const before = await galleryTop();
+      const stripBottom = () =>
+        thumbs.last().evaluate((el) => el.getBoundingClientRect().bottom);
+      const strip = await stripBottom();
+      const width = page.viewportSize()?.width ?? 0;
+      if (width > 760 && width <= 1240) {
+        const gap = await thumbs
+          .first()
+          .evaluate(
+            (el) =>
+              el.getBoundingClientRect().top -
+              el
+                .closest('[role="region"]')!
+                .firstElementChild!.getBoundingClientRect().bottom,
+          );
+        expect(gap).toBeGreaterThanOrEqual(11);
+        expect(gap).toBeLessThanOrEqual(21);
+      } else if (width > 1240) {
+        const bottom = await toggle.evaluate(
+          (el) => el.getBoundingClientRect().bottom,
+        );
+        expect(Math.abs(strip - bottom)).toBeLessThanOrEqual(1);
+      }
+      await expect(article.locator("h1")).toHaveText(
+        locale === "ua" ? "Набір «Різдвяний»" : "“Christmas” Set",
+      );
       await toggle.click();
       await expect(delivery).toBeVisible();
+      expect(Math.abs((await stripBottom()) - strip)).toBeLessThanOrEqual(1);
       await expect(delivery.getByRole("listitem")).toHaveCount(3);
       await expect(delivery).toContainText("Apple Pay");
       await expect(delivery).toContainText(locale === "ua" ? "Києва" : "Kyiv");
@@ -288,49 +340,87 @@ for (const locale of ["ua", "en"] as const) {
       await expect(trigger).toBeFocused();
       await expect(thumbs.nth(1)).toHaveAttribute("aria-pressed", "true");
       await expect(page.locator("footer[data-block=footer]")).toBeVisible();
+      await expect(
+        page.locator("main [data-winter-effect=lights]"),
+      ).toHaveCount(christmasCampaign.winterDecor ? 1 : 0);
+      if (christmasCampaign.winterDecor) {
+        await page
+          .locator("footer")
+          .evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+        const overlap = await page
+          .locator("[data-winter-effect=field]")
+          .evaluate(
+            (el) =>
+              el.getBoundingClientRect().bottom -
+              document.querySelector("footer")!.getBoundingClientRect().top,
+          );
+        expect(overlap).toBeLessThanOrEqual(1);
+      }
     },
   );
 }
 
-test("the mobile set panel reserves its full height after safe area changes", async ({
+test("the mobile set panel hides from recommendations through the footer", async ({
   page,
 }) => {
   test.skip(
     !preview || (page.viewportSize()?.width ?? 0) > 640,
     "Active mobile set page only",
   );
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/ua/promo-sets/good-company");
   const panel = page.locator(".pp-purchase");
   await expect(panel).toHaveCSS("position", "fixed");
-  await expect(panel.locator("button")).toHaveCount(1);
-  await expect(panel.locator("del, strong, time")).toHaveCount(0);
-  const price = page.locator("article strong");
-  await price.evaluate((element) =>
-    element.scrollIntoView({ block: "center", behavior: "instant" }),
-  );
-  await expect(price).toBeInViewport();
-  await page.evaluate(() =>
-    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
-  );
-  await expect(price).not.toBeInViewport();
   await expect(panel.getByRole("button")).toBeInViewport();
+  await expect(panel.locator("del, strong, time")).toHaveCount(0);
   await expect(page.locator("article time")).toHaveCount(1);
   await expect(page.locator("article [data-stock=out]")).toHaveCount(1);
   await page.addStyleTag({
     content: ".pp-purchase{padding-bottom:44px!important}",
   });
   await expect
-    .poll(async () =>
-      page.evaluate(() =>
+    .poll(() =>
+      panel.evaluate((el) =>
         Math.abs(
-          document.querySelector(".pp-purchase")!.getBoundingClientRect()
-            .height -
-            document.querySelector("footer+div")!.getBoundingClientRect()
-              .height,
+          el.getBoundingClientRect().height -
+            parseFloat(
+              getComputedStyle(document.body).getPropertyValue(
+                "--purchase-height",
+              ),
+            ),
         ),
       ),
     )
     .toBeLessThan(1);
+  const top = () =>
+    page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  const bottom = () =>
+    page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+    );
+  await page
+    .locator("main section")
+    .evaluate((el) =>
+      el.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+  await expect(panel).toBeHidden();
+  await bottom();
+  await expect(panel).toBeHidden();
+  await expect
+    .poll(() =>
+      page
+        .locator("footer")
+        .evaluate((el) =>
+          Math.abs(el.getBoundingClientRect().bottom - innerHeight),
+        ),
+    )
+    .toBeLessThan(1);
+  await top();
+  await expect(panel.getByRole("button")).toBeInViewport();
+  await bottom();
+  await expect(panel).toBeHidden();
+  await top();
+  await expect(panel.getByRole("button")).toBeInViewport();
 });
 
 function watchFade(node: Element, selector: string) {
@@ -536,6 +626,16 @@ for (const locale of ["ua", "en"] as const) {
         preview ? /BIG BOSS/ : /більше недоступний|no longer available/,
       );
       await expect(cart.locator(".cart-foot > button")).toBeDisabled();
+      if (preview) {
+        await expect(rows.last()).toContainText(
+          locale === "ua" ? "Набір змінився" : "This set has changed",
+        );
+        await expect(cart.locator("#promo")).toHaveAccessibleDescription(
+          locale === "ua"
+            ? "Промокоди не діють на акційні набори."
+            : "Promo codes do not apply to promotional sets.",
+        );
+      }
       await rows.last().locator(".ci-remove").click();
       await rows.last().locator(".ci-undo button").click();
       await expect(rows).toHaveCount(2);
