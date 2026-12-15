@@ -116,7 +116,8 @@ export function purchaseEcommerce(order: Order) {
     const item = {
       item_id: line.variantId,
       item_name: line.name,
-      item_variant: `${line.weightGrams} g`,
+      item_variant:
+        line.kind === "promo-sets" ? "set" : `${line.weightGrams} g`,
     };
     items.push({
       ...item,

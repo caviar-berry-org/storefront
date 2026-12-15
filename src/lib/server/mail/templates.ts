@@ -1,3 +1,7 @@
+import {
+  orderLineLabel,
+  isCarrierTrackingNumber,
+} from "../../../domain/orders.ts";
 import uaMail from "../../../content/mail/ua.json" with { type: "json" };
 import enMail from "../../../content/mail/en.json" with { type: "json" };
 import { getTranslator } from "../../../i18n/index.ts";
@@ -6,7 +10,6 @@ import { escapeHtml, renderLayout, type Block } from "./layout.ts";
 import { contacts, primaryPhone } from "../../../content/contacts.ts";
 import { paymentDetails } from "../../../content/payment-details.ts";
 import type { MailMessage } from "./smtp.ts";
-import { isCarrierTrackingNumber } from "../../../domain/orders.ts";
 
 export { escapeHtml };
 
@@ -243,7 +246,7 @@ export function orderMessage(
         rows: order.lines.map(
           (line) =>
             [
-              `${line.name}, ${line.weightGrams} ${t("common.grams")}`,
+              orderLineLabel(line, t("common.grams")),
               `${line.quantity} × ${money(line.unitPriceMinor)}`,
               money(line.unitPriceMinor * line.quantity),
             ] as [string, string, string],
@@ -409,7 +412,7 @@ export function ownerOrderFields(
     lines: order.lines
       .map(
         (line) =>
-          `${line.name}, ${line.weightGrams} г × ${line.quantity}: ${line.unitPriceMinor / 100} грн/шт. = ${(line.unitPriceMinor * line.quantity) / 100} грн`,
+          `${orderLineLabel(line, "г")} × ${line.quantity}: ${line.unitPriceMinor / 100} грн/шт. = ${(line.unitPriceMinor * line.quantity) / 100} грн`,
       )
       .join("\n"),
     total: `${order.totalMinor / 100} грн`,

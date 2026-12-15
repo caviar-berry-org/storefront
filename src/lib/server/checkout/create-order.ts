@@ -5,10 +5,14 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { CheckoutInput } from "@/domain/checkout";
 import type { CartLine } from "@/domain/cart";
-import { cartSummary, quantityLimit } from "@/domain/cart";
-import { findVariant, type Product } from "@/domain/catalog";
-import { productView, type CatalogRecord } from "@/domain/managed-catalog";
-import { reserveStock, consumeStock } from "@/domain/checkout-stock";
+import { cartSummary, validCartItems } from "@/domain/cart";
+import { readOrderCatalog, orderPositions, acceptsSets } from "./order-lines";
+
+import {
+  reserveStock,
+  consumeStock,
+  consumedBatches,
+} from "@/domain/checkout-stock";
 import {
   contactIdentity,
   unpaidCapacity,
@@ -29,10 +33,14 @@ import {
   type CustomerSummary,
 } from "@/domain/customer-directory";
 import { kyivDate } from "@/domain/inquiry";
-import { orderNumberLookupTerms, type Order } from "@/domain/orders";
+import {
+  orderNumberLookupTerms,
+  orderStockLines,
+  type Order,
+} from "@/domain/orders";
 import type { Attribution } from "@/domain/attribution";
 import type { Locale } from "@/i18n/routing";
-import { catalogCollections, catalogSupport } from "@/lib/catalog-collections";
+import { catalogSupport } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { checkoutOrderId, orderCollection, orderData } from "../orders/storage";
 import { freshCaviar } from "../catalog/storefront";
@@ -114,6 +122,12 @@ export async function createOrder(
     process.env.CATALOG_SOURCE !== "firestore"
   )
     throw new CheckoutFailure("DISABLED");
+  if (!validCartItems(input.items) || !input.items.length)
+    throw new CheckoutFailure("STOCK");
+  const includesSets = input.items.some((l) =>
+    l.variantId.startsWith("promo-"),
+  );
+  if (includesSets && !acceptsSets()) throw new CheckoutFailure("STOCK");
   const online = input.contact.payment === "online";
   if (online) assertMonoReady();
   // Cheapest refusal first: before the carrier lookup and the transaction.
@@ -125,33 +139,10 @@ export async function createOrder(
   if (!(await resolveDelivery(input.contact)))
     throw new CheckoutFailure("DELIVERY");
   const publicProducts = await freshCaviar(input.locale);
-  const productIds = [
-    ...new Set(
-      input.items.map(
-        (line) => findVariant(publicProducts, line.variantId)?.product.id,
-      ),
-    ),
-  ];
-  if (productIds.some((id) => !id)) throw new CheckoutFailure("STOCK");
-  const refs = productIds.map((id) =>
-    db.collection(catalogCollections.caviar.records).doc(id!),
-  );
-  const promoRef = input.promoCode
-    ? promotionBook().collection("codes").doc(input.promoCode)
-    : null;
-  const now = Date.now();
-  const budgetRef = db
-    .collection(`checkoutLimits`)
-    .doc(digest(`${address}:${Math.floor(now / 3600000)}`));
-  const email = input.contact.email.trim().toLowerCase();
-  const contactRefs = online
-    ? []
-    : [`email:${contactIdentity(email)}`, `phone:${input.contact.phone}`].map(
-        (contact) =>
-          db
-            .collection("checkoutLimits")
-            .doc(digest(`unpaid:${contact}:${kyivDate()}`)),
-      );
+  const promoRef =
+    input.promoCode && input.items.some((l) => l.version === undefined)
+      ? promotionBook().collection("codes").doc(input.promoCode)
+      : null;
   let stockFlipped = false;
   const created = await db.runTransaction(async (tx) => {
     stockFlipped = false;
@@ -163,24 +154,29 @@ export async function createOrder(
     }
     const delivery = await resolveDelivery(input.contact, tx);
     if (!delivery) throw new CheckoutFailure("DELIVERY");
-    const records = (await tx.getAll(...refs)).map(
-      (snap) => snap.data() as CatalogRecord<"caviar"> | undefined,
+    const catalog = await readOrderCatalog(
+      tx,
+      db,
+      input.items,
+      publicProducts,
+      input.locale,
     );
-    if (
-      records.some(
-        (record) =>
-          !record?.published ||
-          (record.id === "checkout-test" &&
-            process.env.APP_ENV === "production" &&
-            process.env.TEST_PRODUCT_ENABLED !== "true"),
-      )
-    )
-      throw new CheckoutFailure("STOCK");
-    const currentRecords = records as CatalogRecord<"caviar">[];
-    const products: Product[] = currentRecords.map((record) =>
-      productView(record.data, input.locale, kyivDate(), true),
-    );
-    const summary = cartSummary(input.items, products);
+    if (!catalog) throw new CheckoutFailure("STOCK");
+    const { currentRecords, products, sets } = catalog;
+    const summary = cartSummary(input.items, products, sets);
+    const now = Date.now();
+    const budgetRef = db
+      .collection(`checkoutLimits`)
+      .doc(digest(`${address}:${Math.floor(now / 3600000)}`));
+    const email = input.contact.email.trim().toLowerCase();
+    const contactRefs = online
+      ? []
+      : [`email:${contactIdentity(email)}`, `phone:${input.contact.phone}`].map(
+          (contact) =>
+            db
+              .collection("checkoutLimits")
+              .doc(digest(`unpaid:${contact}:${kyivDate()}`)),
+        );
     if (!summary.canCheckout) throw new CheckoutFailure("STOCK");
     const promo = promoRef ? (await tx.get(promoRef)).data() : undefined;
     if (
@@ -239,6 +235,7 @@ export async function createOrder(
       matches.docs[0]?.ref ??
       db.collection("customers").doc(digest(`email:${email}`));
     const previous = matches.docs[0] ?? (await tx.get(customerRef));
+    if (includesSets && !acceptsSets()) throw new CheckoutFailure("STOCK");
     const customerBefore = previous.data() as CustomerSummary | undefined;
     const customer: CustomerSummary = {
       id: customerRef.id,
@@ -283,16 +280,7 @@ export async function createOrder(
         totals.discountMinor > 0 && {
           promotion: { code: promotion.code, percent: promotion.percent },
         }),
-      lines: input.items.map((line) => {
-        const match = findVariant(products, line.variantId)!;
-        return {
-          ...line,
-          productId: match.product.id,
-          name: match.product.name,
-          weightGrams: match.variant.weightGrams,
-          unitPriceMinor: match.variant.priceMinor,
-        };
-      }),
+      ...orderPositions(input.items, catalog, input.locale),
       delivery: {
         method: input.contact.delivery,
         ...delivery,
@@ -308,7 +296,8 @@ export async function createOrder(
     let eligibleBefore = 0;
     if (order.promotion)
       for (const line of order.lines) {
-        if (!promotionAllows("caviar", line.productId, promotion)) continue;
+        if (!promotionAllows(line.kind ?? "caviar", line.productId, promotion))
+          continue;
         const gross = line.quantity * line.unitPriceMinor;
         line.discountMinor =
           Math.round(
@@ -316,31 +305,23 @@ export async function createOrder(
           ) - Math.round((eligibleBefore * order.promotion.percent) / 100);
         eligibleBefore += gross;
       }
+    const stockLines = orderStockLines(order);
     for (const record of currentRecords) {
-      for (const line of order.lines.filter(
+      for (const line of stockLines.filter(
         (line) => line.productId === record.id,
       )) {
         const stock = record.data.stock[line.variantId];
         if (
           !stock ||
-          line.quantity >
-            quantityLimit(findVariant(products, line.variantId)!.variant)
+          stock.quantity === null ||
+          stock.quantity - stock.reserved < line.quantity
         )
           throw new CheckoutFailure("STOCK");
         const reserved = reserveStock(stock, line.quantity, kyivDate());
         const after = online
           ? reserved
           : consumeStock(reserved, line.quantity, kyivDate());
-        if (!online)
-          line.batches = stock.batches.flatMap((batch) => {
-            const left =
-              after.batches.find(
-                (b) => b.code === batch.code && b.expiresOn === batch.expiresOn,
-              )?.quantity ?? 0;
-            return batch.quantity > left
-              ? [{ ...batch, quantity: batch.quantity - left }]
-              : [];
-          });
+        if (!online) line.batches = consumedBatches(stock, after);
         if (catalogAvailabilityChanged(line.variantId, stock, after))
           stockFlipped = true;
         record.data.stock[line.variantId] = after;

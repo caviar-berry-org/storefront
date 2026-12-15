@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslator } from "@/i18n/client";
 import { useStore } from "./store-provider";
 import { formatMoney } from "@/lib/format-money";
-import type { OrderLine, PaymentStatus } from "@/domain/orders";
+import {
+  orderLineLabel,
+  type OrderLine,
+  type PaymentStatus,
+} from "@/domain/orders";
 import { StorefrontLink } from "./storefront-link";
 import { Arrow } from "@/components/ui/arrow";
 import { ui } from "@/components/ui/styles";
@@ -130,7 +134,19 @@ export function OrderStatusView({ id }: { id: string }) {
       (order.method === "iban" || order.payment === "paid")
     ) {
       complete.current = true;
-      completeOrder(id, order.lines);
+      completeOrder(
+        id,
+        order.lines.map((line) =>
+          line.kind === "promo-sets"
+            ? {
+                variantId: line.variantId,
+                quantity: line.quantity,
+                version: line.version,
+                priceMinor: line.unitPriceMinor,
+              }
+            : line,
+        ),
+      );
     }
   }, [order, id, completeOrder]);
   const heading =
@@ -173,8 +189,7 @@ export function OrderStatusView({ id }: { id: string }) {
                 className="flex justify-between gap-4 py-4"
               >
                 <span>
-                  {line.name}, {line.weightGrams} {t("common.grams")} ×{" "}
-                  {line.quantity}
+                  {orderLineLabel(line, t("common.grams"))} × {line.quantity}
                 </span>
                 <span className="shrink-0 tabular-nums">
                   {formatMoney(line.quantity * line.unitPriceMinor, locale)}

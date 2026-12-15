@@ -1,4 +1,4 @@
-import type { Order } from "@/domain/orders";
+import { orderLineLabel, type Order, type OrderPack } from "@/domain/orders";
 import { validCatalogId } from "@/domain/managed-catalog";
 import { ordersCopy as copy } from "@/i18n/orders-staff-uk";
 import { formatMoney } from "@/lib/format-money";
@@ -14,17 +14,23 @@ export function OrderItems({
   order: Order;
   canOpenInventory: boolean;
 }) {
-  return (
-    <>
+  function positions(lines: (Order["lines"][number] | OrderPack)[]) {
+    return (
       <ul className={styles.lines}>
-        {order.lines.map((line, index) => {
+        {lines.map((line, index) => {
+          const sale = "unitPriceMinor" in line;
+          const set = sale && line.kind === "promo-sets";
+
           const href =
+            !set &&
             canOpenInventory &&
             validCatalogId(line.productId) &&
             validCatalogId(line.variantId)
               ? `/admin/products/inventory/${line.productId}/${line.variantId}?fromOrder=${order.id}`
               : null;
-          const label = `${line.name} · ${line.weightGrams} ${copy.weight}`;
+          const label = sale
+            ? orderLineLabel(line, copy.weight, " · ")
+            : `${line.name} · ${line.weightGrams} ${copy.weight}`;
           return (
             <li key={`${line.variantId}-${index}`}>
               <div>
@@ -40,9 +46,23 @@ export function OrderItems({
                 ) : (
                   <strong>{label}</strong>
                 )}
-                <div className={styles.muted}>
-                  {line.quantity} {copy.unit} × {money(line.unitPriceMinor)}
-                </div>
+                {sale && (
+                  <div className={styles.muted}>
+                    {line.quantity} {copy.unit} × {money(line.unitPriceMinor)}
+                  </div>
+                )}
+                {set && (
+                  <div className={styles.muted}>
+                    <div>{copy.perSet}</div>
+                    {line.items
+                      .map(
+                        (i) =>
+                          `${i.name} · ${i.weightGrams} ${copy.weight} × ${i.quantity}`,
+                      )
+                      .join(", ")}
+                    {line.gift && " · " + line.gift}
+                  </div>
+                )}
                 {line.batches?.map((batch, batchIndex) => (
                   <div className={styles.muted} key={batchIndex}>
                     {copy.batch} {batch.code} · {batch.quantity} {copy.unit} ·{" "}
@@ -53,11 +73,20 @@ export function OrderItems({
                   </div>
                 ))}
               </div>
-              <strong>{money(line.quantity * line.unitPriceMinor)}</strong>
+              <strong>
+                {sale
+                  ? money(line.quantity * line.unitPriceMinor)
+                  : line.quantity + " " + copy.unit}
+              </strong>
             </li>
           );
         })}
       </ul>
+    );
+  }
+  return (
+    <>
+      {positions(order.lines)}
       <dl className={styles.totals}>
         <div>
           <dt>{copy.subtotal}</dt>
@@ -86,6 +115,12 @@ export function OrderItems({
           </dd>
         </div>
       </dl>
+      {order.inventoryLines && (
+        <>
+          <h3 className="mt-5">{copy.packing}</h3>
+          {positions(order.inventoryLines)}
+        </>
+      )}
     </>
   );
 }

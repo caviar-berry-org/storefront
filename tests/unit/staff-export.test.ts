@@ -167,7 +167,7 @@ const stored = [
   },
 ];
 
-async function exported() {
+async function exported(orders: unknown[] = stored) {
   const route = serverModule<
     typeof import("../../src/app/(staff)/admin/orders/export/route.ts")
   >("src/app/(staff)/admin/orders/export/route.ts", {
@@ -183,8 +183,8 @@ async function exported() {
           select: () => query,
           startAfter: () => query,
           get: async () => ({
-            size: stored.length,
-            docs: stored.map((order) => ({ data: () => order })),
+            size: orders.length,
+            docs: orders.map((order) => ({ data: () => order })),
           }),
         };
         return query;
@@ -253,4 +253,52 @@ test("the positions sheet traces batches without counting a line's money twice",
       ["CB-2", "Ікра осетрова", "50 г", "", "", "", "Без партії", "1", "—"],
     ],
   );
+});
+
+test("set sales and their aggregated batches never share a money column", async () => {
+  const order = {
+    ...stored[0],
+    number: "CB-SETS",
+    totalMinor: 1555000,
+    subtotalMinor: 1555000,
+    lines: [
+      {
+        kind: "promo-sets",
+        name: "Набір «BIG BOSS»",
+        gift: "Ложечка",
+        quantity: 1,
+        unitPriceMinor: 1555000,
+      },
+    ],
+    inventoryLines: [
+      {
+        name: "Форель",
+        weightGrams: 500,
+        quantity: 2,
+        batches: [
+          { code: "B-1", quantity: 1, expiresOn: "2027-01-02" },
+          { code: "B-2", quantity: 1, expiresOn: "2027-01-03" },
+        ],
+      },
+    ],
+  };
+  const book = await exported([order]);
+  const sheet = (id: number) =>
+    grid(book.get("xl/worksheets/sheet" + id + ".xml")!);
+  assert.match(sheet(1)[1]!.at(-1)!, /BIG BOSS.*Ложечка/);
+  assert.equal(sheet(2).length, 2);
+  assert.doesNotMatch(sheet(2)[1]![4]!, /г|undefined/);
+  assert.deepEqual(sheet(2)[1]!.slice(5, 8), ["1", "15550.00", "15550.00"]);
+  const packs = sheet(3);
+  assert.equal(packs.length, 3);
+  assert.deepEqual(packs[1]!.slice(3), [
+    "Форель",
+    "500 г",
+    "2",
+    "B-1",
+    "1",
+    "02.01.2027",
+  ]);
+  assert.equal(packs[2]![5], "");
+  assert.doesNotMatch(JSON.stringify(packs), /15550/);
 });

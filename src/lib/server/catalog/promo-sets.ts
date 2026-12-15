@@ -14,7 +14,11 @@ import {
 import type { Locale } from "@/i18n/routing";
 import { catalogCollections } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
-import { promoEnabled } from "./promo-enabled";
+import {
+  localPromoCatalog,
+  promoCheckoutEnabled,
+  promoEnabled,
+} from "./promo-enabled";
 import { catalogTag } from "./stale";
 import type { Product } from "@/domain/catalog";
 import { matchesProfile } from "@/content/promo-profiles";
@@ -48,12 +52,8 @@ async function readSets(
 ) {
   if (!promoEnabled() || !campaignActive(christmasCampaign, new Date()))
     return [];
-  const local =
-    process.env.NODE_ENV === "development" &&
-    !process.env.VERCEL &&
-    process.env.PROMO_SETS_LOCAL_CATALOG === "true";
   const rows =
-    !managedCatalogEnabled() || local
+    !managedCatalogEnabled() || localPromoCatalog()
       ? christmasSets
       : await (fresh || process.env.NODE_ENV === "development"
           ? querySets()
@@ -88,6 +88,7 @@ export async function cartCampaign(locale: Locale) {
   if (!sets.length) return;
   return {
     deadline: campaignDeadline(christmasCampaign.endsOn),
+    checkout: promoCheckoutEnabled(),
     sets: sets.map(cartSet),
   };
 }

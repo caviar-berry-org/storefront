@@ -2,6 +2,7 @@ import "server-only";
 import { FieldValue } from "firebase-admin/firestore";
 import type { OrderError, OrderEvent } from "@/domain/orders";
 import {
+  orderStockLines,
   availableOrderStatuses,
   cancellationLeavesStockHeld,
   cancellationReleasesStock,
@@ -54,7 +55,8 @@ export async function cancelOrder(
       if (!order || !availableOrderStatuses(order).includes("cancelled"))
         return { error: "conflict" };
       const restore = cancellationReleasesStock(order);
-      const ids = [...new Set(order.lines.map((line) => line.productId))];
+      const stockLines = orderStockLines(order);
+      const ids = [...new Set(stockLines.map((line) => line.productId))];
       const records = restore
         ? (
             await tx.getAll(
@@ -83,7 +85,7 @@ export async function cancelOrder(
         records.every(
           (record) =>
             record &&
-            order.lines
+            stockLines
               .filter((line) => line.productId === record.id)
               .every((line) => {
                 const stock = record.data.stock[line.variantId];
@@ -100,7 +102,7 @@ export async function cancelOrder(
       if (restorable)
         for (const record of records) {
           if (!record) continue;
-          for (const line of order.lines.filter(
+          for (const line of stockLines.filter(
             (line) => line.productId === record.id,
           )) {
             const stock = record.data.stock[line.variantId]!;
@@ -125,7 +127,7 @@ export async function cancelOrder(
               };
             }
           }
-          for (const line of order.lines)
+          for (const line of stockLines)
             if (
               line.productId === record.id &&
               catalogAvailabilityChanged(

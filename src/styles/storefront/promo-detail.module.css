@@ -322,6 +322,7 @@
 }
 @media (max-width: 640px) {
   .page {
+    z-index: 3;
     padding-top: calc(var(--detail-header-clearance) + 9px);
     padding-bottom: 32px;
   }

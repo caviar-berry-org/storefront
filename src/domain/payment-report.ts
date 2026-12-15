@@ -86,7 +86,7 @@ export function summarizePayments(
         name:
           line.name && line.weightGrams
             ? line.name + " · " + line.weightGrams + " г"
-            : line.variantId,
+            : line.name || line.variantId,
         units: line.quantity!,
       });
     }

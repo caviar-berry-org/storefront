@@ -58,3 +58,15 @@ export function consumeStock(
     batches,
   };
 }
+
+export function consumedBatches(before: Stock, after: Stock) {
+  return before.batches.flatMap((batch) => {
+    const left =
+      after.batches.find(
+        (b) => b.code === batch.code && b.expiresOn === batch.expiresOn,
+      )?.quantity ?? 0;
+    return batch.quantity > left
+      ? [{ ...batch, quantity: batch.quantity - left }]
+      : [];
+  });
+}

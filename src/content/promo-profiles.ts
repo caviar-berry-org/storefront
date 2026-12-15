@@ -93,6 +93,7 @@ export function matchesProfile(set: PromoSetView) {
         item.variantId === item.productId + "-" + item.weightGrams,
     );
   return (
+    (set.profileId === "big-boss") === Boolean(set.gift) &&
     keys[0] === "profile" &&
     new Set(keys).size === keys.length &&
     keys.every((key) => photos.has(key)) &&

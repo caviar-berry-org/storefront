@@ -421,6 +421,11 @@ test("the mobile set panel hides from recommendations through the footer", async
   await expect(panel).toBeHidden();
   await top();
   await expect(panel.getByRole("button")).toBeInViewport();
+  await page.addStyleTag({ content: "main section{display:none}" });
+  await page.setViewportSize({ width: 640, height: 1600 });
+  await expect(page.locator("footer")).toBeInViewport();
+  await panel.getByRole("button").tap();
+  await expect(page.locator(".inquiry-form")).toBeVisible();
 });
 
 function watchFade(node: Element, selector: string) {

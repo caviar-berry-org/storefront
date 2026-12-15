@@ -60,16 +60,50 @@ export function orderLifecycle(status: OrderStatus) {
   return "open" as const;
 }
 
-export type OrderLine = {
+type Position = {
   productId: string;
   variantId: string;
   name: string;
-  weightGrams: number;
   quantity: number;
-  unitPriceMinor: number;
-  discountMinor?: number;
+};
+export type OrderPack = Position & {
+  weightGrams: number;
   batches?: { code: string; expiresOn: string; quantity: number }[];
 };
+export type OrderLine = {
+  unitPriceMinor: number;
+  discountMinor?: number;
+} & (
+  | (OrderPack & { kind?: "caviar" })
+  | (Position & {
+      kind: "promo-sets";
+      version: string;
+      items: OrderPack[];
+      gift?: string;
+      weightGrams?: never;
+      batches?: never;
+    })
+);
+
+export function orderLineLabel(
+  line: OrderLine,
+  grams: string,
+  separator = ", ",
+) {
+  return line.kind === "promo-sets"
+    ? line.name
+    : line.name + separator + line.weightGrams + " " + grams;
+}
+
+export function orderStockLines(
+  order: Pick<Order, "lines" | "inventoryLines">,
+): OrderPack[] {
+  if (order.inventoryLines?.length) return order.inventoryLines;
+  return order.lines.map((line) => {
+    if (line.kind === "promo-sets") throw new Error("Order inventory missing.");
+    return line;
+  });
+}
 
 export type Order = OrderSummary & {
   revision: number;
@@ -90,6 +124,7 @@ export type Order = OrderSummary & {
     stockReturnRequired?: boolean;
   };
   lines: OrderLine[];
+  inventoryLines?: OrderPack[];
   subtotalMinor: number;
   discountMinor: number;
   shippingMinor?: number;

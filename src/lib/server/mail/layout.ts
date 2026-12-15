@@ -44,7 +44,7 @@ export type Block =
 type Palette = (typeof appearance)["light"];
 
 function cell(palette: Palette, pad = "0 28px") {
-  return `padding:${pad};font-family:${appearance.font};color:${palette.text}`;
+  return `padding:${pad};font-family:${appearance.font};color:${palette.text};overflow-wrap:anywhere`;
 }
 
 function blockHtml(block: Block, p: Palette, locale: Locale): string {
@@ -88,14 +88,14 @@ function blockHtml(block: Block, p: Palette, locale: Locale): string {
       const rows = block.rows
         .map(
           ([name, qty, sum], i) =>
-            `<tr${i % 2 ? ` class="zb" style="background:${p.zebra}"` : ""}><td class="t bd tc" style="${td}">${escapeHtml(name)}</td><td class="t bd tc nw" style="${td};text-align:center;white-space:nowrap">${escapeHtml(qty)}</td><td class="t bd tc" style="${td};text-align:right;white-space:nowrap">${escapeHtml(sum)}</td></tr>`,
+            `<tr${i % 2 ? ` class="zb" style="background:${p.zebra}"` : ""}><td class="t bd tc" style="${td}">${escapeHtml(name).replaceAll("\u00a0", "\u00a0<wbr>")}</td><td class="t bd tc nw" style="${td};text-align:center;white-space:nowrap">${escapeHtml(qty)}</td><td class="t bd tc" style="${td};text-align:right;white-space:nowrap">${escapeHtml(sum)}</td></tr>`,
         )
         .join("");
       const totals = block.totals
         .map(([label, value, strong]) => {
           const base = `padding:${strong ? "12px 8px 0" : "7px 8px 0"};font-size:${strong ? 16 : 14}px;text-align:right;color:${strong ? p.text : p.muted}${strong ? ";font-weight:600" : ""}`;
           const cls = strong ? "t" : "m";
-          return `<tr><td colspan="2" class="${cls}" style="${base}">${escapeHtml(label)}</td><td class="${cls}" style="${base};white-space:nowrap">${escapeHtml(value)}</td></tr>`;
+          return `<tr><td colspan="2" class="${cls}" style="${base}">${escapeHtml(label)}</td><td class="${cls} amount" style="${base};white-space:nowrap">${escapeHtml(value)}</td></tr>`;
         })
         .join("");
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;border-collapse:collapse"><tr><td class="m bd tc" style="${th}">${escapeHtml(block.head[0])}</td><td class="m bd tc" style="${th};text-align:center">${escapeHtml(block.head[1])}</td><td class="m bd tc" style="${th};text-align:right">${escapeHtml(block.head[2])}</td></tr>${rows}${totals}</table>`;
@@ -199,6 +199,10 @@ export function renderLayout(
 @media only screen and (max-width:400px){
   .pad{padding-left:12px!important;padding-right:12px!important}
   .tc{padding-left:2px!important;padding-right:2px!important;font-size:12px!important}
+  .lb{letter-spacing:.25px!important}
+  .m.tc{font-size:10px!important;letter-spacing:0!important;overflow-wrap:normal}
+  .tc.nw{overflow-wrap:normal}
+  .amount{padding-left:2px!important;padding-right:2px!important}
 }
 </style>`;
 

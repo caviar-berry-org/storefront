@@ -294,7 +294,11 @@ export async function POST(request: Request) {
                 id,
                 item
                   ? item.name + " — " + t("checkout.changed")
-                  : t("cart.paragraph3"),
+                  : t(
+                      id.startsWith("promo-")
+                        ? "cart.setEnded"
+                        : "cart.paragraph3",
+                    ),
               ];
             }),
           );
@@ -307,6 +311,11 @@ export async function POST(request: Request) {
                   })
                 : t("checkout.changed"),
               ...cartSnapshot(items, products, sets),
+              missingSets: summary.unavailable.filter(
+                (id) =>
+                  id.startsWith("promo-") &&
+                  !sets.some((s) => s.variantId === id),
+              ),
               errors,
             },
             { status: 409, headers: { "Cache-Control": "no-store" } },

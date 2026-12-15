@@ -79,6 +79,8 @@ export const ordersCopy = {
   },
   types: { online: "Онлайн", iban: "IBAN", corporate: "Корпоративне" },
   items: "Склад замовлення",
+  perSet: "На один набір",
+  packing: "Комплектація всього замовлення",
   unit: "шт.",
   weight: "г",
   batch: "Партія",

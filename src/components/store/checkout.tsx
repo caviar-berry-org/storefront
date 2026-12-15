@@ -106,10 +106,14 @@ export function Checkout() {
     setOverlay,
     applyCartSnapshot,
     sets,
+    campaignSets,
     markChanged,
   } = useStore();
   const [errors, setErrors] = useState<CheckoutErrors>({});
   const [message, setMessage] = useState("");
+  const [review, setReview] = useState(false);
+  const canSubmit = summary.canCheckout && !review;
+  const hasSets = lines.some((l) => l.version !== undefined);
   const [stockErrors, setStockErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [validationTarget, setValidationTarget] = useState<{
@@ -154,7 +158,7 @@ export function Checkout() {
   function updateField<K extends FieldName>(field: K, value: CheckoutInput[K]) {
     setData({ ...data, [field]: value });
     if (errors[field]) setErrors({ ...errors, [field]: undefined });
-    setMessage("");
+    if (!review) setMessage("");
   }
 
   function validateOnBlur(field: FieldName) {
@@ -165,7 +169,7 @@ export function Checkout() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current || !summary.canCheckout) return;
+    if (pending.current || !canSubmit) return;
     setMessage("");
     setStockErrors([]);
     const validation = validateCheckout(data, t);
@@ -194,7 +198,10 @@ export function Checkout() {
           promotion,
           promotionEligibleSubtotal(lines, products, promotion),
         ).totalMinor,
-        ...(promotion && { promoCode: promotion.code }),
+        ...(promotion &&
+          lines.some((l) => l.version === undefined) && {
+            promoCode: promotion.code,
+          }),
       };
       const body = JSON.stringify(order);
       if (attempt.current?.body !== body)
@@ -258,15 +265,51 @@ export function Checkout() {
         response.status === 409 &&
         (code === "CART_UNAVAILABLE" || code === "CART_LIMIT")
       ) {
+        if (hasSets) setReview(true);
         applyCartSnapshot(result.snapshot);
         if (Array.isArray(result.changed)) markChanged(result.changed);
         if (code === "CART_UNAVAILABLE") {
           setStockErrors(
-            lines.flatMap(({ variantId }) =>
-              typeof result.errors?.[variantId] === "string"
-                ? [result.errors[variantId]]
-                : [],
-            ),
+            lines.flatMap(({ variantId }) => {
+              const error = result.errors?.[variantId];
+              const item = cartItem(variantId, products, campaignSets);
+              if (
+                item?.kind === "promo-sets" &&
+                Array.isArray(result.changed) &&
+                result.changed.includes(variantId)
+              )
+                return [
+                  item.name +
+                    " — " +
+                    t(
+                      Array.isArray(result.missingSets) &&
+                        result.missingSets.includes(variantId)
+                        ? "cart.setEnded"
+                        : "cart.changedSet",
+                    ),
+                ];
+              if (
+                item?.kind === "caviar" &&
+                hasSets &&
+                (typeof error === "string" ||
+                  (Array.isArray(result.snapshot) &&
+                    result.snapshot.some(
+                      (row: { id: string; priceMinor: number }) =>
+                        row?.id === variantId &&
+                        row.priceMinor !== item.priceMinor,
+                    )))
+              )
+                return [
+                  item.name +
+                    ", " +
+                    item.variant.weightGrams +
+                    " " +
+                    t("common.grams") +
+                    " — " +
+                    t("checkout.changed"),
+                ];
+              return typeof error === "string" ? [error] : [];
+            }),
           );
         }
         setMessage(
@@ -494,7 +537,7 @@ export function Checkout() {
               </>
             )}
           </FormFeedback>
-          {!summary.canCheckout && (
+          {!canSubmit && (
             <p className="form-err" role="status">
               {summary.overLimit ? (
                 <CartFeedback
@@ -504,8 +547,8 @@ export function Checkout() {
               ) : (
                 !message &&
                 t(
-                  lines.some((l) => l.version)
-                    ? "cart.setPreview"
+                  hasSets && !sets.length
+                    ? "cart.setEnded"
                     : lines.length
                       ? "checkout.text2"
                       : "cart.paragraph1",
@@ -513,10 +556,19 @@ export function Checkout() {
               )}
             </p>
           )}
+          {!canSubmit && hasSets && (
+            <button
+              type="button"
+              className="min-h-11 underline"
+              onClick={() => setOverlay({ type: "cart" })}
+            >
+              {t("order.backToCart")}
+            </button>
+          )}
           <SubmitButton
             busy={busy}
-            disabled={!summary.canCheckout}
-            aria-disabled={!filled || !summary.canCheckout}
+            disabled={!canSubmit}
+            aria-disabled={!filled || !canSubmit}
             className="btn btn--fill aria-disabled:!border-[#a6a6a6] aria-disabled:!bg-[#a6a6a6] aria-disabled:!text-white"
           >
             {t(
@@ -530,7 +582,7 @@ export function Checkout() {
       <aside className="co-sum">
         <p className="eyebrow mb-3">{t("cart.title")}</p>
         {lines.map((line) => {
-          const match = cartItem(line.variantId, products, sets);
+          const match = cartItem(line.variantId, products, campaignSets);
           return match ? (
             <div className="summary-line" key={line.variantId}>
               <span>

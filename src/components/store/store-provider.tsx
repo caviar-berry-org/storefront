@@ -85,7 +85,7 @@ interface StoreContextValue {
   lines: CartLine[];
   promotion: Promotion | null;
   setPromotion: (promotion: Promotion | null) => void;
-  summary: ReturnType<typeof cartSummary>;
+  summary: ReturnType<typeof cartSummary> & { setsPreviewOnly: boolean };
   overlay: Overlay;
   setOverlay: (overlay: Overlay) => void;
   setQuantity: (
@@ -109,7 +109,7 @@ export function StoreProvider({
   preserveUnknown,
 }: {
   children: ReactNode;
-  campaign?: { deadline: number; sets: CartSet[] };
+  campaign?: { checkout: boolean; deadline: number; sets: CartSet[] };
   products: readonly Product[];
   gifts: readonly GiftView[];
   preserveUnknown: boolean;
@@ -412,9 +412,16 @@ export function StoreProvider({
       if (!controller.signal.aborted) setCheckingQuantity(false);
     }
   }
-  const summary = cartSummary(lines, products, sets);
+  const summary = {
+    ...cartSummary(lines, products, sets),
+    setsPreviewOnly: !!sets.length && !campaign?.checkout,
+  };
   if (
-    lines.some((l) => l.version !== undefined || changed.includes(l.variantId))
+    lines.some(
+      (l) =>
+        (l.version !== undefined && !campaign?.checkout) ||
+        changed.includes(l.variantId),
+    )
   )
     summary.canCheckout = false;
   return (
