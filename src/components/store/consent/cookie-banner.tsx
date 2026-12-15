@@ -135,7 +135,7 @@ export default function CookieBanner({
         </Link>
       </p>
       {consent && (
-        <p>
+        <p className="cookie-current">
           {t(
             consent.analytics && consent.marketing
               ? "consent.allowed"

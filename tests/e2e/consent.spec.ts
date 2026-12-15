@@ -71,6 +71,18 @@ for (const accepted of [true, false]) {
     await launcher.click();
     await expect(banner).toBeFocused();
     await expect(banner.getByRole("checkbox")).toHaveCount(0);
+    if ((page.viewportSize()?.width ?? 0) <= 560) {
+      const centers = await banner
+        .locator("h2, .cookie-current, .cookie-close")
+        .evaluateAll((items) =>
+          items.map((el) => {
+            const { top, height } = el.getBoundingClientRect();
+            return top + height / 2;
+          }),
+        );
+      expect(centers).toHaveLength(3);
+      expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
+    }
     await page.keyboard.press("Escape");
     await expect(launcher).toBeFocused();
     await page.goto("/en/offer#cookies");
@@ -295,6 +307,7 @@ test("button order follows the row or column when the viewport changes", async (
   const first = await actions.first().boundingBox();
   const second = await actions.last().boundingBox();
   expect(second!.y).toBe(first!.y);
+  expect(Math.min(first!.height, second!.height)).toBeGreaterThanOrEqual(44);
   expect(second!.x).toBeGreaterThan(first!.x);
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(actions).toHaveText(["Прийняти", "Відхилити"]);

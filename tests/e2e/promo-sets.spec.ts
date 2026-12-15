@@ -347,7 +347,9 @@ for (const locale of ["ua", "en"] as const) {
         }
       }
       await expect(page.locator(".zoom-nav")).toHaveCount(0);
-      await expect(article.locator("[aria-busy=false]")).toHaveCount(1);
+      await expect(
+        article.getByRole("region").locator("[aria-busy=false]"),
+      ).toHaveCount(1);
       expect(hits).toBe(0);
       await thumbs.nth(2).click();
       await expect(article.getByRole("status")).toBeVisible();
@@ -389,7 +391,7 @@ for (const locale of ["ua", "en"] as const) {
   );
 }
 
-test("the mobile set panel hides from recommendations through the footer", async ({
+test("the mobile sold-out action stays below the campaign dates", async ({
   page,
 }) => {
   test.skip(
@@ -398,62 +400,28 @@ test("the mobile set panel hides from recommendations through the footer", async
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/ua/promo-sets/good-company");
-  const panel = page.locator(".pp-purchase");
-  await expect(panel).toHaveCSS("position", "fixed");
-  await expect(panel.getByRole("button")).toBeInViewport();
-  await expect(panel.locator("del, strong, time")).toHaveCount(0);
-  await expect(page.locator("article time")).toHaveCount(1);
-  await expect(page.locator("article [data-stock=out]")).toHaveCount(1);
-  await page.addStyleTag({
-    content: ".pp-purchase{padding-bottom:44px!important}",
+  const article = page.locator("article[data-set]");
+  const notify = article.getByRole("button", {
+    name: "Повідомити про наявність",
   });
-  await expect
-    .poll(() =>
-      panel.evaluate((el) =>
-        Math.abs(
-          el.getBoundingClientRect().height -
-            parseFloat(
-              getComputedStyle(document.body).getPropertyValue(
-                "--purchase-height",
-              ),
-            ),
-        ),
-      ),
-    )
-    .toBeLessThan(1);
-  const top = () =>
-    page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  const bottom = () =>
-    page.evaluate(() =>
-      window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
-    );
-  await page
-    .locator("main section")
-    .evaluate((el) =>
-      el.scrollIntoView({ block: "center", behavior: "instant" }),
-    );
-  await expect(panel).toBeHidden();
-  await bottom();
-  await expect(panel).toBeHidden();
-  await expect
-    .poll(() =>
-      page
-        .locator("footer")
-        .evaluate((el) =>
-          Math.abs(el.getBoundingClientRect().bottom - innerHeight),
-        ),
-    )
-    .toBeLessThan(1);
-  await top();
-  await expect(panel.getByRole("button")).toBeInViewport();
-  await bottom();
-  await expect(panel).toBeHidden();
-  await top();
-  await expect(panel.getByRole("button")).toBeInViewport();
-  await page.addStyleTag({ content: "main section{display:none}" });
-  await page.setViewportSize({ width: 640, height: 1600 });
-  await expect(page.locator("footer")).toBeInViewport();
-  await panel.getByRole("button").tap();
+  await expect(article.locator(".pp-purchase")).toHaveCount(0);
+  await expect(article.locator("[data-stock=out]")).toHaveCount(1);
+  const date = await article.locator("time").boundingBox();
+  const action = await notify.boundingBox();
+  expect(action!.y).toBeGreaterThanOrEqual(date!.y + date!.height);
+  const limited = await article
+    .getByText("Кількість наборів обмежена")
+    .boundingBox();
+  expect(limited!.x).toBeCloseTo(date!.x, 0);
+  expect(limited!.y).toBeGreaterThanOrEqual(action!.y + action!.height);
+  expect(limited!.y).toBeLessThan(
+    (await article.locator(".acc-btn").first().boundingBox())!.y,
+  );
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await expect(notify).not.toBeInViewport();
+  await notify.tap();
   await expect(page.locator(".inquiry-form")).toBeVisible();
 });
 
@@ -652,6 +620,20 @@ for (const locale of ["ua", "en"] as const) {
         .click();
       const cart = page.locator("#cart");
       await expect(cart.locator(".cart-foot > button")).toBeDisabled();
+      if ((page.viewportSize()?.width ?? 0) <= 640) {
+        for (const height of [760, 660, 760]) {
+          await page.setViewportSize({ width: 393, height });
+          await expect
+            .poll(() =>
+              cart
+                .locator(".cart-foot")
+                .evaluate((el) =>
+                  Math.abs(el.getBoundingClientRect().bottom - innerHeight),
+                ),
+            )
+            .toBeLessThan(1);
+        }
+      }
       await expect(cart.locator(".cart-foot > .cart-line-feedback")).toHaveText(
         locale === "ua"
           ? "Оформлення акційних наборів зараз недоступне."

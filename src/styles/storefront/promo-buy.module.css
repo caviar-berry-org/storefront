@@ -82,10 +82,22 @@
 }
 @media (max-width: 640px) {
   .purchase {
-    display: block;
+    grid-template-columns: 134px minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .quantity {
+    display: contents;
+  }
+  .quantity :global(.form-feedback) {
+    grid-area: 2 / 1 / 3 / -1;
+    min-height: 22px;
   }
   .purchase .buy {
     display: grid;
+    padding: 6px;
+    line-height: 1.3;
+    text-wrap: balance;
+    font-size: clamp(11px, 5.6cqw, 13px);
   }
   .purchase .feedback {
     text-align: center;

@@ -71,8 +71,11 @@
 .panel button {
   min-height: 44px;
 }
-.summary > .panel {
-  margin-top: 20px;
+.notify {
+  margin-top: 16px;
+}
+.notify button {
+  min-height: 44px;
 }
 .info .shipping {
   margin-top: clamp(24px, 3.8svh, 48px);
@@ -262,12 +265,14 @@
   .nav .limited {
     display: none;
   }
+  .info .shipping {
+    margin: 10px 0 16px;
+  }
   .info .limited {
     display: block;
-    align-self: center;
-    padding-block: 12px;
-    margin-bottom: 20px;
-    text-align: center;
+    align-self: flex-start;
+    padding-block: 10px;
+    text-align: left;
     font-size: 11px;
   }
   .clock {
@@ -333,7 +338,7 @@
   .page ~ :global(.cookie-launcher) {
     display: none;
   }
-  .page:has(.panel:not([data-past-set])) ~ :global(.cookie-banner) {
+  .page:has(.slot:not([data-inline])) ~ :global(.cookie-banner) {
     --cookie-available-height: calc(
       100svh - var(--purchase-height, 110px) - 16px
     );
@@ -347,22 +352,28 @@
   .page .details {
     row-gap: 20px;
   }
-  .page .summary > .panel {
-    margin-top: 0;
+  .slot {
+    min-width: 0;
+    grid-area: 1 / 2;
+    min-height: 50px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    box-sizing: content-box;
+    margin-bottom: calc(-8px - env(safe-area-inset-bottom));
   }
-  .page .panel {
+  .slot:not([data-inline]) .panel {
     background: var(--bg);
-    padding-block: 8px calc(8px + env(safe-area-inset-bottom));
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom))
+      var(--dock-left, 16px);
   }
-  .panel button {
-    display: flex;
-    width: fit-content;
-    margin: 0 auto;
+  .slot[data-inline] .panel {
+    position: static;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
   }
-  .panel[data-past-set] {
-    visibility: hidden;
-  }
-  .page:has(.panel) .details :is(a, button) {
+  .page:has(.slot:not([data-inline])) .details :is(a, button) {
     scroll-margin-bottom: calc(var(--purchase-height, 110px) + 10px);
   }
 }

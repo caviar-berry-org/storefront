@@ -119,10 +119,13 @@
 @media (max-width: 640px) {
   .co {
     grid-template-columns: minmax(0, 1fr);
+    padding-top: 8px;
+    gap: 18px;
   }
   .co-sum {
     position: static;
     order: -1;
+    padding: 16px;
   }
 }
 @media (max-width: 560px) {

@@ -15,7 +15,7 @@ import { StorefrontBackLink } from "@/components/store/storefront-back-link";
 import { PromoProfile, ProfileClips } from "@/components/store/promo-profile";
 import { ProductDelivery } from "@/components/store/product-delivery";
 import { PromoGallery } from "@/components/store/promo-gallery";
-import { PromoClock, PromoPanel } from "@/components/store/promo-period";
+import { PromoClock } from "@/components/store/promo-period";
 import { PageVisit } from "@/components/ui/page-visit";
 import { validCatalogId } from "@/domain/managed-catalog";
 import { getTranslator } from "@/i18n";
@@ -123,19 +123,19 @@ export default async function PromoPage({
                 />
               ) : (
                 <PromoGate id={set.variantId} version={set.version}>
-                  <PromoPanel>
+                  <div className={d.notify}>
                     <SetNotify set={set} locale={locale} />
-                  </PromoPanel>
+                  </div>
                 </PromoGate>
               )}
-            </div>
-            <div className={"b-accs " + d.shipping}>
-              <ProductDelivery heading="h2" dispatchFromKyiv />
             </div>
             <p className={d.limited}>
               {campaign.winterDecor && <Winter effect="spark" />}
               {t("promoSet.limited")}
             </p>
+            <div className={"b-accs " + d.shipping}>
+              <ProductDelivery heading="h2" dispatchFromKyiv />
+            </div>
           </div>
         </article>
         {others.length > 0 && (

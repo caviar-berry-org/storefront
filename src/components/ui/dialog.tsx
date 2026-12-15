@@ -16,6 +16,35 @@ import {
 const DialogCloseContext = createContext<(() => void) | null>(null);
 export const useDialogClose = () => useContext(DialogCloseContext);
 
+function followViewport(dialog: HTMLDialogElement) {
+  const viewport = window.visualViewport;
+  if (!viewport || !matchMedia("(pointer: coarse)").matches) return;
+  function fit() {
+    if (!viewport || viewport.scale !== 1 || !viewport.height) {
+      dialog.style.removeProperty("height");
+      dialog.style.removeProperty("top");
+      return;
+    }
+    dialog.style.height = viewport.height + "px";
+    dialog.style.top = viewport.offsetTop + "px";
+  }
+  fit();
+  const frame = requestAnimationFrame(fit);
+  viewport.addEventListener("resize", fit);
+  viewport.addEventListener("scroll", fit);
+  window.addEventListener("resize", fit);
+  window.addEventListener("pageshow", fit);
+  document.addEventListener("visibilitychange", fit);
+  return () => {
+    cancelAnimationFrame(frame);
+    viewport.removeEventListener("resize", fit);
+    viewport.removeEventListener("scroll", fit);
+    window.removeEventListener("resize", fit);
+    window.removeEventListener("pageshow", fit);
+    document.removeEventListener("visibilitychange", fit);
+  };
+}
+
 export function Dialog({
   children,
   title,
@@ -61,6 +90,7 @@ export function Dialog({
     const anchor = focusAnchor.current;
     anchor?.setAttribute("autofocus", "");
     el.showModal();
+    const stopTracking = followViewport(el);
     if (document.activeElement !== anchor)
       anchor?.focus({ preventScroll: true });
     if (
@@ -71,6 +101,7 @@ export function Dialog({
         preventScroll: true,
       });
     return () => {
+      stopTracking?.();
       el.close();
       if (!document.querySelector("dialog.layer[open]")) unlockPageScroll();
       if (

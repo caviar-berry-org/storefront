@@ -118,6 +118,7 @@ export function SetPurchase({
   return detail ? (
     <div className={s.purchase}>
       <Quantity
+        className={s.quantity}
         value={amount}
         max={available}
         label={t("cart.setQuantity", { name: set.name })}

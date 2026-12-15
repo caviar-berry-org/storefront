@@ -162,31 +162,41 @@ export function OrderStatusView({ id }: { id: string }) {
         ? "order.review"
         : order?.payment === "paid"
           ? "order.paid"
-          : order?.payment === "failed"
-            ? "order.failed"
-            : order?.method === "iban"
-              ? "order.created"
-              : "order.pending";
+          : order?.payment === "refunded"
+            ? "order.refunded"
+            : order?.payment === "failed"
+              ? "order.failed"
+              : order?.method === "iban"
+                ? "order.created"
+                : "order.pending";
+  const confirmed = heading === "order.created" || heading === "order.paid";
+  const taxi = order?.delivery?.method === "taxi";
   return (
-    <section className="mx-auto min-h-[80svh] max-w-3xl px-5 pt-36 pb-16">
-      <p className="mb-3 text-sm uppercase tracking-widest">
-        {t("order.heading")}
-      </p>
-      <h1 className="h2 mb-6" aria-live="polite">
-        {order ? t(heading) : t("order.loading")}
+    <section className="mx-auto min-h-[80svh] max-w-3xl px-5 pt-36 pb-16 max-[640px]:pt-[calc(var(--detail-header-clearance)+24px)]">
+      <h1
+        className={`h2 mb-3 text-balance ${confirmed ? "text-[var(--b-gold-d)]" : ""}`}
+        aria-live="polite"
+      >
+        {order ? t(heading) : t(error ? "order.heading" : "order.loading")}
       </h1>
       {order ? (
         <>
-          <p className="mb-4">{t("order.number", { number: order.number })}</p>
-          {/*
-            Only the transfer path has something to add here — a manager gets in
-            touch. An online order's own heading already says where it stands,
-            and the ambiguous invoice has its own notice further down, so
-            "saved, do not order again" was telling a paying customer off for
-            nothing.
-          */}
-          {order.method === "iban" && (
-            <p className="mb-6">{t("order.transfer")}</p>
+          <p className="mb-4 text-sm font-medium [overflow-wrap:anywhere]">
+            {t("order.number", { number: order.number })}
+          </p>
+          {confirmed && (
+            <div className="mb-5">
+              <p>{t("order.thanks")}</p>
+              <p className="mt-1 text-base text-[var(--b-mute)]">
+                {t(
+                  taxi
+                    ? "order.taxi"
+                    : paid
+                      ? "order.followUp"
+                      : "order.transfer",
+                )}
+              </p>
+            </div>
           )}
           <ul className="divide-y divide-black/10 border-y border-black/10">
             {order.lines.map((line) => (
@@ -194,7 +204,7 @@ export function OrderStatusView({ id }: { id: string }) {
                 key={line.variantId}
                 className="flex justify-between gap-4 py-4"
               >
-                <span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
                   {orderLineLabel(line, t("common.grams"))} × {line.quantity}
                 </span>
                 <span className="shrink-0 tabular-nums">
@@ -208,24 +218,38 @@ export function OrderStatusView({ id }: { id: string }) {
               {t("order.discount")}: −{formatMoney(order.discountMinor, locale)}
             </p>
           )}
-          <p className="mt-4 text-xl">
-            {t("cart.total")}: {formatMoney(order.totalMinor, locale)}
+          <p className="mt-4 flex flex-wrap justify-between gap-x-3 text-xl font-medium">
+            <span>
+              {t(
+                heading === "order.paid"
+                  ? "order.amountPaid"
+                  : heading === "order.created" || heading === "order.pending"
+                    ? "cart.total"
+                    : "order.amount",
+              )}
+            </span>
+            <strong className="font-semibold tabular-nums">
+              {formatMoney(order.totalMinor, locale)}
+            </strong>
           </p>
           {order.delivery && (
-            <p className="mt-5">
-              {order.delivery.city}, {order.delivery.destination}
-            </p>
+            <div className="mt-5 [overflow-wrap:anywhere]">
+              <p className="text-base">
+                {order.delivery.city}, {order.delivery.destination}
+              </p>
+              <p className="mt-1 text-sm text-[var(--b-mute)]">
+                {taxi ? (
+                  <>
+                    {t("delivery.taxiLabel")}.{" "}
+                    {t(confirmed ? "delivery.taxiFare" : "delivery.taxiHint")}
+                  </>
+                ) : (
+                  t("order.deliveryNote")
+                )}
+              </p>
+            </div>
           )}
-          <p className="mt-3 text-sm text-black/60">
-            {order.delivery?.method === "taxi" ? (
-              <>
-                {t("delivery.taxiLabel")}. {t("delivery.taxiHint")}
-              </>
-            ) : (
-              t("order.deliveryNote")
-            )}
-          </p>
-          {order.payment === "pending" && order.method === "online" && (
+          {heading === "order.pending" && (
             <div className="mt-8 space-y-4">
               {order.pageUrl ? (
                 <>
@@ -282,7 +306,7 @@ export function OrderStatusView({ id }: { id: string }) {
         </button>
       )}
       <div className="mt-7 text-sm">
-        <p>{t("order.questions")}</p>
+        <p className="text-[var(--b-mute)]">{t("order.questions")}</p>
         <ul className="mt-1 grid gap-0.5">
           {contactRows.map(({ href, label }) => (
             <li key={href}>
@@ -296,7 +320,7 @@ export function OrderStatusView({ id }: { id: string }) {
           ))}
         </ul>
       </div>
-      <div className="mt-6 flex flex-wrap items-end gap-x-10 gap-y-4">
+      <div className="mt-6 flex flex-wrap items-end gap-x-10 gap-y-4 max-[640px]:pr-16">
         <StorefrontLink className={`b-link ${ui.bLink}`} section="top">
           {t("order.home")}
           <Arrow />
