@@ -18,7 +18,7 @@ export function useInquiry() {
   async function send(
     kind: InquiryKind,
     subject: string,
-    data: InquiryInput,
+    data: InquiryInput & { promoVersion?: string },
     targetId?: string,
     variantId?: string,
     website = "",

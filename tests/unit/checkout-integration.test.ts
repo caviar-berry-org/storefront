@@ -58,6 +58,7 @@ function fixture(quantity = 2) {
   const stale: [string, unknown][] = [];
   const mocks = {
     "next/cache": {
+      unstable_cache: (fn: unknown) => fn,
       revalidateTag: (tag: string, profile: unknown) => {
         stale.push([tag, profile]);
       },

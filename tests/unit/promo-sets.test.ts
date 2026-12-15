@@ -305,3 +305,97 @@ test("both camera angles show the exact jar multiset and a single profile is val
   assert.equal(first.gallery.length, 1);
   assert.ok(matchesProfile(first));
 });
+
+test("hidden rows avoid inventory reads and invalid photos fail closed", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-12-20T10:00:00Z"),
+  });
+  const prior = process.env;
+  process.env = {
+    ...prior,
+    APP_ENV: "development",
+    PROMO_SETS_ENABLED: "true",
+    CATALOG_SOURCE: "firestore",
+    PROMO_SETS_LOCAL_CATALOG: "false",
+  };
+  t.after(() => {
+    process.env = prior;
+  });
+  let reads = 0;
+  const api = serverModule<
+    typeof import("../../src/lib/server/catalog/promo-sets.ts")
+  >("src/lib/server/catalog/promo-sets.ts", {
+    "next/server": { connection: async () => {} },
+    "next/cache": { unstable_cache: (fn: unknown) => fn },
+    "./storefront": {
+      managedCatalogEnabled: () => true,
+      freshCaviar: async () => {
+        reads++;
+        return productsFor();
+      },
+    },
+    "../firestore": {
+      firebaseAdminDatabase: () => ({
+        collection: () => ({
+          orderBy: () => ({
+            get: async () => ({
+              docs: christmasSets.map((row) => ({
+                id: row.id,
+                data: () => ({ ...row, published: false }),
+              })),
+            }),
+          }),
+        }),
+      }),
+    },
+  });
+  assert.deepEqual(await api.freshPromoSets(), []);
+  assert.equal(reads, 0);
+  const { matchesProfile } =
+    await import("../../src/content/promo-profiles.ts");
+  const [card] = views(christmasSets);
+  for (const key of ["missing", "profile", "top"])
+    assert.equal(
+      matchesProfile({
+        ...card!,
+        gallery: [...card!.gallery, { key, alt: "Photo" }],
+      }),
+      false,
+    );
+});
+
+test("shared stock invalidates both locales only at a sellable threshold", (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-12-20T10:00:00Z"),
+  });
+  const prior = process.env;
+  process.env = {
+    ...prior,
+    APP_ENV: "development",
+    PROMO_SETS_ENABLED: "true",
+  };
+  t.after(() => {
+    process.env = prior;
+  });
+  const { catalogAvailabilityChanged: changed } = serverModule<
+    typeof import("../../src/lib/server/catalog/stale.ts")
+  >("src/lib/server/catalog/stale.ts", { "next/cache": {} });
+  const stock = (n: number) => ({
+    quantity: 10,
+    reserved: 10 - n,
+    batches: [],
+  });
+  for (const n of [1, 2, 5]) {
+    assert.ok(changed("trout-200", stock(n), stock(n - 1)));
+    assert.ok(changed("trout-200", stock(n - 1), stock(n)));
+  }
+  assert.ok(!changed("trout-200", stock(4), stock(3)));
+  assert.ok(!changed("sterlet-50", stock(2), stock(1)));
+  assert.ok(changed("trout-100", stock(5), stock(4)));
+  assert.ok(changed("trout-500", stock(2), stock(1)));
+  process.env.PROMO_SETS_ENABLED = "false";
+  assert.ok(!changed("trout-200", stock(5), stock(4)));
+  assert.ok(changed("trout-200", stock(1), stock(0)));
+});

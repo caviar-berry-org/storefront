@@ -11,16 +11,18 @@ import {
   type ReactNode,
 } from "react";
 import {
-  CART_KEY,
+  cartItem,
+  cartLine,
+  sameOffer,
+  type CartSet,
   cartSummary,
   changeQuantity,
-  restoreCart,
   MAX_QUANTITY,
   MAX_CART_SUBTOTAL_MINOR,
   type CartLine,
 } from "@/domain/cart";
 import { findVariant, type Product, type Variant } from "@/domain/catalog";
-import { catalogEcommerceItem } from "@/domain/ecommerce";
+import { cartEcommerceItems } from "@/domain/ecommerce";
 import type { GiftView } from "@/domain/managed-catalog";
 import {
   initialCheckout,
@@ -28,12 +30,14 @@ import {
   type DeliveryMethod,
 } from "@/domain/checkout";
 import type { Promotion } from "@/domain/promotion";
+import { readSnapshot, save, parse, subscribe } from "./cart/storage";
 import { useLocale } from "@/i18n/client";
 import { postStorefrontJson } from "@/lib/storefront-request";
 import { ecommerceReporter } from "./google-analytics";
 
 export type CartChangeError =
-  { kind: "stock"; limit: number } | { kind: "subtotal" | "unavailable" };
+  | { kind: "stock"; limit: number }
+  | { kind: "subtotal" | "unavailable" | "changed" };
 type Removal = { deadline: number; exiting: boolean };
 
 type Overlay = {
@@ -49,50 +53,8 @@ type Overlay = {
   value?: string;
   variantId?: string;
   targetLabel?: string;
+  promoVersion?: string;
 } | null;
-let memory = "[]";
-let memoryOnly = false;
-const listeners = new Set<() => void>();
-function readSnapshot() {
-  if (memoryOnly) return memory;
-  try {
-    return localStorage.getItem(CART_KEY) ?? memory;
-  } catch {
-    return memory;
-  }
-}
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === CART_KEY || event.key === null) listener();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-function save(lines: CartLine[]) {
-  memory = JSON.stringify(lines);
-  try {
-    localStorage.setItem(CART_KEY, memory);
-  } catch {
-    // Reading may still work when storage writes exceed quota.
-    memoryOnly = true;
-  }
-  listeners.forEach((listener) => listener());
-}
-function parse(
-  raw: string,
-  products: readonly Product[],
-  preserveUnknown: boolean,
-) {
-  try {
-    return restoreCart(JSON.parse(raw), products, preserveUnknown);
-  } catch {
-    return [];
-  }
-}
 type VariantUpdates = Partial<
   Record<string, Pick<Variant, "stockQuantity" | "priceMinor">>
 >;
@@ -108,7 +70,12 @@ export function applyVariantUpdates(product: Product, updates: VariantUpdates) {
   };
 }
 
+const emptySets: readonly CartSet[] = [];
 interface StoreContextValue {
+  sets: readonly CartSet[];
+  campaignSets: readonly CartSet[];
+  changed: readonly string[];
+  markChanged: (ids: string[]) => void;
   products: readonly Product[];
   variantUpdates: VariantUpdates;
   gifts: readonly GiftView[];
@@ -137,15 +104,39 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 export function StoreProvider({
   children,
   products: catalogue,
+  campaign,
   gifts,
   preserveUnknown,
 }: {
   children: ReactNode;
+  campaign?: { deadline: number; sets: CartSet[] };
   products: readonly Product[];
   gifts: readonly GiftView[];
   preserveUnknown: boolean;
 }) {
   const locale = useLocale();
+  const [expired, setExpired] = useState(false);
+  const [changed, markChanged] = useState<string[]>([]);
+  const sets = (!expired && campaign?.sets) || emptySets;
+  useEffect(() => {
+    if (!campaign) return;
+    let timer: number;
+    function update() {
+      window.clearTimeout(timer);
+      const left = campaign!.deadline - Date.now();
+      setExpired(left <= 0);
+      if (left > 0)
+        timer = window.setTimeout(update, Math.min(left, 2147483647));
+    }
+    update();
+    window.addEventListener("pageshow", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [campaign]);
   const [updates, setUpdates] = useState<VariantUpdates>({});
   const products = useMemo(
     () =>
@@ -188,8 +179,7 @@ export function StoreProvider({
           quantity: Math.max(
             0,
             line.quantity -
-              (purchased.find((item) => item.variantId === line.variantId)
-                ?.quantity ?? 0),
+              (purchased.find((item) => sameOffer(item, line))?.quantity ?? 0),
           ),
         }))
         .filter((line) => line.quantity > 0),
@@ -247,7 +237,7 @@ export function StoreProvider({
     );
     if (!original) return;
     const report = ecommerceReporter();
-    const item = findVariant(products, id);
+    const item = cartItem(id, products, sets);
     const deadline = Date.now() + 5000;
     setRemovals((current) => ({
       ...current,
@@ -266,17 +256,14 @@ export function StoreProvider({
             const current = parse(readSnapshot(), catalogue, preserveUnknown);
             const next = current.filter(
               (line) =>
-                line.variantId !== id || line.quantity !== original.quantity,
+                !sameOffer(line, original) ||
+                line.quantity !== original.quantity,
             );
             save(next);
             if (item && next.length < current.length)
               report?.(
                 "remove_from_cart",
-                catalogEcommerceItem(
-                  item.product,
-                  item.variant,
-                  original.quantity,
-                ),
+                cartEcommerceItems([original], products, sets),
               );
             undoRemoval(id);
           }, 220),
@@ -292,7 +279,6 @@ export function StoreProvider({
       findVariant(catalogue, row.id) &&
       Number.isSafeInteger(row.limit) &&
       row.limit >= 0 &&
-      row.limit <= MAX_QUANTITY &&
       Number.isSafeInteger(row.priceMinor) &&
       row.priceMinor >= 0
         ? [[row.id, { stockQuantity: row.limit, priceMinor: row.priceMinor }]]
@@ -309,23 +295,24 @@ export function StoreProvider({
   ): Promise<CartChangeError | null> {
     if (!Number.isSafeInteger(quantity) || quantity < (increment ? 1 : 0))
       return { kind: "unavailable" };
-    const current = parse(readSnapshot(), products, preserveUnknown);
+    const original = readSnapshot();
+    const current = parse(original, products, preserveUnknown);
     const before = current.find((line) => line.variantId === id)?.quantity ?? 0;
     const next = increment ? before + quantity : quantity;
     const report = ecommerceReporter();
-    const match = findVariant(products, id);
+    const match = cartItem(id, products, sets);
     if (next <= before) {
-      const changed = changeQuantity(current, id, next, products);
+      const changed = changeQuantity(current, id, next, products, sets);
       save(changed);
       const remaining =
         changed.find((line) => line.variantId === id)?.quantity ?? 0;
       if (match && remaining < before)
         report?.(
           "remove_from_cart",
-          catalogEcommerceItem(
-            match.product,
-            match.variant,
-            before - remaining,
+          cartEcommerceItems(
+            [cartLine(match, before - remaining)],
+            products,
+            sets,
           ),
         );
       return null;
@@ -333,6 +320,11 @@ export function StoreProvider({
     if (!match || check.current || timers.current.has(id))
       return { kind: "unavailable" };
 
+    const mixed =
+      match.kind === "promo-sets" ||
+      current.some((l) => l.version !== undefined);
+    if (!before && current.length >= 100) return { kind: "unavailable" };
+    if (next > MAX_QUANTITY) return { kind: "stock", limit: MAX_QUANTITY };
     const controller = new AbortController();
     check.current = controller;
     setCheckingQuantity(true);
@@ -340,9 +332,27 @@ export function StoreProvider({
       const { response, result } = await postStorefrontJson(
         "/api/cart/variant",
         locale,
-        JSON.stringify({ productId: match.product.id, variantId: id }),
+        JSON.stringify({
+          productId: match.id,
+          variantId: id,
+          ...(mixed && {
+            items: current,
+            target: cartLine(match, next),
+            fitStock,
+          }),
+        }),
         { signal: controller.signal, timeout: 7000 },
       );
+      if (
+        controller.signal.aborted ||
+        readSnapshot() !== original ||
+        (mixed && campaign && Date.now() >= campaign.deadline)
+      )
+        return { kind: "unavailable" };
+      if (response.status === 409 && Array.isArray(result?.changed)) {
+        markChanged(result.changed);
+        return { kind: "changed" };
+      }
       const limit = result?.limit;
       const price = result?.priceMinor;
       if (
@@ -355,38 +365,42 @@ export function StoreProvider({
       if (price !== null && (!Number.isSafeInteger(price) || price < 0))
         return { kind: "unavailable" };
 
-      const priceMinor = price ?? match.variant.priceMinor;
+      const priceMinor = price ?? match.priceMinor;
       const update = { stockQuantity: limit, priceMinor };
-      setUpdates((values) => ({ ...values, [id]: update }));
+      if (mixed) {
+        applyCartSnapshot(result.snapshot);
+        if (result.overLimit) return { kind: "subtotal" };
+        if (
+          result.unavailable?.some((key: string) => key !== id) &&
+          next <= limit
+        )
+          return { kind: "changed" };
+      } else setUpdates((values) => ({ ...values, [id]: update }));
       const accepted = fitStock ? Math.min(next, limit) : next;
       if (accepted > limit || accepted <= before)
         return { kind: "stock", limit };
 
-      const latest = parse(readSnapshot(), products, preserveUnknown);
-      const latestQuantity =
-        latest.find((line) => line.variantId === id)?.quantity ?? 0;
-      if (latestQuantity !== before || timers.current.has(id))
-        return { kind: "unavailable" };
-      const otherLines = latest.filter((line) => line.variantId !== id);
+      if (timers.current.has(id)) return { kind: "unavailable" };
+      const otherLines = current.filter((l) => l.variantId !== id);
       if (
-        cartSummary(otherLines, products).subtotalMinor +
+        cartSummary(otherLines, products, sets).subtotalMinor +
           priceMinor * accepted >
         MAX_CART_SUBTOTAL_MINOR
       )
         return { kind: "subtotal" };
 
-      const line = { variantId: id, quantity: accepted };
+      const line = cartLine(match, accepted);
       save(
         before
-          ? latest.map((item) => (item.variantId === id ? line : item))
-          : [...latest, line],
+          ? current.map((item) => (item.variantId === id ? line : item))
+          : [...current, line],
       );
       report?.(
         "add_to_cart",
-        catalogEcommerceItem(
-          match.product,
-          match.variant,
-          accepted - before,
+        cartEcommerceItems(
+          [cartLine(match, accepted - before)],
+          products,
+          sets,
           priceMinor,
         ),
       );
@@ -398,6 +412,11 @@ export function StoreProvider({
       if (!controller.signal.aborted) setCheckingQuantity(false);
     }
   }
+  const summary = cartSummary(lines, products, sets);
+  if (
+    lines.some((l) => l.version !== undefined || changed.includes(l.variantId))
+  )
+    summary.canCheckout = false;
   return (
     <StoreContext.Provider
       value={{
@@ -410,7 +429,11 @@ export function StoreProvider({
         lines,
         promotion,
         setPromotion,
-        summary: cartSummary(lines, products),
+        summary,
+        sets,
+        campaignSets: campaign?.sets ?? emptySets,
+        changed,
+        markChanged,
         overlay,
         setOverlay,
         setQuantity,

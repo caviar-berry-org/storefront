@@ -5,17 +5,17 @@ import { formatMoney } from "@/lib/format-money";
 import { isLocale } from "@/i18n/routing";
 import {
   cartSummary,
-  quantityLimit,
+  cartItem,
   MAX_CART_SUBTOTAL_MINOR,
-  MAX_QUANTITY,
-  type CartLine,
+  validCartItems,
 } from "@/domain/cart";
 import {
   validateCheckout,
   normalizePhone,
   type CheckoutInput,
 } from "@/domain/checkout";
-import { findVariant } from "@/domain/catalog";
+import { freshPromoSets } from "@/lib/server/catalog/promo-sets";
+import { cartSnapshot } from "@/lib/server/catalog/cart-snapshot";
 import { attributionCookie, readAttribution } from "@/domain/attribution";
 import { consentCookie, consentedTo } from "@/domain/consent";
 import { purchasePath } from "@/domain/ecommerce";
@@ -57,26 +57,6 @@ import {
  */
 const budget = { limit: 15, windowMs: 600_000 };
 
-function validItems(items: unknown): items is CartLine[] {
-  if (!Array.isArray(items) || !items.length || items.length > 100)
-    return false;
-  const variants = new Set<string>();
-  for (const line of items) {
-    if (
-      !isRecord(line) ||
-      typeof line.variantId !== "string" ||
-      !/^[\w-]{1,100}$/.test(line.variantId) ||
-      variants.has(line.variantId) ||
-      typeof line.quantity !== "number" ||
-      !Number.isSafeInteger(line.quantity) ||
-      line.quantity < 1 ||
-      line.quantity > MAX_QUANTITY
-    )
-      return false;
-    variants.add(line.variantId);
-  }
-  return true;
-}
 export async function POST(request: Request) {
   const t = formTranslator(request);
   const requestedLocale =
@@ -105,7 +85,8 @@ export async function POST(request: Request) {
   if (Object.keys(errors).length)
     return formError(t, 422, "INVALID_CONTACT", "checkout.text1", errors);
   if (
-    !validItems(items) ||
+    !validCartItems(items) ||
+    !items.length ||
     !Number.isSafeInteger(expectedSubtotalMinor) ||
     !Number.isSafeInteger(expectedTotalMinor) ||
     Number(expectedTotalMinor) < 1
@@ -295,9 +276,27 @@ export async function POST(request: Request) {
       if (error.code === "STOCK") {
         const products = await freshCaviar(locale).catch(() => null);
         if (products) {
-          const summary = cartSummary(items, products);
-          const matches = items.map((line) =>
-            findVariant(products, line.variantId),
+          const sets = items.some((l) => l.version !== undefined)
+            ? await freshPromoSets(products, locale).catch(() => null)
+            : [];
+          if (!sets)
+            return formError(
+              t,
+              503,
+              "CART_CHECK_UNAVAILABLE",
+              "cart.checkUnavailable",
+            );
+          const summary = cartSummary(items, products, sets);
+          const errors = Object.fromEntries(
+            summary.unavailable.map((id) => {
+              const item = cartItem(id, products, sets);
+              return [
+                id,
+                item
+                  ? item.name + " — " + t("checkout.changed")
+                  : t("cart.paragraph3"),
+              ];
+            }),
           );
           return Response.json(
             {
@@ -307,18 +306,8 @@ export async function POST(request: Request) {
                     limit: formatMoney(MAX_CART_SUBTOTAL_MINOR, locale),
                   })
                 : t("checkout.changed"),
-              snapshot: matches.flatMap((match) =>
-                match
-                  ? [
-                      {
-                        id: match.variant.id,
-                        limit: quantityLimit(match.variant),
-                        priceMinor: match.variant.priceMinor,
-                      },
-                    ]
-                  : [],
-              ),
-              errors: {},
+              ...cartSnapshot(items, products, sets),
+              errors,
             },
             { status: 409, headers: { "Cache-Control": "no-store" } },
           );

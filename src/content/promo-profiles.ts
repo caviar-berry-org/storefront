@@ -1,3 +1,4 @@
+import { christmasSets } from "./christmas-sets.ts";
 import type { PromoSetView } from "../domain/promo-sets.ts";
 export type Position = [
   pack: string,
@@ -76,17 +77,26 @@ export const overhead: Record<string, Position[]> = {
   ],
 };
 
+const photos = new Set(
+  christmasSets.flatMap(({ data }) => data.gallery.map((photo) => photo.key)),
+);
+
 export function matchesProfile(set: PromoSetView) {
-  const layout = layouts[set.profileId];
-  return (
+  const keys = set.gallery.map((photo) => photo.key);
+  const matches = (layout: Position[] | undefined) =>
     Array.isArray(layout) &&
     layout.length === set.jars &&
     set.items.every(
       (item) =>
-        layout.filter(([id]) => item.variantId === id).length ===
+        layout.filter(([id]) => id === item.variantId).length ===
           item.quantity &&
         item.variantId === item.productId + "-" + item.weightGrams,
-    ) &&
-    set.gallery[0]?.key === "profile"
+    );
+  return (
+    keys[0] === "profile" &&
+    new Set(keys).size === keys.length &&
+    keys.every((key) => photos.has(key)) &&
+    matches(layouts[set.profileId]) &&
+    (!keys.includes("top") || matches(overhead[set.profileId]))
   );
 }

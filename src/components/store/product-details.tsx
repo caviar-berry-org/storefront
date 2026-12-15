@@ -11,7 +11,7 @@ import {
 import { isVariantAvailable, type Product } from "@/domain/catalog";
 import { productCharacteristics } from "@/domain/product-characteristics";
 import { catalogEcommerceItem } from "@/domain/ecommerce";
-import { quantityLimit } from "@/domain/cart";
+import { quantityLimit, lineLimit } from "@/domain/cart";
 import { formatMoney } from "@/lib/format-money";
 import { Arrow } from "@/components/ui/arrow";
 import { Accordion } from "@/components/ui/accordion";
@@ -42,6 +42,7 @@ export function ProductDetails({
 }) {
   const {
     variantUpdates,
+    sets,
     setQuantity: changeCartQuantity,
     lines,
     checkingQuantity,
@@ -129,7 +130,9 @@ export function ProductDetails({
         viewedVariant.current === view && Boolean(article.current?.isConnected),
     );
   }, [analyticsPage, covered, locale, product, variant]);
-  const limit = quantityLimit(variant);
+  const limit = sets.length
+    ? lineLimit(variant.id, displayedLines, [product], sets)
+    : quantityLimit(variant);
   const remaining = Math.max(
     0,
     limit -

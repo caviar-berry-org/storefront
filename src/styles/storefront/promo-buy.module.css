@@ -1,0 +1,28 @@
+.action {
+  min-width: 0;
+}
+.action .buy {
+  background: var(--accent);
+  color: #0d0d0f;
+  padding: 10px 14px;
+  min-height: 44px;
+  font-size: clamp(11px, 3.3cqw, 14px);
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.action .buy:is(:hover, :focus-visible) {
+  background: var(--b-bg);
+  color: #0d0d0f;
+}
+.quantity {
+  margin-top: 16px;
+}
+.buy:disabled {
+  opacity: 0.7;
+}
+@media (max-width: 760px) {
+  .action {
+    width: 100%;
+  }
+}

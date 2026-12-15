@@ -6,11 +6,13 @@
   font: 400 16px/1.4 var(--b-sans);
 }
 .campaign {
+  position: relative;
   --accent: #dfbe87;
   --sub: #dddcd8;
   --secondary: #b6b3ad;
   --line: #625f5b;
-  background: #0d0d0f;
+  --campaign-bg: #0d0d0f;
+  background: var(--campaign-bg);
   --title: #f5f2eb;
   color: var(--title);
 }
@@ -123,6 +125,7 @@
 }
 .info h3,
 .info h1 {
+  overflow-wrap: anywhere;
   font: 400 clamp(24px, 9.1cqw, 41px)/1 var(--b-cond);
   letter-spacing: -0.006em;
   text-transform: uppercase;
@@ -174,6 +177,9 @@
   padding: clamp(3px, 0.48vh, 7px) 0;
   font-size: clamp(14px, 1.04vw, 18px);
   line-height: 1.32;
+}
+.pack span:first-child {
+  overflow-wrap: anywhere;
 }
 .pack span:last-child {
   white-space: nowrap;
@@ -345,6 +351,9 @@
   color: var(--sub);
   border-color: var(--line);
 }
+.campaign :is(.badge, .out) {
+  background: var(--campaign-bg);
+}
 .details .badge,
 .details .out {
   background: var(--b-bg);
@@ -362,7 +371,7 @@
   aspect-ratio: 1;
   isolation: isolate;
 }
-.card[data-set="christmas"] .side {
+.card[data-profile="christmas"] .side {
   width: min(99cqw, calc(100cqh - 12px));
   top: 6px;
 }
@@ -486,34 +495,6 @@
   transform: scaleY(var(--ellipse)) rotate(var(--turn))
     scaleY(calc(1 / var(--ellipse)));
 }
-article:has(.pack[data-item="0"]:focus)
-  :is(.vessel, .overheadJar):not([data-item="0"]),
-article:has(.pack[data-item="1"]:focus)
-  :is(.vessel, .overheadJar):not([data-item="1"]),
-article:has(.pack[data-item="2"]:focus)
-  :is(.vessel, .overheadJar):not([data-item="2"]),
-article:has(.pack[data-item="3"]:focus)
-  :is(.vessel, .overheadJar):not([data-item="3"]),
-article:has(.pack[data-item="0"]:hover)
-  :is(.vessel, .overheadJar):not([data-item="0"]),
-article:has(.pack[data-item="1"]:hover)
-  :is(.vessel, .overheadJar):not([data-item="1"]),
-article:has(.pack[data-item="2"]:hover)
-  :is(.vessel, .overheadJar):not([data-item="2"]),
-article:has(.pack[data-item="3"]:hover)
-  :is(.vessel, .overheadJar):not([data-item="3"]) {
-  opacity: 0.47;
-}
-article:has(.pack[data-item="0"]:hover)
-  :is(.vessel, .overheadJar)[data-item="0"],
-article:has(.pack[data-item="1"]:hover)
-  :is(.vessel, .overheadJar)[data-item="1"],
-article:has(.pack[data-item="2"]:hover)
-  :is(.vessel, .overheadJar)[data-item="2"],
-article:has(.pack[data-item="3"]:hover)
-  :is(.vessel, .overheadJar)[data-item="3"] {
-  opacity: 1;
-}
 .page {
   max-width: 1280px;
   margin: auto;
@@ -526,6 +507,7 @@ article:has(.pack[data-item="3"]:hover)
   align-items: start;
 }
 .details .info h1 {
+  overflow-wrap: anywhere;
   font-size: clamp(32px, 9cqw, 54px);
 }
 .details .contents {
@@ -590,6 +572,7 @@ article:has(.pack[data-item="3"]:hover)
 }
 @media (min-width: 761px) and (max-width: 1180px) and (orientation: portrait) {
   .details .info h1 {
+    overflow-wrap: anywhere;
     font-size: clamp(36px, 10cqw, 50px);
   }
   .details .ready {

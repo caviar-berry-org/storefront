@@ -19,7 +19,7 @@ import {
   type CheckoutErrors,
   type CheckoutInput,
 } from "@/domain/checkout";
-import { findVariant } from "@/domain/catalog";
+import { cartItem } from "@/domain/cart";
 import { formatMoney } from "@/lib/format-money";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { CartFeedback } from "./cart-feedback";
@@ -105,6 +105,8 @@ export function Checkout() {
     setCheckoutDelivery,
     setOverlay,
     applyCartSnapshot,
+    sets,
+    markChanged,
   } = useStore();
   const [errors, setErrors] = useState<CheckoutErrors>({});
   const [message, setMessage] = useState("");
@@ -257,6 +259,7 @@ export function Checkout() {
         (code === "CART_UNAVAILABLE" || code === "CART_LIMIT")
       ) {
         applyCartSnapshot(result.snapshot);
+        if (Array.isArray(result.changed)) markChanged(result.changed);
         if (code === "CART_UNAVAILABLE") {
           setStockErrors(
             lines.flatMap(({ variantId }) =>
@@ -500,7 +503,13 @@ export function Checkout() {
                 />
               ) : (
                 !message &&
-                t(lines.length ? "checkout.text2" : "cart.paragraph1")
+                t(
+                  lines.some((l) => l.version)
+                    ? "cart.setPreview"
+                    : lines.length
+                      ? "checkout.text2"
+                      : "cart.paragraph1",
+                )
               )}
             </p>
           )}
@@ -521,16 +530,22 @@ export function Checkout() {
       <aside className="co-sum">
         <p className="eyebrow mb-3">{t("cart.title")}</p>
         {lines.map((line) => {
-          const match = findVariant(products, line.variantId);
+          const match = cartItem(line.variantId, products, sets);
           return match ? (
             <div className="summary-line" key={line.variantId}>
               <span>
-                {match.product.name}, {match.variant.weightGrams}
-                {t("checkout.text11")}
+                {match.name}
+                {match.kind === "caviar" && (
+                  <>
+                    , {match.variant.weightGrams}
+                    {t("checkout.text11")}
+                  </>
+                )}
+                {match.kind === "promo-sets" && " × "}
                 {line.quantity}
               </span>
               <span>
-                {formatMoney(match.variant.priceMinor * line.quantity, locale)}
+                {formatMoney(match.priceMinor * line.quantity, locale)}
               </span>
             </div>
           ) : null;

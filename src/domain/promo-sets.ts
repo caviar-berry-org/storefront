@@ -24,9 +24,10 @@ export interface PromoSetRecord {
 }
 
 export function campaignActive(
-  period: { startsOn: string; endsOn: string },
+  period: { startsOn: string; endsOn: string; published?: boolean },
   now: Date,
 ) {
+  if (period.published === false) return false;
   const today = kyivDate(now);
   return today >= period.startsOn && today <= period.endsOn;
 }
@@ -141,6 +142,15 @@ function projectSet(
 
 export type PromoSetView = NonNullable<ReturnType<typeof projectSet>>;
 
+export function publishedFor(row: PromoSetRecord, campaignId: string) {
+  return (
+    row?.published === true &&
+    !row.archived &&
+    row.data?.campaignId === campaignId &&
+    Number.isSafeInteger(row.rank)
+  );
+}
+
 export function promoSetViews(
   rows: readonly PromoSetRecord[],
   campaignId: string,
@@ -149,16 +159,10 @@ export function promoSetViews(
 ): PromoSetView[] {
   const views: PromoSetView[] = [];
   for (const row of rows
-    .filter((row) => Number.isSafeInteger(row?.rank))
+    .filter((row) => publishedFor(row, campaignId))
     .sort(
       (a, b) => a.rank - b.rank || String(a.id).localeCompare(String(b.id)),
     )) {
-    if (
-      row?.published !== true ||
-      row.archived ||
-      row.data?.campaignId !== campaignId
-    )
-      continue;
     const view = projectSet(row, products, locale);
     if (view) views.push(view);
   }

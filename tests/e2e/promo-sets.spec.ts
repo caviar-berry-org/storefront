@@ -40,6 +40,15 @@ for (const locale of ["ua", "en"] as const) {
         page.locator(".hero + #promo-sets + #ikra + #gifts"),
       ).toHaveCount(1);
       await expect(grid.locator("article")).toHaveCount(4);
+      const html = await (
+        await request.get(
+          "/" + locale + "/promo-sets/christmas?utm_source=test",
+        )
+      ).text();
+      expect(html).toContain('rel="canonical"');
+      expect(html).toContain('rel="alternate" hrefLang="x-default"');
+      expect(html).toContain('name="robots" content="noindex');
+      expect(html).not.toMatch(/rel="canonical"[^>]*utm_source/);
       expect(media).toEqual([]);
       for (const { data, id } of christmasSets) {
         const card = grid.locator("#promo-" + id);
@@ -121,6 +130,7 @@ for (const locale of ["ua", "en"] as const)
         const r = route.request();
         expect(r.postDataJSON().targetId).toBe("promo-sets/good-company");
         expect(r.postDataJSON().variantId).toBeUndefined();
+        expect(r.postDataJSON().promoVersion).toContain("trout-200");
         attempts.push(r.headers()["idempotency-key"]!);
         await route.fulfill(
           attempts.length === 1
@@ -439,3 +449,100 @@ test("portrait photos clear the stock badge without moving thumbnails", async ({
   expect(await stock.boundingBox()).toEqual(before);
   expect(await thumbs.first().boundingBox()).toEqual(strip);
 });
+
+test("promo card angles respect manual focus, scroll hysteresis and reduced motion", async ({
+  page,
+  hasTouch,
+}) => {
+  test.skip(!preview, "Requires the seasonal catalogue");
+  await page.addInitScript(() => {
+    sessionStorage.setItem("ucb-loaded", "1");
+    sessionStorage.setItem("ucb-pop", "1");
+  });
+  await page.goto("/ua#promo-good-company");
+  const card = page.locator("#promo-good-company");
+  const photo = card.locator(":scope > a");
+  const above = card.locator("[data-top] [data-overhead]");
+  await expect(card.locator("[data-pack]")).toHaveCount(12);
+  if (hasTouch) {
+    const position = async (fraction: number) =>
+      photo.evaluate((node, k) => {
+        const box = node.getBoundingClientRect();
+        scrollBy({
+          top: box.top + box.height / 2 - innerHeight * k,
+          behavior: "instant",
+        });
+      }, fraction);
+    await position(0.42);
+    await expect(above).toHaveCount(1);
+    await position(0.465);
+    await page.waitForTimeout(100);
+    await expect(above).toHaveCount(1);
+    await position(0.56);
+  } else {
+    await photo.hover();
+    await expect(above.locator("img")).toHaveCount(12);
+    await page.mouse.move(1, 1);
+    await expect(above).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await card.locator('a[data-item="1"]').focus();
+    await expect(above.locator('img[data-item="1"]')).toHaveCount(5);
+    await expect(above.locator('img[data-item="2"]').first()).toHaveCSS(
+      "opacity",
+      "0.47",
+    );
+    await page.keyboard.press("Shift+Tab");
+    await expect(above).toHaveCount(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  }
+  await expect(above).toHaveCount(0);
+  await expect(card.locator("canvas")).toHaveCount(
+    christmasCampaign.winterDecor ? 1 : 0,
+  );
+});
+
+for (const locale of ["ua", "en"] as const) {
+  test(
+    "an outdated set keeps its own cart row and never clears the individual jar in " +
+      locale,
+    async ({ page }) => {
+      await page.addInitScript(() => {
+        sessionStorage.setItem("ucb-loaded", "1");
+        sessionStorage.setItem("ucb-pop", "1");
+        localStorage.setItem(
+          "ucb-cart-v1",
+          JSON.stringify([
+            { variantId: "premium-100", quantity: 1 },
+            {
+              variantId: "promo-big-boss",
+              quantity: 2,
+              version: "outdated",
+              priceMinor: 1555000,
+            },
+          ]),
+        );
+      });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/" + locale);
+      await page
+        .locator("#hdr")
+        .getByRole("button", { name: /Кошик|Cart|Bag|Basket/i })
+        .click();
+      const cart = page.locator("#cart");
+      const rows = cart.locator(".ci");
+      await expect(rows).toHaveCount(2);
+      await expect(rows.first().locator("input")).toHaveValue("1");
+      await expect(rows.last()).toContainText(
+        preview ? /BIG BOSS/ : /більше недоступний|no longer available/,
+      );
+      await expect(cart.locator(".cart-foot > button")).toBeDisabled();
+      await rows.last().locator(".ci-remove").click();
+      await rows.last().locator(".ci-undo button").click();
+      await expect(rows).toHaveCount(2);
+      await rows.last().locator(".ci-remove").click();
+      await expect(rows).toHaveCount(1, { timeout: 9000 });
+      await expect(rows.first().locator("input")).toHaveValue("1");
+      await expect(cart.locator(".cart-foot > button")).toBeEnabled();
+    },
+  );
+}

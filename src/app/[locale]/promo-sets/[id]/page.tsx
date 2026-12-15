@@ -1,3 +1,5 @@
+import { SetPurchase } from "@/components/store/promo/set-purchase";
+import { Winter } from "@/components/store/promo/winter";
 import { notFound } from "next/navigation";
 import { christmasCampaign as campaign } from "@/content/christmas-sets";
 import { layouts, overhead } from "@/content/promo-profiles";
@@ -18,9 +20,38 @@ import { PageVisit } from "@/components/ui/page-visit";
 import { validCatalogId } from "@/domain/managed-catalog";
 import { getTranslator } from "@/i18n";
 import { isLocale, localizedPath } from "@/i18n/routing";
-import { promoDetail } from "@/lib/server/catalog/promo-sets";
+import { pageMetadata } from "@/lib/metadata";
+import {
+  promoDetail,
+  storefrontPromoSet,
+} from "@/lib/server/catalog/promo-sets";
 import s from "@/styles/storefront/christmas.module.css";
 import d from "@/styles/storefront/promo-detail.module.css";
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/[locale]/promo-sets/[id]">) {
+  const { locale, id } = await params;
+  if (!isLocale(locale) || !validCatalogId(id)) return {};
+  const set = await storefrontPromoSet(locale, id);
+  if (!set) return {};
+  const t = getTranslator(locale);
+  const title = set.name + " · " + t("promoSet.kind");
+  const description = set.items
+    .map(
+      (i) =>
+        i.name +
+        " " +
+        i.weightGrams +
+        t("catalog.text5") +
+        (i.quantity > 1 ? " × " + i.quantity : ""),
+    )
+    .join(", ");
+  return {
+    ...pageMetadata(locale, title, description, "/promo-sets/" + id),
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function PromoPage({
   params,
@@ -40,12 +71,16 @@ export default async function PromoPage({
       >
         <PageVisit />
         <ProfileClips />
+        {campaign.winterDecor && <Winter effect="field" />}
         <div className={d.nav}>
           <StorefrontBackLink section={"promo-" + id}>
             {t("promoSet.back")}
           </StorefrontBackLink>
           <PromoClock deadline={deadline} initial={initial} />
-          <p className={d.limited}>{t("promoSet.limited")}</p>
+          <p className={d.limited}>
+            {campaign.winterDecor && <Winter effect="spark" />}
+            {t("promoSet.limited")}
+          </p>
         </div>
         <article
           className={s.details + " " + d.details}
@@ -70,7 +105,14 @@ export default async function PromoPage({
             <p className={s.ready}>{t("promoSet.ready")}</p>
             <SetContents set={set} locale={locale} />
             <SetPrices set={set} locale={locale} detail />
-            {!set.stockQuantity && (
+            {set.stockQuantity ? (
+              <SetPurchase
+                detail
+                id={set.variantId}
+                version={set.version}
+                price={set.priceMinor}
+              />
+            ) : (
               <PromoPanel>
                 <SetNotify set={set} locale={locale} />
               </PromoPanel>
@@ -78,7 +120,10 @@ export default async function PromoPage({
             <div className={"b-accs " + d.shipping}>
               <ProductDelivery heading="h2" taxiFromKyiv />
             </div>
-            <p className={d.limited}>{t("promoSet.limited")}</p>
+            <p className={d.limited}>
+              {campaign.winterDecor && <Winter effect="spark" />}
+              {t("promoSet.limited")}
+            </p>
           </div>
         </article>
         {others.length > 0 && (

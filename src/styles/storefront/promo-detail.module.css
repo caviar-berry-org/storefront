@@ -37,6 +37,7 @@
 }
 .related h2,
 .related h3 {
+  overflow-wrap: anywhere;
   font: 400 clamp(18px, 1.72vw, 26px)/1.1 var(--b-cond);
 }
 .limited {

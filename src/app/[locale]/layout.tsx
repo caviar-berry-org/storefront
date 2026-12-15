@@ -1,3 +1,4 @@
+import { cartCampaign } from "@/lib/server/catalog/promo-sets";
 import { getTranslator } from "@/i18n";
 import {
   defaultLocale,
@@ -76,10 +77,11 @@ export default async function RootLayout({
   const { locale: segment } = await params;
   const locale = isLocale(segment) ? segment : defaultLocale;
   const t = getTranslator(locale);
-  const [products, gifts, offer] = await Promise.all([
+  const [products, gifts, offer, campaign] = await Promise.all([
     storefrontCaviar(locale),
     storefrontGifts(locale),
     storefrontPromotionSettings(),
+    cartCampaign(locale),
   ]);
   const analyticsPaths =
     site.production && site.url.origin === tracking.google.origin
@@ -125,6 +127,7 @@ export default async function RootLayout({
             </Suspense>
           )}
           <StoreProvider
+            campaign={campaign}
             products={products}
             gifts={gifts}
             preserveUnknown={managedCatalogEnabled()}

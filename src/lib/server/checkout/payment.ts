@@ -6,11 +6,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import type { MonoInvoice, MonoPaymentSource } from "@/domain/payment";
 import { paymentTransition } from "@/domain/payment";
 import { technicalFailureCodes } from "@/domain/unpaid-orders";
-import {
-  availabilityChanged,
-  consumeStock,
-  releaseStock,
-} from "@/domain/checkout-stock";
+import { consumeStock, releaseStock } from "@/domain/checkout-stock";
 import type { CatalogRecord } from "@/domain/managed-catalog";
 import {
   isCheckoutOrderId,
@@ -22,7 +18,7 @@ import { catalogCollections } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { orderCollection, orderData } from "../orders/storage";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
-import { markCatalogStale } from "../catalog/stale";
+import { catalogAvailabilityChanged, markCatalogStale } from "../catalog/stale";
 import { promotionBook } from "../promotions/storage";
 import { createMonoInvoice, monoInvoiceStatus } from "../payments/mono";
 import { errorLabel, logCommerce } from "../observability";
@@ -250,7 +246,8 @@ async function applyPaymentTransaction(
                   ? [{ ...batch, quantity: batch.quantity - left }]
                   : [];
               });
-            if (availabilityChanged(stock, nextStock)) stockFlipped = true;
+            if (catalogAvailabilityChanged(line.variantId, stock, nextStock))
+              stockFlipped = true;
             record.data.stock[line.variantId] = nextStock;
           }
         }

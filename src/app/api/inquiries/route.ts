@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       const { freshPromoSets } =
         await import("@/lib/server/catalog/promo-sets");
       promo = (await freshPromoSets()).find((set) => set.id === id);
-      if (!promo)
+      if (!promo || promo.version !== input.data.promoVersion)
         return formError(
           t,
           409,

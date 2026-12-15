@@ -1,0 +1,44 @@
+.angle,
+.profile,
+.above {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.above {
+  opacity: 0;
+  transform: scale(0.95);
+}
+.above > span {
+  width: min(94cqw, calc(100cqh - 52px));
+  top: 16px;
+}
+a[data-sold-out] .above > span {
+  width: min(92cqw, 94cqh);
+  top: 0;
+}
+.angle[data-top] .profile {
+  opacity: 0;
+  transform: scale(1.04);
+}
+.angle[data-top] .above {
+  opacity: 1;
+  transform: none;
+}
+article[data-sold-out]:not(:has(a[data-item]:hover, a[data-item]:focus))
+  .above
+  > span {
+  opacity: 0.72;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not(.rm)) :is(.profile, .above) {
+    transition:
+      opacity 0.48s ease-in-out,
+      transform 0.65s ease-out;
+  }
+  :global(html:not(.rm)) .above > span {
+    transition: opacity 0.3s ease;
+  }
+}

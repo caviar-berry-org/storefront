@@ -4,6 +4,10 @@ import type { Position } from "@/content/promo-profiles";
 import { useTranslator } from "@/i18n/client";
 import s from "@/styles/storefront/christmas.module.css";
 
+export function jarOpacity(index: number) {
+  return "var(--jar-" + index + ", var(--other-jars, 1))";
+}
+
 export function ProfileImage({
   ids,
   positions,
@@ -106,6 +110,7 @@ export function ProfileImage({
               data-item={ids.indexOf(id)}
               style={
                 {
+                  opacity: jarOpacity(ids.indexOf(id)),
                   width: width + "%",
                   left: x + "%",
                   bottom: 100 - foot + "%",

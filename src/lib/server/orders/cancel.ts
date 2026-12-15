@@ -7,14 +7,14 @@ import {
   cancellationReleasesStock,
 } from "@/domain/orders";
 import type { CatalogRecord } from "@/domain/managed-catalog";
-import { availabilityChanged, releaseStock } from "@/domain/checkout-stock";
+import { releaseStock } from "@/domain/checkout-stock";
 import { catalogCollections } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase } from "../firestore";
 import { orderCollection, orderData } from "./storage";
 import { invalidateMonoInvoice } from "../payments/mono";
 import { applyPayment } from "../checkout/payment";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
-import { markCatalogStale } from "../catalog/stale";
+import { catalogAvailabilityChanged, markCatalogStale } from "../catalog/stale";
 import { promotionBook } from "../promotions/storage";
 import { logCommerce } from "../observability";
 export async function cancelOrder(
@@ -128,7 +128,8 @@ export async function cancelOrder(
           for (const line of order.lines)
             if (
               line.productId === record.id &&
-              availabilityChanged(
+              catalogAvailabilityChanged(
+                line.variantId,
                 before.get(line.variantId)!,
                 record.data.stock[line.variantId]!,
               )

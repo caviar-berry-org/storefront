@@ -1,4 +1,7 @@
+import { CardPurchase } from "@/components/store/promo/card-purchase";
 import { christmasCampaign as campaign } from "@/content/christmas-sets";
+import { PromoContents } from "@/components/store/promo-contents";
+import { Winter } from "@/components/store/promo/winter";
 import { Arrow } from "@/components/ui/arrow";
 import { ui } from "@/components/ui/styles";
 import { Action } from "@/components/store/action";
@@ -41,7 +44,7 @@ export function SetMeasure({ set, locale }: SetProps) {
 export function SetContents({ set, locale }: SetProps) {
   const t = getTranslator(locale);
   return (
-    <div className={s.contents}>
+    <PromoContents>
       {set.items.map((item, i) => (
         <a
           key={item.variantId}
@@ -73,7 +76,7 @@ export function SetContents({ set, locale }: SetProps) {
         </a>
       ))}
       {set.gift && <p className={s.gift}>{set.gift}</p>}
-    </div>
+    </PromoContents>
   );
 }
 export function SetPrices({
@@ -114,6 +117,7 @@ export function SetNotify({ set, locale }: SetProps) {
       action="notify"
       value={"promo-sets/" + set.id}
       targetLabel={name}
+      promoVersion={set.version}
       className={`b-link ${ui.bLink} ${s.notify}`}
     >
       <span>{t("promoSet.notify")}</span>
@@ -129,6 +133,7 @@ function PromoCard({ set, locale }: SetProps) {
     <article
       className={s.card}
       data-set={set.id}
+      data-profile={set.profileId}
       data-sold-out={set.stockQuantity === 0 || undefined}
       id={"promo-" + set.id}
     >
@@ -139,6 +144,7 @@ function PromoCard({ set, locale }: SetProps) {
           set.stockQuantity ? set.name : set.name + ", " + t("catalog.text2")
         }
       >
+        {campaign.winterDecor && <Winter effect="snow" />}
         <PromoProfile set={set} />
         <SetBadge set={set} locale={locale} />
       </a>
@@ -150,7 +156,15 @@ function PromoCard({ set, locale }: SetProps) {
         <SetContents set={set} locale={locale} />
         <SetPrices set={set} locale={locale} />
         <div className={s.actions}>
-          <SetNotify set={set} locale={locale} />
+          {set.stockQuantity ? (
+            <CardPurchase
+              id={set.variantId}
+              version={set.version}
+              price={set.priceMinor}
+            />
+          ) : (
+            <SetNotify set={set} locale={locale} />
+          )}
           <a className={s.more} href={href}>
             {t("promoSet.details")}
           </a>
@@ -174,6 +188,7 @@ export async function PromoSection({ locale }: { locale: Locale }) {
       data-tone="dark"
     >
       <ProfileClips />
+      {campaign.winterDecor && <Winter effect="lights" />}
       <div className={s.wrap}>
         <div className={s.intro}>
           <div>
@@ -206,6 +221,7 @@ export async function PromoSection({ locale }: { locale: Locale }) {
             </div>
           </div>
           <p>
+            {campaign.winterDecor && <Winter effect="spark" />}
             <b>{t("promoSet.limited")}</b>
             {t("promoSet.period", {
               start: dateLabel(campaign.startsOn),

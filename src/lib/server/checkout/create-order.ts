@@ -8,11 +8,7 @@ import type { CartLine } from "@/domain/cart";
 import { cartSummary, quantityLimit } from "@/domain/cart";
 import { findVariant, type Product } from "@/domain/catalog";
 import { productView, type CatalogRecord } from "@/domain/managed-catalog";
-import {
-  availabilityChanged,
-  reserveStock,
-  consumeStock,
-} from "@/domain/checkout-stock";
+import { reserveStock, consumeStock } from "@/domain/checkout-stock";
 import {
   contactIdentity,
   unpaidCapacity,
@@ -20,6 +16,7 @@ import {
   unpaidOutstanding,
 } from "@/domain/checkout-limits";
 import {
+  promotionAllows,
   promotionEligibleSubtotal,
   promotionTotals,
   promotionUsable,
@@ -40,7 +37,7 @@ import { firebaseAdminDatabase } from "../firestore";
 import { checkoutOrderId, orderCollection, orderData } from "../orders/storage";
 import { freshCaviar } from "../catalog/storefront";
 import { writeCatalogRecord, writeInventory } from "../catalog/projection";
-import { markCatalogStale } from "../catalog/stale";
+import { catalogAvailabilityChanged, markCatalogStale } from "../catalog/stale";
 import { resolveDelivery } from "../delivery/nova-poshta";
 import { promotionBook, campaign } from "../promotions/storage";
 
@@ -311,14 +308,7 @@ export async function createOrder(
     let eligibleBefore = 0;
     if (order.promotion)
       for (const line of order.lines) {
-        if (
-          (promotion?.excludedProductIds ?? ["trout"]).includes(
-            line.productId,
-          ) ||
-          (promotion?.productIds &&
-            !promotion.productIds.includes(line.productId))
-        )
-          continue;
+        if (!promotionAllows("caviar", line.productId, promotion)) continue;
         const gross = line.quantity * line.unitPriceMinor;
         line.discountMinor =
           Math.round(
@@ -351,7 +341,8 @@ export async function createOrder(
               ? [{ ...batch, quantity: batch.quantity - left }]
               : [];
           });
-        if (availabilityChanged(stock, after)) stockFlipped = true;
+        if (catalogAvailabilityChanged(line.variantId, stock, after))
+          stockFlipped = true;
         record.data.stock[line.variantId] = after;
         tx.set(
           db

@@ -1,8 +1,8 @@
 import type { PromoSetView } from "@/domain/promo-sets";
 import { ProfileImage } from "./promo-profile-image";
 import s from "@/styles/storefront/christmas.module.css";
-
-import { layouts } from "@/content/promo-profiles";
+import { PromoAngle } from "./promo/angle";
+import { layouts, overhead } from "@/content/promo-profiles";
 export function ProfileClips() {
   return (
     <svg aria-hidden="true" width="0" height="0" className={s.clips}>
@@ -23,20 +23,22 @@ export function ProfileClips() {
     </svg>
   );
 }
-export function PromoProfile({
-  set,
-  detail = false,
-}: {
-  set: PromoSetView;
-  detail?: boolean;
-}) {
-  return (
+export function PromoProfile({ set }: { set: PromoSetView }) {
+  const ids = set.items.map((item) => item.variantId);
+  const profile = (
     <ProfileImage
-      key={set.id}
       alt={set.gallery[0]!.alt}
-      ids={set.items.map((item) => item.variantId)}
+      ids={ids}
       positions={layouts[set.profileId]!}
-      detail={detail}
+      detail={false}
     />
+  );
+  const top = set.gallery.find((photo) => photo.key === "top");
+  return top ? (
+    <PromoAngle ids={ids} positions={overhead[set.profileId]!} alt={top.alt}>
+      {profile}
+    </PromoAngle>
+  ) : (
+    profile
   );
 }

@@ -40,6 +40,17 @@ export function promotionTotals(
   return { discountMinor, totalMinor: subtotalMinor - discountMinor };
 }
 
+export function promotionAllows(
+  kind: "caviar" | "promo-sets",
+  id: string,
+  promotion: Promotion | null,
+) {
+  return (
+    kind === "caviar" &&
+    !(promotion?.excludedProductIds ?? ["trout"]).includes(id) &&
+    (!promotion?.productIds || promotion.productIds.includes(id))
+  );
+}
 export function promotionEligibleSubtotal(
   lines: readonly CartLine[],
   products: readonly Product[],
@@ -49,9 +60,8 @@ export function promotionEligibleSubtotal(
     const match = findVariant(products, line.variantId);
     if (
       !match ||
-      (promotion?.excludedProductIds ?? ["trout"]).includes(match.product.id) ||
-      (promotion?.productIds &&
-        !promotion.productIds.includes(match.product.id))
+      line.version !== undefined ||
+      !promotionAllows("caviar", match.product.id, promotion)
     )
       return sum;
     return sum + line.quantity * match.variant.priceMinor;

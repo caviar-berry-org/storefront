@@ -1,0 +1,57 @@
+.lights,
+.spark,
+.snow,
+.field {
+  position: absolute;
+  pointer-events: none;
+  display: block;
+}
+.lights {
+  inset: 0 0 auto;
+  width: 100%;
+  height: 24px;
+}
+
+p:has(> .spark) {
+  position: relative;
+  padding-inline-start: clamp(48px, 5.5vw, 94px);
+}
+.spark {
+  width: clamp(44px, 5.3vw, 90px);
+  aspect-ratio: 94/78;
+  height: auto;
+  top: 50%;
+  left: 0;
+  translate: 0 -50%;
+}
+main[data-winter] p:has(> .spark) {
+  justify-self: end;
+}
+main[data-winter] .spark {
+  width: clamp(42px, 4.2vw, 65px);
+}
+@media (max-width: 760px) {
+  main[data-winter] p:has(> .spark) {
+    padding-inline: 0 48px;
+    width: fit-content;
+    justify-self: start;
+  }
+  main[data-winter] .spark {
+    left: auto;
+    right: 0;
+  }
+}
+
+.snow {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.field {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+}

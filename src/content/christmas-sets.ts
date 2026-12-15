@@ -8,6 +8,7 @@ export const christmasCampaign = {
     ua: { before: "Різдвяні", accent: "подарунки", after: "" },
     en: { before: "Christmas", accent: "gifts", after: "" },
   },
+  published: true,
   winterDecor: true,
   labels: {
     sterlet: { ua: "Стерлядь", en: "Sterlet" },

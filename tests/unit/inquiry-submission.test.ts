@@ -278,10 +278,13 @@ test("promo inquiries bind the authoritative set, preserve retries and reject st
           kind: "notify",
           subject: "untrusted",
           targetId: "promo-sets/good-company",
+          promoVersion: "v1",
           ...patch,
         }),
       }),
     );
+  assert.equal((await send({ promoVersion: "v0" })).status, 409);
+  assert.equal((await send({ promoVersion: undefined })).status, 409);
   assert.equal((await send({ targetId: "promo-sets/hidden" })).status, 409);
   assert.equal((await send({ variantId: "trout-200" })).status, 409);
   assert.equal((await send({ targetId: "promo-sets/../wrong" })).status, 409);

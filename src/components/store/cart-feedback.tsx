@@ -9,12 +9,15 @@ import { StorefrontLink } from "./storefront-link";
 export function CartFeedback({
   error,
   onClose,
+  isSet,
 }: {
   error: CartChangeError;
+  isSet?: boolean;
   onClose?: () => void;
 }) {
   const t = useTranslator();
   const locale = useLocale();
+  if (error.kind === "changed") return t("cart.changedSet");
   if (error.kind === "subtotal")
     return (
       <>
@@ -32,7 +35,9 @@ export function CartFeedback({
     );
   if (error.kind === "stock")
     return error.limit
-      ? t("cart.quantityLimit", { value1: error.limit })
+      ? t(isSet ? "cart.availableUnits" : "cart.quantityLimit", {
+          value1: error.limit,
+        })
       : t("cart.paragraph3");
   return t("cart.checkUnavailable");
 }

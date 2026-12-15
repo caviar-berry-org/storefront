@@ -1,6 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import media from "@/content/catalog-media.json";
-import shared from "@/styles/storefront/christmas.module.css";
+import { Overhead } from "./promo/overhead";
 import type { Position } from "@/content/promo-profiles";
 import { ProfileImage } from "./promo-profile-image";
 import s from "@/styles/storefront/promo-gallery.module.css";
@@ -35,47 +34,7 @@ export function Slide({
     );
   if (key === "top")
     return (
-      <span className={s.top} role="img" aria-label={alt}>
-        {data.top.map(([id, x, y, width, turn], i) => {
-          const kind = turn === undefined ? "body" : "lid";
-          const product = id.split("-")[0];
-          const size =
-            mode === "thumb"
-              ? "60px"
-              : mode === "zoom"
-                ? "960px"
-                : `(max-width:760px) min(${Math.ceil(width * 0.95)}vw, ${Math.ceil(width * 3.5)}px), min(${Math.ceil(width * 0.4)}vw, ${Math.ceil(width * 5.1)}px)`;
-          const asset =
-            media[
-              `/assets/img/catalog/${product}-${kind}.webp` as keyof typeof media
-            ];
-          return (
-            <img
-              key={i}
-              src={asset.fallback}
-              srcSet={asset.srcSet}
-              decoding="async"
-              data-item={data.ids.indexOf(id)}
-              alt=""
-              loading="eager"
-              draggable={false}
-              sizes={size}
-              className={
-                shared.overheadJar +
-                " " +
-                (turn === undefined ? s.open : s.closed)
-              }
-              style={{
-                left: x + "%",
-                top: y + "%",
-                width: width + "%",
-                padding: turn === undefined ? 0 : width * 0.053 + "%",
-                transform: `translate(-50%,-50%) rotate(${turn ?? 0}deg)`,
-              }}
-            />
-          );
-        })}
-      </span>
+      <Overhead positions={data.top} ids={data.ids} alt={alt} mode={mode} />
     );
   return (
     <img
