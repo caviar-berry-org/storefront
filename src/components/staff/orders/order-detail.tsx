@@ -10,7 +10,9 @@ import { CatalogGroup } from "../catalog/catalog-group";
 import { CustomerDate } from "../customers/customer-fields";
 import { OrderControls } from "./order-controls";
 import { OrderItems } from "./order-items";
-import { OrderBadges } from "./order-table";
+import { failedOnline } from "@/domain/order-retry";
+import type { OrderRetry } from "@/domain/orders";
+import { OrderBadges, RetryHint } from "./order-table";
 import { OrderMail, OrderPaymentSync, OrderShipment } from "./order-operations";
 import { StaffCopyButton } from "../staff-copy";
 import { StaffFact, StaffFacts } from "../staff-facts";
@@ -34,11 +36,15 @@ export function OrderDetail({
   order,
   events,
   canOpenInventory,
+  retry,
+  unpaidAlertSent,
   mailEnabled,
 }: {
   order: Order;
   events: OrderEvent[];
   canOpenInventory: boolean;
+  retry?: OrderRetry;
+  unpaidAlertSent?: boolean;
   mailEnabled: boolean;
 }) {
   const { customer, delivery, payment, cancellation } = order;
@@ -62,6 +68,19 @@ export function OrderDetail({
     >
       <div className={styles.detailStack}>
         <CatalogGroup title={copy.handling} help={copy.handlingHelp}>
+          {failedOnline(order) && (
+            <div className={styles.followUpHint}>
+              <strong>{copy.paymentFailed}</strong>
+              {payment.providerStatus === "expired" && (
+                <p>{paymentFailureText("expired", undefined)}</p>
+              )}
+              {retry && <RetryHint retry={retry} />}
+              <p>{retry ? copy.retryHint : copy.noRetry}</p>
+              {unpaidAlertSent && (
+                <p className={styles.muted}>{copy.telegramSent}</p>
+              )}
+            </div>
+          )}
           <OrderControls
             id={order.id}
             type={order.type}

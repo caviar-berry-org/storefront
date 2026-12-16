@@ -37,6 +37,7 @@ export function giftInput(form: FormData, previous?: GiftData): GiftData {
   if (!isGiftPriceBoundary(boundary)) throw new CatalogFieldError("boundary");
   return {
     name: localized(form, "name", 90),
+    ...(form.get("manualOutOfStock") === "on" && { manualOutOfStock: true }),
     alt: localized(form, "alt", 180),
     boundary,
     priceMinor: price(form, "price"),

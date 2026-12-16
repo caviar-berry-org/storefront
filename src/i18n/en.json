@@ -521,6 +521,7 @@
   "promoSet.back": "Back to Christmas sets",
   "promoSet.ready": "Festively wrapped and ready to give",
   "promoSet.notify": "Notify me when available",
+  "gifts.subscribed": "We’ll email you when the gift set is available again.",
   "promoSet.subscribed": "We’ll email you if the set is back in stock before the offer ends.",
   "promoSet.title": "“{name}” Set",
   "promoSet.kind": "Gift set",

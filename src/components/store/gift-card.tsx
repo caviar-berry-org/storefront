@@ -6,7 +6,7 @@ import { Photo } from "@/components/ui/photo";
 import { Action } from "./action";
 import type { GiftView } from "@/domain/managed-catalog";
 import { giftPath } from "@/lib/gift-listing";
-export function GiftCard({
+export function GiftAction({
   gift,
   locale,
   preview = false,
@@ -16,6 +16,37 @@ export function GiftCard({
   preview?: boolean;
 }) {
   const t = getTranslator(locale);
+  const label = t(gift.manualOutOfStock ? "promoSet.notify" : "gifts.text6");
+  const className = "b-btn " + ui.bBtn;
+  return (
+    <>
+      {gift.manualOutOfStock && (
+        <p className={ui.bLabel}>{t("catalog.text2")}</p>
+      )}
+      {preview ? (
+        <span className={className}>{label}</span>
+      ) : (
+        <Action
+          className={className}
+          action={gift.manualOutOfStock ? "notify" : "gift"}
+          value={gift.manualOutOfStock ? "gifts/" + gift.key : gift.key}
+          targetLabel={gift.manualOutOfStock ? gift.name : undefined}
+        >
+          {label}
+        </Action>
+      )}
+    </>
+  );
+}
+export function GiftCard({
+  gift,
+  locale,
+  preview = false,
+}: {
+  gift: GiftView;
+  locale: Locale;
+  preview?: boolean;
+}) {
   const lead = (
     <>
       <div
@@ -61,13 +92,7 @@ export function GiftCard({
           <li key={i}>{item}</li>
         ))}
       </ul>
-      {preview ? (
-        <span className={`b-btn ${ui.bBtn}`}>{t("gifts.text6")}</span>
-      ) : (
-        <Action className={`b-btn ${ui.bBtn}`} action="gift" value={gift.key}>
-          {t("gifts.text6")}
-        </Action>
-      )}
+      <GiftAction gift={gift} locale={locale} preview={preview} />
     </article>
   );
 }

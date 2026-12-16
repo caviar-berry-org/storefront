@@ -106,7 +106,9 @@ export function InquiryForm({
         notify
           ? targetId?.startsWith("promo-sets/")
             ? "promoSet.subscribed"
-            : "submission.notifyBody"
+            : targetId?.startsWith("gifts/")
+              ? "gifts.subscribed"
+              : "submission.notifyBody"
           : write
             ? "submission.writeBody"
             : "submission.giftBody",

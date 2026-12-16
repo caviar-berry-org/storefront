@@ -637,3 +637,46 @@ test("only an authentic raw webhook can consume the set reservation after midnig
   assert.equal(f.jobs().length, 2);
   assert.equal(f.alerts.filter((a) => a[0] === "order").length, 1);
 });
+
+test("pausing a set rejects stale baskets without locking its jars or other sets", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: last });
+  const f = fixture(),
+    data = f.input([f.set("good-company")]);
+  Object.assign(f.rowsBySet.find((row) => row.id === "good-company")!.data, {
+    manualOutOfStock: true,
+  });
+  const before = structuredClone(f.rows);
+  await assert.rejects(f.create(data), /STOCK/);
+  assert.deepEqual(f.rows, before);
+  await f.create(
+    f.input([{ variantId: "trout-200", quantity: 1 }, f.set("christmas")]),
+  );
+  assert.equal(f.stock("trout-200").reserved, 2);
+});
+
+test("a paused jar or card blocks standalone and bundled purchases while retaining inventory", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: last });
+  for (const whole of [true, false]) {
+    const f = fixture();
+    const data = f.rows.get(jars + "/trout")!.data as ReturnType<
+      typeof initialCaviar
+    >[number]["data"];
+    if (whole) data.manualOutOfStock = true;
+    else
+      for (const locale of ["ua", "en"] as const)
+        data.copy[locale].variants.find(
+          (v) => v.id === "trout-200",
+        )!.manualOutOfStock = true;
+    f.stock("trout-200").reserved = 8;
+    const before = structuredClone(f.rows);
+    for (const item of [
+      { variantId: "trout-200", quantity: 1 },
+      f.set("christmas"),
+    ])
+      await assert.rejects(f.create(f.input([item])), /STOCK/);
+    assert.deepEqual(f.rows, before);
+    const other = f.input([{ variantId: "trout-500", quantity: 1 }]);
+    if (whole) await assert.rejects(f.create(other), /STOCK/);
+    else await f.create(other);
+  }
+});

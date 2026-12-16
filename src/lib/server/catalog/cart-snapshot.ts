@@ -18,7 +18,11 @@ export function cartSnapshot(
   const changed = new Set<string>();
   for (const line of lines) {
     const item = cartItem(line.variantId, products, sets);
-    if (!item || !sameOffer(line, cartLine(item, line.quantity)))
+    if (
+      !item ||
+      (item.kind === "promo-sets" && item.manualOutOfStock) ||
+      !sameOffer(line, cartLine(item, line.quantity))
+    )
       changed.add(line.variantId);
   }
   const snapshot = Array.from(packDemand(lines, sets).keys()).flatMap((id) => {

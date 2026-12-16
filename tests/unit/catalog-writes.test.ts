@@ -127,6 +127,8 @@ test("catalogue create/edit writes source and projection atomically, preserves s
   const published = `${catalogCollections.caviar.published}/test-item`;
   const form = productForm();
   form.set("latin", "test/TEST/test");
+  form.set("manualOutOfStock", "on");
+  form.set("pack.0.manualOutOfStock", "on");
   form.set("published", "on");
   await saveCatalogRecord("caviar", null, "test-item", 0, form, "test-staff");
   let record = rows.get(source) as unknown as CatalogRecord<"caviar">;
@@ -145,6 +147,10 @@ test("catalogue create/edit writes source and projection atomically, preserves s
   );
   assert.equal(rows.get(`${catalogSupport.inventory}/${packId}`)?.revision, 2);
   record = rows.get(source) as unknown as CatalogRecord<"caviar">;
+  assert.equal(record.data.manualOutOfStock, true);
+  for (const locale of ["ua", "en"] as const)
+    assert.equal(record.data.copy[locale].variants[0]?.manualOutOfStock, true);
+  assert.deepEqual(rows.get(published)?.data, record.data);
   const edit = productForm(record);
   edit.set("name.ua", "TEST оновлено");
   edit.set("latin", "Довільна назва — №2");
@@ -161,6 +167,8 @@ test("catalogue create/edit writes source and projection atomically, preserves s
   assert.equal(record.data.copy.ua.name, "TEST оновлено");
   assert.equal(record.data.copy.ua.latin, "Довільна назва — №2");
   assert.equal(record.data.stock[packId]?.quantity, 7);
+  assert.ok(!record.data.manualOutOfStock);
+  assert.ok(!record.data.copy.ua.variants[0]?.manualOutOfStock);
   assert.deepEqual(rows.get(published)?.data, record.data);
   const before = structuredClone([...rows]);
   await assert.rejects(() =>

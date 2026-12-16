@@ -30,6 +30,7 @@ export function promoCapacity(
 }
 
 export interface PromoSetData {
+  manualOutOfStock?: boolean;
   campaignId: string;
   profileId?: string;
   name: Copy;
@@ -159,7 +160,10 @@ export function projectPromoSet(
     items,
     jars,
     weightGrams,
-    stockQuantity: promoCapacity(data.items, available),
+    ...(data.manualOutOfStock && { manualOutOfStock: true }),
+    stockQuantity: data.manualOutOfStock
+      ? 0
+      : promoCapacity(data.items, available),
     priceMinor: data.priceMinor,
     regularPriceMinor: data.regularPriceMinor,
     savingMinor: data.regularPriceMinor - data.priceMinor,

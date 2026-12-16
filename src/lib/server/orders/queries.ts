@@ -11,13 +11,20 @@ import {
   type OrderEvent,
   type OrderFilters,
   type OrderPage,
-  type OrderSummary,
 } from "@/domain/orders";
+import {
+  failedOnline,
+  findRetry,
+  type RetryCandidate,
+} from "@/domain/order-retry";
+import { unpaidAlertWindowMs } from "@/domain/unpaid-orders";
 import { groupOrderCounts } from "@/domain/order-metrics";
 import { orderFailure } from "./feedback";
 import { orderCollection, orderData } from "./storage";
 
 const summaryFields = [
+  "lines",
+  "demo",
   "number",
   "createdAt",
   "customer",
@@ -85,6 +92,35 @@ export const readOrderCounts = unstable_cache(
   { revalidate: 60 },
 );
 
+async function readRetry(order: RetryCandidate, page: RetryCandidate[] = []) {
+  if (!failedOnline(order)) return;
+  const found = findRetry(order, page);
+  if (found?.paid) return found;
+  const term = orderSearchTerm(order.customer.email ?? "");
+  if (!term) return found;
+  try {
+    const snapshot = await orderCollection()
+      .where("lookupKeys", "array-contains", term)
+      .where("createdAt", ">", order.createdAt)
+      .where("createdAt", "<=", order.createdAt + unpaidAlertWindowMs)
+      .orderBy("createdAt", "desc")
+      .select(...summaryFields)
+      .limit(12)
+      .get();
+    return (
+      findRetry(
+        order,
+        snapshot.docs.map(
+          (doc) => ({ ...doc.data(), id: doc.id }) as RetryCandidate,
+        ),
+      ) ?? found
+    );
+  } catch (error) {
+    orderFailure("list", error);
+    return found;
+  }
+}
+
 export async function readOrders(
   filters: OrderFilters,
   cursor: OrderCursor | null,
@@ -105,9 +141,17 @@ export async function readOrders(
     .select(...summaryFields)
     .limit(orderPageSize + 1)
     .get();
-  const rows = snapshot.docs
+  const candidates = snapshot.docs
     .slice(0, orderPageSize)
-    .map((doc) => ({ ...doc.data(), id: doc.id }) as OrderSummary);
+    .map((doc) => ({ ...doc.data(), id: doc.id }) as RetryCandidate);
+  const rows = await Promise.all(
+    candidates.map(async (row) => {
+      const retry = await readRetry(row, candidates);
+      const { lines, ...summary } = row;
+      void lines;
+      return retry ? { ...summary, retry } : summary;
+    }),
+  );
   const last = rows.at(-1);
   return {
     rows,
@@ -128,8 +172,21 @@ export async function readOrder(id: string) {
     .orderBy(FieldPath.documentId(), "desc")
     .limit(10)
     .get();
+  const [retry, unpaidAlertSent] = await Promise.all([
+    readRetry(order),
+    failedOnline(order)
+      ? ref
+          .collection("alerts")
+          .doc("unpaid")
+          .get()
+          .then((d) => d.get("state") === "sent")
+          .catch(() => false)
+      : false,
+  ]);
   return {
     order,
+    retry,
+    unpaidAlertSent,
     events: events.docs.map(
       (doc) => ({ ...doc.data(), id: doc.id }) as OrderEvent,
     ),

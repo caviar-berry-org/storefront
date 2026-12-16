@@ -40,6 +40,9 @@ export function caviarPacks(
       image: image(form, `${key}.image`),
       imageIsRepresentative: form.get(`${key}.representative`) === "on",
       available,
+      ...(form.get(`${key}.manualOutOfStock`) === "on" && {
+        manualOutOfStock: true,
+      }),
     };
   });
   if (

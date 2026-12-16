@@ -9,11 +9,16 @@
   min-width: 480px;
 }
 
-.table tbody tr {
+.table tbody + tbody {
+  border-top: 1px solid var(--border);
+}
+
+.table tbody tr:first-child {
   position: relative;
   cursor: pointer;
 }
 
+.retryLink,
 .rowLink,
 .panel a {
   color: var(--accent-ink);
@@ -21,6 +26,61 @@
   text-underline-offset: 0.2em;
 }
 
+.retryLink {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+}
+.retryHint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  line-height: 1.45;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.retryTarget {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.table tbody tr.retryRow {
+  border-top: 0;
+}
+.table .retryRow td {
+  padding-block: 0 8px;
+}
+.table .retryRow .retryHint {
+  margin-top: 0;
+  font-size: 0.72rem;
+  gap: 2px 8px;
+}
+.retryRow .retryLink {
+  color: inherit;
+  font-weight: 500;
+}
+.retryRow .payMark {
+  width: 15px;
+  height: 15px;
+}
+.retryEllipsis {
+  display: none;
+}
+.retryHint strong {
+  color: var(--ink);
+}
+.followUpHint {
+  display: grid;
+  gap: 4px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  background: var(--paper);
+  border-inline-start: 3px solid var(--accent-ink);
+  font-size: 0.9rem;
+}
 .rowLink::after {
   position: absolute;
   inset: 0;
@@ -303,6 +363,10 @@
 }
 
 @container (max-width: 550px) {
+  .retryEllipsis {
+    display: inline;
+  }
+
   .table .hideSmall {
     display: none;
   }
@@ -368,15 +432,15 @@
  * these lists all day, so the colour has to register at a glance without
  * competing with the badges that carry the precise status.
  */
-.table tbody tr[data-life="done"] {
+.table tbody[data-life="done"] tr {
   background: #f1f6ef;
 }
 
-.table tbody tr[data-life="cancelled"] {
+.table tbody[data-life="cancelled"] tr {
   background: #faf0ee;
 }
 
-.table tbody tr[data-life="open"] {
+.table tbody[data-life="open"] tr {
   background: #fbf7ec;
 }
 

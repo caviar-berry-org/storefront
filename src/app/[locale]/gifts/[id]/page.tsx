@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { FooterSection } from "@/components/sections/footer";
-import { Action } from "@/components/store/action";
+import { GiftAction } from "@/components/store/gift-card";
 import { StorefrontBackLink } from "@/components/store/storefront-back-link";
 import { PageVisit } from "@/components/ui/page-visit";
 import { Photo } from "@/components/ui/photo";
@@ -94,14 +94,10 @@ export default async function GiftPage({ params }: Props) {
                 </ul>
               </section>
             )}
-            <p className={ui.bP}>{t("gifts.detailInquiry")}</p>
-            <Action
-              className={`b-btn ${ui.bBtn}`}
-              action="gift"
-              value={gift.key}
-            >
-              {t("gifts.text6")}
-            </Action>
+            {!gift.manualOutOfStock && (
+              <p className={ui.bP}>{t("gifts.detailInquiry")}</p>
+            )}
+            <GiftAction gift={gift} locale={locale} />
           </div>
         </article>
       </main>

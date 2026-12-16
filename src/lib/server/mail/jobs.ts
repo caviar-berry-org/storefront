@@ -7,7 +7,13 @@ import {
 } from "../catalog/promo-campaign";
 import { promoEnabled } from "../catalog/promo-enabled";
 import type { PromoCampaign } from "@/domain/promo-campaign";
-import type { Product } from "@/domain/catalog";
+import { catalogCollections } from "@/lib/catalog-collections";
+import {
+  validCatalogId,
+  productView,
+  type CaviarData,
+} from "@/domain/managed-catalog";
+import { isVariantAvailable, type Product } from "@/domain/catalog";
 import type { PromoSetView } from "@/domain/promo-sets";
 import { orderCollection } from "../orders/storage";
 import { createHash } from "node:crypto";
@@ -101,6 +107,21 @@ export async function deliverMailJobs() {
   }
 }
 
+async function deferNotice(
+  tx: FirebaseFirestore.Transaction,
+  db: FirebaseFirestore.Firestore,
+  ref: FirebaseFirestore.DocumentReference,
+  inquiryId: string,
+) {
+  const inquiry = db.collection("inquiries").doc(inquiryId);
+  if ((await tx.get(inquiry)).get("status") === "processed") {
+    tx.delete(ref);
+    tx.update(inquiry, { status: "new", mailState: null });
+  } else {
+    tx.update(ref, { state: "suppressed" });
+  }
+}
+
 async function drainMailJobs(
   db: FirebaseFirestore.Firestore,
   purposes: string[],
@@ -159,6 +180,33 @@ async function drainMailJobs(
               return { suppressed: true };
             }
           }
+          if (d.purpose === "restock" && (d.giftId || d.productId)) {
+            const kind = d.giftId ? "gift-sets" : "caviar";
+            const item = await tx.get(
+              db
+                .collection(catalogCollections[kind].published)
+                .doc(d.giftId || d.productId),
+            );
+            const data = item.get("data");
+            if (
+              !data ||
+              data.manualOutOfStock ||
+              (!d.giftId &&
+                !productView(
+                  data as CaviarData,
+                  "ua",
+                  kyivDate(),
+                  true,
+                ).variants.some(
+                  (v) =>
+                    (!d.variantId || v.id === d.variantId) &&
+                    isVariantAvailable(v),
+                ))
+            ) {
+              await deferNotice(tx, db, ref, d.inquiryId);
+              return { suppressed: true };
+            }
+          }
           let promoCampaign = null;
           if (d.purpose === "restock" && d.promoId) {
             if (sets === null) return null;
@@ -170,15 +218,15 @@ async function drainMailJobs(
               d.promoId,
               d.promoVersion,
             );
-            if (
-              !noticeInCampaign(promoCampaign, d.createdAt) ||
-              !sets?.some(
-                (s) =>
-                  s.id === d.promoId &&
-                  s.version === d.promoVersion &&
-                  s.stockQuantity > 0,
-              )
-            ) {
+            const offer = sets?.find(
+              (s) => s.id === d.promoId && s.version === d.promoVersion,
+            );
+            const active = noticeInCampaign(promoCampaign, d.createdAt);
+            if (active && offer && !offer.stockQuantity) {
+              await deferNotice(tx, db, ref, d.inquiryId);
+              return { suppressed: true };
+            }
+            if (!active || !offer) {
               tx.update(ref, { state: "suppressed" });
               tx.update(db.collection("inquiries").doc(d.inquiryId), {
                 mailState: "suppressed",
@@ -225,7 +273,7 @@ async function drainMailJobs(
                 job.locale,
                 job.name,
                 job.url,
-                Boolean(job.promoId),
+                job.giftId ? "gift" : Boolean(job.promoId),
               );
         const transport = pooled();
         await sendMail(job.to, message, ref.id, {
@@ -274,7 +322,6 @@ export async function queueRestockMail() {
   if (process.env.RESTOCK_EMAIL_ENABLED !== "true") return;
   const db = firebaseAdminDatabase();
   const { freshCaviar } = await import("../catalog/storefront");
-  const { isVariantAvailable } = await import("@/domain/catalog");
   const products = await freshCaviar();
   let sets: Promise<PromoSetView[] | null> | undefined;
   let campaign:
@@ -294,7 +341,15 @@ export async function queueRestockMail() {
         initial.targetId.startsWith("promo-sets/");
       let path: string;
       let offer: PromoSetView | undefined;
-      if (promo) {
+      const giftId =
+        typeof initial.targetId === "string" &&
+        initial.targetId.startsWith("gifts/")
+          ? initial.targetId.slice(6)
+          : undefined;
+      if (giftId !== undefined) {
+        if (!validCatalogId(giftId)) continue;
+        path = "gifts/" + giftId;
+      } else if (promo) {
         if (!promoEnabled() || usesLocalPromoSets()) continue;
         const currentCampaign = await (campaign ??=
           readManagedPromoCampaign(db));
@@ -339,6 +394,14 @@ export async function queueRestockMail() {
           d.variantId !== initial.variantId
         )
           return;
+        if (giftId) {
+          const gift = await tx.get(
+            db
+              .collection(catalogCollections["gift-sets"].published)
+              .doc(giftId),
+          );
+          if (!gift.exists || gift.get("data")?.manualOutOfStock) return;
+        }
         if (offer) {
           const { transactionalPromoOffer } =
             await import("../catalog/promo-sets");
@@ -358,7 +421,14 @@ export async function queueRestockMail() {
         ).href;
         tx.create(db.collection("mailJobs").doc(`restock-${snapshot.id}`), {
           purpose: "restock",
-          ...(offer && { promoId: offer.id, promoVersion: offer.version }),
+          ...(offer
+            ? { promoId: offer.id, promoVersion: offer.version }
+            : giftId
+              ? { giftId }
+              : {
+                  productId: d.targetId,
+                  ...(d.variantId && { variantId: d.variantId }),
+                }),
           inquiryId: snapshot.id,
           to: d.contact,
           name: d.name,

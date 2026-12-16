@@ -142,7 +142,10 @@ function CatalogListState({ kind, initial, archived = false }: Props) {
                   <p>{subtitle}</p>
                   {record.buildable !== undefined && (
                     <p className={styles.muted}>
-                      {promo.buildable} · <strong>{record.buildable}</strong>
+                      {record.manualOutOfStock
+                        ? promo.stockCapacity
+                        : promo.buildable}{" "}
+                      · <strong>{record.buildable}</strong>
                     </p>
                   )}
                   <StatusBadge
@@ -163,6 +166,11 @@ function CatalogListState({ kind, initial, archived = false }: Props) {
                         ? copy.hidden
                         : copy.draft}
                   </StatusBadge>
+                  {record.manualOutOfStock && (
+                    <StatusBadge tone="problem">
+                      {copy.manualOutOfStock}
+                    </StatusBadge>
+                  )}
                   <CatalogActions
                     record={record}
                     title={title}

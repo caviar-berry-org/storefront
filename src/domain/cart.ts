@@ -14,7 +14,13 @@ export interface CartLine {
 }
 export type CartSet = Pick<
   PromoSetView,
-  "id" | "kind" | "variantId" | "name" | "version" | "priceMinor"
+  | "id"
+  | "kind"
+  | "variantId"
+  | "name"
+  | "version"
+  | "priceMinor"
+  | "manualOutOfStock"
 > & {
   items: Pick<CartLine, "variantId" | "quantity">[];
 };
@@ -27,6 +33,7 @@ export type CartCampaign = {
 };
 
 export function cartSet({
+  manualOutOfStock,
   id,
   kind,
   variantId,
@@ -42,6 +49,7 @@ export function cartSet({
     name,
     version,
     priceMinor,
+    ...(manualOutOfStock && { manualOutOfStock: true }),
     items: items.map(({ variantId, quantity }) => ({ variantId, quantity })),
   };
 }
@@ -191,7 +199,7 @@ export function lineLimit(
   sets: readonly CartSet[],
 ) {
   const item = cartItem(id, products, sets);
-  if (!item) return 0;
+  if (!item || (item.kind === "promo-sets" && item.manualOutOfStock)) return 0;
   const others = lines.filter((l) => l.variantId !== id);
   const demand = packDemand(others, sets);
   const packs =
@@ -250,7 +258,8 @@ export function cartSummary(
       !sameOffer(line, cartLine(item, line.quantity)) ||
       line.quantity > MAX_QUANTITY ||
       (item.kind === "promo-sets"
-        ? item.items.some((p) => short(p.variantId, true))
+        ? item.manualOutOfStock ||
+          item.items.some((p) => short(p.variantId, true))
         : short(line.variantId, false))
     )
       unavailable.push(line.variantId);

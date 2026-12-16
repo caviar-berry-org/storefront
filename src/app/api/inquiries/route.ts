@@ -20,7 +20,7 @@ import type { InquiryInput } from "@/domain/inquiry";
 import {
   freshCaviar,
   managedCatalogEnabled,
-  publishedGiftExists,
+  giftAcceptsInquiry,
 } from "@/lib/server/catalog/storefront";
 import { validCatalogId } from "@/domain/managed-catalog";
 import { isVariantAvailable } from "@/domain/catalog";
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
       targetId !== "corp" &&
       (targetId !== undefined || managedCatalogEnabled())
     ) {
-      if (!validCatalogId(targetId) || !(await publishedGiftExists(targetId)))
+      if (!validCatalogId(targetId) || !(await giftAcceptsInquiry(targetId)))
         return formError(
           t,
           409,
@@ -89,6 +89,23 @@ export async function POST(request: Request) {
     }
     let promo;
     if (
+      kind === "notify" &&
+      typeof targetId === "string" &&
+      targetId.startsWith("gifts/")
+    ) {
+      const id = targetId.slice("gifts/".length);
+      if (
+        !validCatalogId(id) ||
+        variantId !== undefined ||
+        !(await giftAcceptsInquiry(id, true))
+      )
+        return formError(
+          t,
+          409,
+          "GIFT_UNAVAILABLE",
+          "inquiry.selectionUnavailable",
+        );
+    } else if (
       kind === "notify" &&
       typeof targetId === "string" &&
       targetId.startsWith("promo-sets/")

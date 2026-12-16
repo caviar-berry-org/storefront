@@ -43,7 +43,14 @@ export async function readCatalogPage(
           "data.items",
         ];
   const result = await query
-    .select("rank", "revision", "published", "everPublished", ...selected)
+    .select(
+      "data.manualOutOfStock",
+      "rank",
+      "revision",
+      "published",
+      "everPublished",
+      ...selected,
+    )
     .limit(catalogPageSize + 1)
     .get();
   const rows: CatalogListEntry[] = result.docs
@@ -52,6 +59,7 @@ export async function readCatalogPage(
       const record = doc.data() as CatalogRecord;
       const common = {
         id: doc.id,
+        manualOutOfStock: Boolean(record.data.manualOutOfStock),
         rank: record.rank,
         revision: record.revision,
         published: record.published,
@@ -78,7 +86,10 @@ export async function readCatalogPage(
         image: product.servingImage,
         alt: product.servingAlt,
         subtitle: product.variants
-          .map(({ weightGrams }) => `${weightGrams} г`)
+          .map(
+            ({ weightGrams, manualOutOfStock }) =>
+              `${weightGrams} г${manualOutOfStock ? " (немає в наявності)" : ""}`,
+          )
           .join(" · "),
       };
     });

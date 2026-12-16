@@ -5,6 +5,7 @@ import { catalogStaffCopy as copy } from "@/i18n/catalog-staff-uk";
 import { CatalogGroup } from "./catalog-group";
 import { CatalogText } from "./catalog-text";
 import { CatalogImageField } from "./catalog-image-field";
+import { AvailabilityField } from "./availability-field";
 import styles from "./catalog.module.css";
 import { packLimit, type CatalogRecord } from "@/domain/managed-catalog";
 import type { Variant } from "@/domain/catalog";
@@ -82,6 +83,11 @@ export function CaviarPackFields({
               error={error(`pack.${index}.price`)}
             />
           </div>
+          <AvailabilityField
+            kind="pack"
+            checked={pack.manualOutOfStock}
+            name={"pack." + index + ".manualOutOfStock"}
+          />
           <CatalogImageField
             name={`pack.${index}.image`}
             label="Фото фасування"

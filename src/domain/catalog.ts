@@ -3,6 +3,7 @@ export interface Variant {
   weightGrams: number;
   priceMinor: number;
   available: boolean;
+  manualOutOfStock?: boolean;
   stockQuantity?: number;
   image: string;
   imageIsRepresentative: boolean;

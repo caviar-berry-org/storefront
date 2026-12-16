@@ -1,4 +1,10 @@
-import { orderLifecycle, type OrderSummary } from "@/domain/orders";
+import { failedOnline } from "@/domain/order-retry";
+import {
+  orderLifecycle,
+  type OrderSummary,
+  type OrderListRow,
+  type OrderRetry,
+} from "@/domain/orders";
 import { ordersCopy as copy } from "@/i18n/orders-staff-uk";
 import { staffCopy } from "@/i18n/staff-uk";
 import { formatMoney } from "@/lib/format-money";
@@ -89,15 +95,57 @@ function PaymentMark({
   );
 }
 
-function failedPayment(order: OrderSummary) {
+export function RetryHint({
+  retry,
+  compact = false,
+}: {
+  retry: OrderRetry;
+  compact?: boolean;
+}) {
+  const state = retry.paid ? copy.paid : copy.awaitingPayment;
+  const method = copy.types[retry.type];
   return (
-    order.type === "online" &&
-    order.payment?.status === "failed" &&
-    order.status !== "cancelled"
+    <div className={styles.retryHint}>
+      <span>{compact ? copy.shortRetry : copy.repeatOrder}</span>
+      <span className={styles.retryTarget}>
+        <AdminLink
+          className={styles.retryLink}
+          title={
+            compact ? [retry.number, method, state].join(" · ") : undefined
+          }
+          aria-label={compact ? retry.number : undefined}
+          href={"/admin/orders/" + retry.id}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {compact ? (
+            <>
+              <span className={styles.hideSmall}>
+                {retry.number.slice(0, -8)}
+              </span>
+              <span className={styles.retryEllipsis}>…</span>
+              {retry.number.slice(-8)}
+            </>
+          ) : (
+            retry.number
+          )}
+        </AdminLink>
+        {compact && <PaymentMark status={retry.paid ? "paid" : "pending"} />}
+      </span>
+      {compact ? (
+        <span className={styles.hideSmall}>
+          {method} · {state}
+        </span>
+      ) : (
+        <strong>
+          · {method} · {state}
+        </strong>
+      )}
+    </div>
   );
 }
 
-export function OrderTable({ rows }: { rows: OrderSummary[] }) {
+export function OrderTable({ rows }: { rows: OrderListRow[] }) {
   return (
     <div
       className={directory.tableWrap}
@@ -122,9 +170,9 @@ export function OrderTable({ rows }: { rows: OrderSummary[] }) {
             </th>
           </tr>
         </thead>
-        <tbody>
-          {rows.map((order) => (
-            <tr key={order.id} data-life={orderLifecycle(order.status)}>
+        {rows.map((order) => (
+          <tbody key={order.id} data-life={orderLifecycle(order.status)}>
+            <tr>
               <td>
                 <AdminLink
                   className={styles.rowLink}
@@ -152,7 +200,7 @@ export function OrderTable({ rows }: { rows: OrderSummary[] }) {
                   <PaymentMark status={order.payment?.status} />
                   <strong>{formatMoney(order.totalMinor, "ua")}</strong>
                 </span>
-                {failedPayment(order) && (
+                {failedOnline(order) && (
                   <div className={styles.paymentIssue}>
                     <StatusBadge kind="payment" value="failed">
                       {copy.paymentFailed}
@@ -173,8 +221,15 @@ export function OrderTable({ rows }: { rows: OrderSummary[] }) {
                 <CustomerDate value={order.createdAt} />
               </td>
             </tr>
-          ))}
-        </tbody>
+            {order.retry && (
+              <tr className={styles.retryRow}>
+                <td colSpan={6}>
+                  <RetryHint retry={order.retry} compact />
+                </td>
+              </tr>
+            )}
+          </tbody>
+        ))}
       </table>
     </div>
   );
