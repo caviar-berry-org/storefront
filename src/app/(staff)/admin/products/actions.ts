@@ -170,11 +170,10 @@ async function updateInventory(
 
 function invalidate(kind: CatalogKind) {
   refreshCatalog(kind);
-  if (kind === "caviar")
-    after(async () => {
-      await queueRestockMail();
-      await deliverMailJobs();
-    });
+  after(async () => {
+    await queueRestockMail();
+    await deliverMailJobs();
+  });
   revalidatePath(`/admin/products/${kind}`);
   revalidatePath("/admin/products/archive");
   if (kind === "caviar") revalidatePath("/admin/products/inventory");

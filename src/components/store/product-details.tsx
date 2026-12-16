@@ -261,7 +261,11 @@ export function ProductDetails({
               </div>
             </fieldset>
             <div
-              className={`pp-buy grid grid-cols-[134px_minmax(0,1fr)] items-start gap-[8px] w-full`}
+              className={
+                variant.manualOutOfStock
+                  ? "hidden"
+                  : "pp-buy grid grid-cols-[134px_minmax(0,1fr)] items-start gap-[8px] w-full"
+              }
             >
               <Quantity
                 key={variant.id}

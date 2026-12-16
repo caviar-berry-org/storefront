@@ -11,6 +11,10 @@ import { CatalogText } from "./catalog-text";
 import { PromoCopyFields } from "./promo-copy-fields";
 import { PromoComposition } from "./promo-composition";
 import { PromoGalleryFields } from "./promo-gallery-fields";
+import {
+  AvailabilityField,
+  availabilityConfirmation,
+} from "./availability-field";
 import styles from "./catalog.module.css";
 
 export function PromoEditor({
@@ -47,6 +51,11 @@ export function PromoEditor({
                 body: copy.hideBody,
                 label: catalog.unpublishConfirmSave,
               };
+        if (
+          visible &&
+          form.has("manualOutOfStock") !== Boolean(data?.manualOutOfStock)
+        )
+          return availabilityConfirmation;
         return visible
           ? {
               title: copy.changeOffer,
@@ -107,6 +116,10 @@ export function PromoEditor({
             error={error}
           />
           <CatalogGroup title={catalog.publication}>
+            <AvailabilityField
+              kind="promo-sets"
+              checked={data?.manualOutOfStock}
+            />
             <label>
               <input
                 type="checkbox"

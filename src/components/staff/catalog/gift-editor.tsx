@@ -18,6 +18,10 @@ import { CatalogText } from "./catalog-text";
 import { locales } from "@/i18n/routing";
 import { StaffIcon } from "../staff-icon";
 import { StaffLanguage } from "../staff-language";
+import {
+  AvailabilityField,
+  availabilityConfirmation,
+} from "./availability-field";
 import styles from "./catalog.module.css";
 
 export function GiftEditor({
@@ -36,7 +40,11 @@ export function GiftEditor({
       // Visibility changes move the card on and off the public storefront.
       confirm={(form) => {
         const publishing = form.get("published") === "on";
-        if (publishing === Boolean(record?.published)) return null;
+        if (publishing === Boolean(record?.published))
+          return publishing &&
+            form.has("manualOutOfStock") !== Boolean(gift?.manualOutOfStock)
+            ? availabilityConfirmation
+            : null;
         return publishing
           ? {
               title: copy.publishConfirmTitle,
@@ -150,6 +158,7 @@ export function GiftEditor({
                 "preview",
                 {
                   name: translate("name"),
+                  manualOutOfStock: read("manualOutOfStock") === "on",
                   alt: translate("alt"),
                   image: read("image"),
                   boundary: isGiftPriceBoundary(boundary) ? boundary : "upTo",
@@ -179,6 +188,10 @@ export function GiftEditor({
           />
 
           <CatalogGroup collapsible title={copy.publication}>
+            <AvailabilityField
+              kind="gift-sets"
+              checked={gift?.manualOutOfStock}
+            />
             <label>
               <input
                 name="published"

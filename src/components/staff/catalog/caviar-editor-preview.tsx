@@ -36,6 +36,8 @@ export function CaviarEditorPreview({
               weightGrams,
               priceMinor: priceMinor ?? 0,
               available:
+                read("manualOutOfStock") !== "on" &&
+                read(key + ".manualOutOfStock") !== "on" &&
                 (product?.variants.find((pack) => pack.id === packId)
                   ?.available ??
                   true) &&

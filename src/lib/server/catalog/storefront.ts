@@ -115,10 +115,11 @@ export const cachedCaviarProduct = cache(async (id: string) => {
     : undefined;
 });
 
-export async function publishedGiftExists(id: string) {
+export async function giftAcceptsInquiry(id: string, notify = false) {
   if (!managedCatalogEnabled())
-    return initialGifts().some((gift) => gift.id === id);
-  return (await publicCollection("gift-sets").doc(id).get()).exists;
+    return !notify && initialGifts().some((gift) => gift.id === id);
+  const doc = await publicCollection("gift-sets").doc(id).get();
+  return doc.exists && Boolean(doc.get("data.manualOutOfStock")) === notify;
 }
 
 export function refreshCatalog(kind: PublishedCatalogKind) {

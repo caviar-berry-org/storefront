@@ -344,10 +344,16 @@ export function restockMessage(
   locale: Locale,
   name: string,
   url: string,
-  promo = false,
+  promo: boolean | "gift" = false,
 ) {
   const t = mailTranslator(locale);
-  const body = t(promo ? "restock.setBody" : "restock.body");
+  const body = t(
+    promo === "gift"
+      ? "restock.giftBody"
+      : promo
+        ? "restock.setBody"
+        : "restock.body",
+  );
   return render(
     locale,
     t(promo ? "restock.setSubject" : "restock.subject"),

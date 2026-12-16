@@ -103,6 +103,7 @@ function fixture() {
       try {
         const result = await fn({
           get: async (r: any) => snap(r.path),
+          delete: (r: any) => writes.push(() => rows.delete(r.path)),
           update: (r: any, d: any) =>
             writes.push(() => rows.set(r.path, { ...rows.get(r.path), ...d })),
           create: (r: any, d: any) =>
@@ -331,7 +332,7 @@ test("owner and customer templates escape submitted HTML and follow locale", () 
   assert(!en.text.includes("Trout"));
   assert(
     restockMessage("ua", "Оля", "https://example.com/ua").text.includes(
-      "повний асортимент",
+      "Ікра, на яку ви чекали",
     ),
   );
 });
@@ -392,9 +393,21 @@ test("restock queues only the requested available pack, once, and excludes visua
     assert.equal(f.rows.get("inquiries/available")?.status, "processed");
     assert.equal(f.rows.get("inquiries/unavailable")?.status, "new");
     assert(!f.rows.has("mailJobs/restock-demo"));
+    f.rows.set("inquiries/gift", { ...base, targetId: "gifts/holiday" });
+    const path = "catalog/main/publishedGiftSets/holiday";
+    f.rows.set(path, { data: { manualOutOfStock: true } });
+    await m.queueRestockMail();
+    assert.equal(f.rows.get("inquiries/gift")?.status, "new");
     assert.equal(
       [...f.rows.keys()].filter((k) => k.startsWith("mailJobs/")).length,
       1,
+    );
+    f.rows.set(path, { data: {} });
+    await m.queueRestockMail();
+    assert.equal(f.rows.get("mailJobs/restock-gift")?.giftId, "holiday");
+    assert.match(
+      f.rows.get("mailJobs/restock-gift")?.url,
+      /en\/gifts\/holiday$/,
     );
   } finally {
     if (previous === undefined) delete process.env.RESTOCK_EMAIL_ENABLED;
@@ -523,6 +536,13 @@ test("set restock checks composition, available packs, retries and Kyiv expiry b
   await service.deliverMailJobs();
   assert.equal(f.rows.get("mailJobs/restock-one")?.attempts, 0);
   offline = false;
+  stockQuantity = 0;
+  await service.deliverMailJobs();
+  assert.equal(sends.length, 0);
+  assert.equal(f.rows.get("inquiries/one")?.status, "new");
+  assert(!f.rows.has("mailJobs/restock-one"));
+  stockQuantity = 1;
+  await service.queueRestockMail();
   await service.deliverMailJobs();
   await service.deliverMailJobs();
   assert.equal(sends.length, 1);

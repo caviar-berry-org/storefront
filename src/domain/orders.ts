@@ -221,7 +221,11 @@ export function orderCollectionPath(environment: string | undefined) {
 
 export const orderPageSize = 10;
 export type OrderCursor = Pick<OrderSummary, "id" | "createdAt">;
-export type OrderPage = { rows: OrderSummary[]; next: OrderCursor | null };
+export type OrderRetry = Pick<OrderSummary, "id" | "number" | "type"> & {
+  paid: boolean;
+};
+export type OrderListRow = OrderSummary & { retry?: OrderRetry };
+export type OrderPage = { rows: OrderListRow[]; next: OrderCursor | null };
 export type OrderError =
   | "invalid"
   | "unavailable"

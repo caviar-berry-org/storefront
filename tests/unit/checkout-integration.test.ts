@@ -1728,7 +1728,10 @@ test("an abandoned card order frees its stock, then reaches Errors once, an hour
       text,
       /<b>Спосіб оплати:<\/b> КАРТКОЮ ОНЛАЙН — ОПЛАТА НЕ ПРОЙШЛА/,
     );
-    assert.match(text, /рахунок mono діє 15 хв і сплив/);
+    assert.match(
+      text,
+      /Термін дії рахунку mono минув \(15 хв\)\. Оплату не підтверджено\./,
+    );
     assert.match(text, /\+380991234567/);
     assert.match(text, /test@example\.com/);
     assert.match(text, /<b>Товари:<\/b> .+ × 1: 100 грн/);

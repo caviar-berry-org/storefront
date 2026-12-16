@@ -210,3 +210,29 @@ test("an old cart request closes exactly at Kyiv midnight and uses one inventory
   assert.equal(closed.status, 409);
   assert.deepEqual((await closed.json()).changed, [boss.variantId]);
 });
+
+test("the manual set restriction survives the cart projection even with 100 jars of each size", () => {
+  const { products } = catalogue();
+  const records = structuredClone(christmasSets);
+  const record = records.find((r) => r.id === "good-company")!;
+  record.data.manualOutOfStock = true;
+  for (const locale of ["ua", "en"] as const) {
+    const views = promoSetViews(
+      records,
+      christmasCampaign.id,
+      products,
+      locale,
+    );
+    const view = views.find((v) => v.id === record.id)!;
+    assert.equal(view.stockQuantity, 0);
+    const sets = views.map(cartSet);
+    const line = cartLine(view, 1);
+    assert.equal(lineLimit(view.variantId, [], products, sets), 0);
+    assert.deepEqual(changeQuantity([], view.variantId, 1, products, sets), []);
+    assert.deepEqual(cartSummary([line], products, sets).unavailable, [
+      view.variantId,
+    ]);
+    assert.ok(lineLimit("trout-500", [], products, sets) > 0);
+    assert.ok(lineLimit("promo-anti-stress", [], products, sets) > 0);
+  }
+});

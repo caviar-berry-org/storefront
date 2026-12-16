@@ -54,6 +54,18 @@ export type InquiryPage = { rows: InquiryRecord[]; next: InquiryCursor | null };
 export function inquiryInventoryHref(
   row: Pick<InquiryRecord, "id" | "category" | "targetId" | "variantId">,
 ) {
+  const gift =
+    row.category === "restock" && row.targetId?.startsWith("gifts/")
+      ? row.targetId.slice(6)
+      : null;
+  if (gift && /^[a-z0-9-]{1,100}$/.test(gift))
+    return (
+      "/admin/products/inventory?gift=" +
+      encodeURIComponent(gift) +
+      "&fromInquiry=" +
+      encodeURIComponent(row.id) +
+      "&inquiryCategory=restock"
+    );
   if (
     !row.targetId ||
     !/^[a-z0-9-]{1,100}$/.test(row.targetId) ||

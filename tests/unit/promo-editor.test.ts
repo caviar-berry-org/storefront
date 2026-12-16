@@ -252,3 +252,31 @@ test("archiving a legacy offer preserves its rank and deletion protects orders b
   assert.equal(rows.has(projection), false);
   assert.equal(rows.get(pack)?.count, 2);
 });
+
+test("publish an archived offer as unavailable in one save and resume it later", async () => {
+  const { editor, rows } = fixture();
+  const id = "synthetic",
+    { published, records } = catalogCollections["promo-sets"];
+  await editor.savePromoEditorSet(id, false, 0, offerForm(true), "alice");
+  await editor.changePromoEditorVisibility(id, 1, "hide", "alice");
+  const form = offerForm(true);
+  form.set("manualOutOfStock", "on");
+  await editor.savePromoEditorSet(id, true, 2, form, "alice");
+  for (const path of [published, records]) {
+    const record = rows.get(path + "/" + id);
+    assert.equal(record?.published, true);
+    assert.equal(
+      (record?.data as { manualOutOfStock?: boolean }).manualOutOfStock,
+      true,
+    );
+  }
+  await editor.savePromoEditorSet(id, true, 3, offerForm(true), "alice");
+  assert.ok(
+    !(rows.get(published + "/" + id)?.data as { manualOutOfStock?: boolean })
+      .manualOutOfStock,
+  );
+  assert.equal(
+    rows.get(catalogSupport.packReferences + "/trout-200")?.count,
+    1,
+  );
+});

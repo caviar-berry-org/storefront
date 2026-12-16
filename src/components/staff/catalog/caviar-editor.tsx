@@ -15,6 +15,10 @@ import { CatalogGroup } from "./catalog-group";
 import { CatalogImageField } from "./catalog-image-field";
 import { CatalogText } from "./catalog-text";
 import { StaffLanguage } from "../staff-language";
+import {
+  AvailabilityField,
+  availabilityConfirmation,
+} from "./availability-field";
 import styles from "./catalog.module.css";
 
 export function CaviarEditor({
@@ -44,7 +48,23 @@ export function CaviarEditor({
       // Visibility changes move the card on and off the public storefront.
       confirm={(form) => {
         const publishing = form.get("published") === "on";
-        if (publishing === Boolean(record?.published)) return null;
+        if (publishing === Boolean(record?.published)) {
+          if (!publishing) return null;
+          if (form.has("manualOutOfStock") !== Boolean(data?.manualOutOfStock))
+            return availabilityConfirmation;
+          for (let index = 0; index < Number(form.get("packCount")); index++) {
+            const key = "pack." + index;
+            const pack = product?.variants.find(
+              (v) => v.id === form.get(key + ".id"),
+            );
+            if (
+              form.has(key + ".manualOutOfStock") !==
+              Boolean(pack?.manualOutOfStock)
+            )
+              return availabilityConfirmation;
+          }
+          return null;
+        }
         return publishing
           ? {
               title: copy.publishConfirmTitle,
@@ -239,6 +259,7 @@ export function CaviarEditor({
             />
           </CatalogGroup>
           <CaviarEditorPreview record={record} />
+          <AvailabilityField kind="caviar" checked={data?.manualOutOfStock} />
           <label>
             <input
               name="published"

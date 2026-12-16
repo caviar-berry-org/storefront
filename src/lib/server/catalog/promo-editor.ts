@@ -110,6 +110,7 @@ export async function readPromoEditorSets(
     .orderBy("rank")
     .orderBy(FieldPath.documentId())
     .select(
+      "data.manualOutOfStock",
       "data.name",
       "data.priceMinor",
       "data.items",
@@ -160,6 +161,7 @@ export async function readPromoEditorSets(
         imageSrcSet: `${base}-206.webp ${widths[0]}w, ${base}-1450.webp ${widths[1]}w`,
       }),
       alt: photo?.alt.ua ?? "",
+      manualOutOfStock: Boolean(data.manualOutOfStock),
       ...(!archived && { buildable: promoCapacity(data.items, available) }),
     };
   });
@@ -176,7 +178,7 @@ export async function readPromoEditorSets(
 export async function readPromoEditorInventory() {
   const rows = await firebaseAdminDatabase()
     .collection(catalogCollections.caviar.records)
-    .select("published", "data.copy.ua", "data.stock")
+    .select("published", "data.manualOutOfStock", "data.copy.ua", "data.stock")
     .get();
   return rows.docs.flatMap((doc) => {
     const row = doc.data() as CatalogRecord<"caviar">;

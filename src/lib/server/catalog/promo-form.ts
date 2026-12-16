@@ -133,6 +133,7 @@ export function promoOfferInput(
   return {
     campaignId,
     name,
+    ...(form.get("manualOutOfStock") === "on" && { manualOutOfStock: true }),
     priceMinor,
     regularPriceMinor,
     items,

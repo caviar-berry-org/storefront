@@ -133,6 +133,7 @@ export function caviarInput(
 
   return {
     copy: { ua: build("ua"), en: build("en") },
+    ...(form.get("manualOutOfStock") === "on" && { manualOutOfStock: true }),
     nutrition,
     premium,
     stock,
