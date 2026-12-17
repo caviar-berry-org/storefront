@@ -26,8 +26,7 @@ import { MetaPixel } from "@/components/store/meta-pixel";
 import { GoogleAnalytics } from "@/components/store/google-analytics";
 import { purchaseAnalyticsSecret } from "@/lib/server/purchase-analytics";
 import { tracking } from "@/content/tracking";
-import { journal } from "@/content/journal";
-import { isTestProduct } from "@/domain/catalog";
+import { publicAnalyticsPaths } from "@/lib/analytics-paths";
 import { ConsentProvider } from "@/components/store/consent/consent-provider";
 import { site } from "@/lib/metadata";
 import { PromotionOfferProvider } from "@/components/store/promotion-offer";
@@ -86,14 +85,7 @@ export default async function RootLayout({
   ]);
   const analyticsPaths =
     site.production && site.url.origin === tracking.google.origin
-      ? [
-          `/${locale}`,
-          `/${locale}/offer`,
-          ...products
-            .filter((product) => !isTestProduct(product))
-            .map((product) => `/${locale}/products/${product.slug}`),
-          ...journal.map((article) => `/${locale}/journal/${article.slug}`),
-        ]
+      ? publicAnalyticsPaths(locale, products, gifts, campaign?.sets)
       : null;
   return (
     <html lang={documentLanguage(locale)}>
