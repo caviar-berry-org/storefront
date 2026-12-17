@@ -58,7 +58,10 @@ type Overlay = {
   promoVersion?: string;
 } | null;
 type VariantUpdates = Partial<
-  Record<string, Pick<Variant, "stockQuantity" | "priceMinor">>
+  Record<
+    string,
+    Pick<Variant, "stockQuantity" | "priceMinor" | "manualOutOfStock">
+  >
 >;
 
 export function applyVariantUpdates(product: Product, updates: VariantUpdates) {
@@ -310,7 +313,18 @@ export function StoreProvider({
       row.limit >= 0 &&
       Number.isSafeInteger(row.priceMinor) &&
       row.priceMinor >= 0
-        ? [[row.id, { stockQuantity: row.limit, priceMinor: row.priceMinor }]]
+        ? [
+            [
+              row.id,
+              {
+                stockQuantity: row.limit,
+                priceMinor: row.priceMinor,
+                ...(row.manualOutOfStock === true && {
+                  manualOutOfStock: true,
+                }),
+              },
+            ],
+          ]
         : [],
     );
     if (entries.length)

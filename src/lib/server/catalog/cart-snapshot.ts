@@ -32,6 +32,7 @@ export function cartSnapshot(
           {
             id,
             priceMinor: v.priceMinor,
+            ...(v.manualOutOfStock && { manualOutOfStock: true }),
             limit: v.available ? (v.stockQuantity ?? MAX_QUANTITY) : 0,
           },
         ]

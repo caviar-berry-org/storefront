@@ -1,6 +1,7 @@
 import {
   findVariant,
   isVariantAvailable,
+  setComponentStock,
   type Product,
   type Variant,
 } from "./catalog.ts";
@@ -186,11 +187,11 @@ export function packDemand(
   }
   return demand;
 }
-function stock(id: string, products: readonly Product[], strict: boolean) {
+function stock(id: string, products: readonly Product[], bundled: boolean) {
   const v = findVariant(products, id)?.variant;
-  return v && isVariantAvailable(v)
-    ? (v.stockQuantity ?? (strict ? 0 : MAX_QUANTITY))
-    : 0;
+  if (!v) return 0;
+  if (bundled) return setComponentStock(v);
+  return isVariantAvailable(v) ? (v.stockQuantity ?? MAX_QUANTITY) : 0;
 }
 export function lineLimit(
   id: string,
@@ -248,8 +249,8 @@ export function cartSummary(
     count = 0;
   const unavailable: string[] = [];
   const demand = packDemand(lines, sets);
-  const short = (id: string, strict: boolean) =>
-    (demand.get(id) ?? 0) > stock(id, products, strict);
+  const short = (id: string, bundled: boolean) =>
+    (demand.get(id) ?? 0) > stock(id, products, bundled);
   for (const line of lines) {
     const item = cartItem(line.variantId, products, sets);
     count += line.quantity;

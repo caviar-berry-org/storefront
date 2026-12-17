@@ -165,7 +165,7 @@ export function productView(
     ...product,
     latinNote: caviar.premium ? product.latinNote : undefined,
     variants: product.variants.map((pack) => {
-      if (caviar.manualOutOfStock || pack.manualOutOfStock)
+      if (pack.manualOutOfStock)
         return {
           ...pack,
           manualOutOfStock: true,
@@ -174,6 +174,13 @@ export function productView(
         };
       const stock = caviar.stock[pack.id];
       const quantity = stock ? sellableQuantity(stock, today) : undefined;
+      // A card pause stops standalone sales while retaining stock for sets.
+      if (caviar.manualOutOfStock)
+        return {
+          ...pack,
+          manualOutOfStock: true,
+          stockQuantity: quantity ?? 0,
+        };
       if (quantity === undefined && !requireStock) return pack;
       return { ...pack, stockQuantity: quantity ?? 0 };
     }),

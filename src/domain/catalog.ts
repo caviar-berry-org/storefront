@@ -52,8 +52,16 @@ export function findVariant(products: readonly Product[], variantId: string) {
   return undefined;
 }
 
+export function setComponentStock(variant: Variant) {
+  const quantity = variant.stockQuantity ?? 0;
+  return variant.available && Number.isSafeInteger(quantity) && quantity > 0
+    ? quantity
+    : 0;
+}
+
 export function isVariantAvailable(variant: Variant) {
   return (
+    !variant.manualOutOfStock &&
     variant.available &&
     (variant.stockQuantity === undefined ||
       (Number.isSafeInteger(variant.stockQuantity) &&

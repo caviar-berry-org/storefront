@@ -7,6 +7,7 @@ import {
   matchesProfile,
   promoServingPhotoWidths,
 } from "@/content/promo-profiles";
+import { setComponentStock } from "@/domain/catalog";
 import { kyivDate } from "@/domain/inquiry";
 import {
   catalogPageSize,
@@ -189,8 +190,7 @@ export async function readPromoEditorInventory() {
       productId: doc.id,
       name: view.name,
       weight: pack.weightGrams,
-      available:
-        row.published && pack.available ? (pack.stockQuantity ?? 0) : 0,
+      available: row.published ? setComponentStock(pack) : 0,
     }));
   });
 }
