@@ -14,11 +14,13 @@ import {
   changeQuantity,
   packDemand,
   lineLimit,
+  quantityLimit,
   validCartItems,
 } from "../../src/domain/cart.ts";
 import { promotionEligibleSubtotal } from "../../src/domain/promotion.ts";
 import { initialCaviar } from "../../src/lib/catalog-fixtures.ts";
-import { findVariant } from "../../src/domain/catalog.ts";
+import { productView } from "../../src/domain/managed-catalog.ts";
+import { findVariant, isVariantAvailable } from "../../src/domain/catalog.ts";
 
 function catalogue() {
   const products = initialCaviar().map(({ data }) => ({
@@ -234,5 +236,49 @@ test("the manual set restriction survives the cart projection even with 100 jars
     ]);
     assert.ok(lineLimit("trout-500", [], products, sets) > 0);
     assert.ok(lineLimit("promo-anti-stress", [], products, sets) > 0);
+  }
+});
+
+test("a paused product stays unavailable individually after a set refreshes shared stock", () => {
+  const records = structuredClone(initialCaviar());
+  const offers = structuredClone(christmasSets);
+  offers.find((row) => row.id === "good-company")!.data.manualOutOfStock = true;
+  for (const row of records) {
+    if (row.id === "trout") row.data.manualOutOfStock = true;
+    for (const pack of Object.values(row.data.stock)) {
+      pack.quantity = 5;
+      pack.reserved = 2;
+    }
+  }
+  const { cartSnapshot } = serverModule<
+    typeof import("../../src/lib/server/catalog/cart-snapshot.ts")
+  >("src/lib/server/catalog/cart-snapshot.ts", {});
+  for (const locale of ["ua", "en"] as const) {
+    const products = records.map((row) =>
+      productView(row.data, locale, "2026-12-17", true),
+    );
+    const sets = promoSetViews(offers, christmasCampaign.id, products, locale);
+    assert.deepEqual(
+      sets.map((set) => set.stockQuantity),
+      [3, 1, 1, 0],
+    );
+    const lines = sets.slice(0, 3).map((set) => cartLine(set, 1));
+    assert.equal(cartSummary(lines, products, sets).canCheckout, true);
+    assert.equal(lineLimit("promo-anti-stress", lines, products, sets), 1);
+    const { snapshot } = cartSnapshot(lines, products, sets);
+    const trout = snapshot.find((row) => row.id === "trout-200")!;
+    assert.equal(trout.limit, 3);
+    assert.equal(trout.manualOutOfStock, true);
+    for (const variant of products.find((product) => product.id === "trout")!
+      .variants) {
+      assert.equal(isVariantAvailable(variant), false);
+      assert.equal(quantityLimit(variant), 0);
+      assert.equal(lineLimit(variant.id, [], products, sets), 0);
+      assert.equal(
+        cartSummary([{ variantId: variant.id, quantity: 1 }], products, sets)
+          .canCheckout,
+        false,
+      );
+    }
   }
 });

@@ -705,6 +705,36 @@ test("revocation wins an in-flight SDK load and removes cookies", async ({
   }
 });
 
+test("a gift landing enables the existing cart only after analytics consent", async ({
+  page,
+}) => {
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify([{ variantId: "hybrid-50", quantity: 1 }]),
+    );
+  }, CART_KEY);
+  const path = `${origin}/en/gifts/tasting`;
+  await page.goto(`${path}?utm_source=instagram&email=private%40example.com`);
+  const banner = page.locator("#cookie-banner");
+  await expect(banner).toBeVisible();
+  expect(await commands(page)).toEqual([]);
+  await banner.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect
+    .poll(() => events(page, "page_view"))
+    .toEqual([
+      expect.objectContaining({
+        page_location: `${path}?utm_source=instagram`,
+      }),
+    ]);
+  await page.locator("#hdr").getByRole("button", { name: /Cart/ }).click();
+  await expect
+    .poll(() => events(page, "view_cart"))
+    .toEqual([expect.objectContaining({ page_location: path })]);
+  expect(await events(page, "view_item")).toEqual([]);
+  expect(await events(page, "page_view")).toHaveLength(1);
+});
+
 test("counts modal routes once and stops on excluded pages", async ({
   page,
   context,
@@ -749,6 +779,10 @@ test("counts modal routes once and stops on excluded pages", async ({
     .poll(views)
     .toEqual([`${origin}/en`, `${origin}/en/products/${slug}`, `${origin}/en`]);
 
+  await page.goto(`${origin}/ua/gifts/not-in-the-catalog`);
+  expect(await commands(page)).toEqual([]);
+  await page.goto(`${origin}/en/promo-sets/not-in-the-catalog`);
+  expect(await commands(page)).toEqual([]);
   await page.goto(`${origin}/en/products/not-in-the-catalog`);
   expect(await commands(page)).toEqual([]);
   await page.goto(`${origin}/en/order/${"a".repeat(40)}`);

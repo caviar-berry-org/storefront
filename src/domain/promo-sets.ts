@@ -1,4 +1,9 @@
-import { findVariant, isTestProduct, type Product } from "./catalog.ts";
+import {
+  findVariant,
+  isTestProduct,
+  setComponentStock,
+  type Product,
+} from "./catalog.ts";
 import { kyivDate } from "./inquiry.ts";
 import { validCatalogId } from "./managed-catalog.ts";
 import type { Locale } from "../i18n/routing.ts";
@@ -128,10 +133,7 @@ export function projectPromoSet(
     jars += quantity;
     weightGrams += quantity * variant.weightGrams;
     if (!positivePromoInteger(weightGrams)) return null;
-    const remaining =
-      variant.available && positivePromoInteger(variant.stockQuantity ?? 0)
-        ? variant.stockQuantity!
-        : 0;
+    const remaining = setComponentStock(variant);
     available.set(variantId, remaining);
     items.push({
       variantId,
