@@ -1,3 +1,4 @@
+import { RestockNote } from "@/components/store/restock-note";
 import { getTranslator } from "@/i18n";
 import { localizedPath, type Locale } from "@/i18n/routing";
 import Link from "next/link";
@@ -21,7 +22,10 @@ export function GiftAction({
   return (
     <>
       {gift.manualOutOfStock && (
-        <p className={ui.bLabel}>{t("catalog.text2")}</p>
+        <p className={ui.bLabel + " cc-out"}>
+          {t("catalog.text2")}{" "}
+          <RestockNote date={gift.expectedRestockOn} locale={locale} />
+        </p>
       )}
       {preview ? (
         <span className={className}>{label}</span>

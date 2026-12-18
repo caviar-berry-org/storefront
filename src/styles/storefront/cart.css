@@ -6,6 +6,21 @@
   display: grid;
   place-items: center;
 }
+.ci .mini-set {
+  width: 100%;
+  padding: 2px;
+  overflow: hidden;
+}
+.ci-set-profile {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1;
+  place-items: center;
+}
+.ci-set-profile > [role="img"] {
+  width: 100%;
+  top: 0;
+}
 .ci h3 {
   font-family: var(--font-display);
   font-weight: 400;

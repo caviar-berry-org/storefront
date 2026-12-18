@@ -55,6 +55,10 @@ export function CaviarEditorPreview({
             locale={locale}
             product={{
               id,
+              expectedRestockOn:
+                read("manualOutOfStock") === "on"
+                  ? read("expectedRestockOn")
+                  : undefined,
               slug: product?.slug ?? read("slug"),
               name: read(`name.${locale}`),
               description: read(`description.${locale}`),

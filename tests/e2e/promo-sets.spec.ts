@@ -619,6 +619,26 @@ for (const locale of ["ua", "en"] as const) {
         .getByRole("button", { name: /Кошик|Cart|Bag|Basket/i })
         .click();
       const cart = page.locator("#cart");
+      const cover = cart.locator(".mini");
+      await expect(cover).toHaveAttribute(
+        "href",
+        `/${locale}/promo-sets/christmas`,
+      );
+      await expect(cover.locator("[data-pack]")).toHaveCount(3);
+      await expect
+        .poll(() =>
+          cover
+            .locator("img")
+            .evaluateAll(
+              (images) =>
+                images.length > 0 &&
+                images.every(
+                  (image) =>
+                    image instanceof HTMLImageElement && image.naturalWidth > 0,
+                ),
+            ),
+        )
+        .toBe(true);
       await expect(cart.locator(".cart-foot > button")).toBeDisabled();
       if ((page.viewportSize()?.width ?? 0) <= 640) {
         for (const height of [760, 660, 760]) {

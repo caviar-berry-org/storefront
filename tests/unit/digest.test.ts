@@ -35,7 +35,7 @@ const order = (
   totalMinor: number,
   payment: string,
   age = 0,
-) => [
+): [string, Record<string, unknown>] => [
   `orderBooks/development/orders/${id}`,
   {
     status,
@@ -55,7 +55,7 @@ test("the summary reports money that arrived, never money that was merely ordere
     order("c", "cancelled", 999900, "pending"),
     // Older than the window: belongs to a summary already sent.
     order("d", "new", 500000, "paid", 40 * 3600000),
-  ] as [string, Record<string, unknown>][])
+  ])
     f.memory.rows.set(path, data);
   f.memory.rows.set("inquiries/one", {
     kind: "corporate",
@@ -86,6 +86,33 @@ test("the summary reports money that arrived, never money that was merely ordere
   assert.match(String(fields.Статуси), /Скасовано 1/);
   assert.match(String(fields.Статуси), /У роботі 1/);
   assert.equal(fields.Увага, undefined);
+});
+
+test("a failed payment followed by a paid retry leaves nothing awaiting payment", async () => {
+  const f = fixture();
+  f.memory.rows.set(...order("expired", "new", 125000, "failed", 180000));
+  f.memory.rows.set(...order("retry", "new", 125000, "paid"));
+
+  await f.digest.sendDigest("За останню добу", 86_400_000, "test");
+
+  const { fields } = f.sent[0]!;
+  assert.equal(fields.Замовлень, 2);
+  assert.equal(fields.Статуси, "Нове 2");
+  assert.match(String(fields.Оплачено), /^1\s?250\s?грн$/);
+  assert.equal(fields["Очікує оплати"], undefined);
+});
+
+test("only pending payments on open orders contribute to the weekly awaited amount", async () => {
+  const f = fixture();
+  f.memory.rows.set(...order("declined", "new", 125000, "failed"));
+  f.memory.rows.set(...order("returned", "new", 90000, "refunded"));
+  f.memory.rows.set(...order("open", "new", 70000, "pending", 172800000));
+
+  await f.digest.sendDigest("За останній тиждень", 7 * 86_400_000, "test");
+
+  const { fields } = f.sent[0]!;
+  assert.match(String(fields.Оплачено), /^0\s?грн$/);
+  assert.match(String(fields["Очікує оплати"]), /^1 на 700\s?грн$/);
 });
 
 test("an empty window still reports, so silence is never ambiguous", async () => {

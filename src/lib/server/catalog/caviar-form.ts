@@ -9,6 +9,7 @@ import {
 import type { Locale } from "@/i18n/routing";
 import {
   CatalogFieldError,
+  availabilityInput,
   image,
   integer,
   localized,
@@ -133,7 +134,7 @@ export function caviarInput(
 
   return {
     copy: { ua: build("ua"), en: build("en") },
-    ...(form.get("manualOutOfStock") === "on" && { manualOutOfStock: true }),
+    ...availabilityInput(form),
     nutrition,
     premium,
     stock,

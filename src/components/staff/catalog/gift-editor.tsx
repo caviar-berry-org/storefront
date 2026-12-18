@@ -19,7 +19,7 @@ import { locales } from "@/i18n/routing";
 import { StaffIcon } from "../staff-icon";
 import { StaffLanguage } from "../staff-language";
 import {
-  AvailabilityField,
+  CatalogAvailability,
   availabilityConfirmation,
 } from "./availability-field";
 import styles from "./catalog.module.css";
@@ -158,6 +158,7 @@ export function GiftEditor({
                 "preview",
                 {
                   name: translate("name"),
+                  expectedRestockOn: read("expectedRestockOn"),
                   manualOutOfStock: read("manualOutOfStock") === "on",
                   alt: translate("alt"),
                   image: read("image"),
@@ -187,20 +188,12 @@ export function GiftEditor({
             }}
           />
 
-          <CatalogGroup collapsible title={copy.publication}>
-            <AvailabilityField
-              kind="gift-sets"
-              checked={gift?.manualOutOfStock}
-            />
-            <label>
-              <input
-                name="published"
-                type="checkbox"
-                defaultChecked={record?.published ?? false}
-              />{" "}
-              {copy.visibility}
-            </label>
-          </CatalogGroup>
+          <CatalogAvailability
+            kind="gift-sets"
+            data={gift}
+            published={record?.published}
+            error={error("expectedRestockOn")}
+          />
         </>
       )}
     </CatalogEditorForm>

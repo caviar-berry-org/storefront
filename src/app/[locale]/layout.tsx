@@ -1,3 +1,4 @@
+import { ProfileClips } from "@/components/store/promo-profile";
 import { cartCampaign } from "@/lib/server/catalog/promo-sets";
 import { getTranslator } from "@/i18n";
 import {
@@ -109,6 +110,7 @@ export default async function RootLayout({
         />
       </head>
       <body>
+        {campaign && <ProfileClips />}
         <SessionSplash locale={locale} />
         <LocaleScroll locale={locale} label={t("language.switching")} />
         <ConsentProvider purchaseAvailable={Boolean(purchaseAnalyticsSecret())}>

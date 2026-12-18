@@ -242,9 +242,13 @@ test("the manual set restriction survives the cart projection even with 100 jars
 test("a paused product stays unavailable individually after a set refreshes shared stock", () => {
   const records = structuredClone(initialCaviar());
   const offers = structuredClone(christmasSets);
-  offers.find((row) => row.id === "good-company")!.data.manualOutOfStock = true;
+  const pausedSet = offers.find((row) => row.id === "good-company")!;
+  pausedSet.data.manualOutOfStock = true;
   for (const row of records) {
-    if (row.id === "trout") row.data.manualOutOfStock = true;
+    if (row.id === "trout") {
+      row.data.manualOutOfStock = true;
+      row.data.expectedRestockOn = "2026-12-23";
+    }
     for (const pack of Object.values(row.data.stock)) {
       pack.quantity = 5;
       pack.reserved = 2;
@@ -257,7 +261,24 @@ test("a paused product stays unavailable individually after a set refreshes shar
     const products = records.map((row) =>
       productView(row.data, locale, "2026-12-17", true),
     );
+    assert.equal(
+      products.find((row) => row.id === "trout")?.expectedRestockOn,
+      "2026-12-23",
+    );
+    delete pausedSet.data.expectedRestockOn;
+    assert.ok(
+      promoSetViews(offers, christmasCampaign.id, products, locale).every(
+        (row) => !row.expectedRestockOn,
+      ),
+    );
+    pausedSet.data.expectedRestockOn = "2026-12-28";
     const sets = promoSetViews(offers, christmasCampaign.id, products, locale);
+    assert.deepEqual(
+      sets
+        .filter((row) => row.expectedRestockOn)
+        .map((row) => [row.id, row.expectedRestockOn]),
+      [["good-company", "2026-12-28"]],
+    );
     assert.deepEqual(
       sets.map((set) => set.stockQuantity),
       [3, 1, 1, 0],

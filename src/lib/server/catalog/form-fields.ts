@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isPromoDate } from "@/domain/promo-campaign";
 import { parseMinor } from "@/domain/managed-catalog";
 import { validCatalogImage } from "./media";
 
@@ -24,6 +25,17 @@ export function text(
   )
     throw new CatalogFieldError(field);
   return value.trim();
+}
+
+export function availabilityInput(form: FormData) {
+  if (form.get("manualOutOfStock") !== "on") return {};
+  const expectedRestockOn = text(form, "expectedRestockOn", 10, false);
+  if (expectedRestockOn && !isPromoDate(expectedRestockOn))
+    throw new CatalogFieldError("expectedRestockOn");
+  return {
+    manualOutOfStock: true,
+    ...(expectedRestockOn && { expectedRestockOn }),
+  };
 }
 
 export function image(form: FormData, field: string, required = true) {

@@ -19,6 +19,7 @@ import {
 } from "@/domain/promo-sets";
 import {
   CatalogFieldError,
+  availabilityInput,
   image,
   integer,
   localized,
@@ -133,7 +134,7 @@ export function promoOfferInput(
   return {
     campaignId,
     name,
-    ...(form.get("manualOutOfStock") === "on" && { manualOutOfStock: true }),
+    ...availabilityInput(form),
     priceMinor,
     regularPriceMinor,
     items,

@@ -45,10 +45,9 @@ async function countSince(since: number) {
     const status = String(doc.get("status") ?? "new");
     byStatus.set(status, (byStatus.get(status) ?? 0) + 1);
     const total = Number(doc.get("totalMinor")) || 0;
-    // Money that arrived, and nothing else: a placed order is not revenue.
-    // Cancelled belongs to neither figure — it happened, and it is over.
-    if (doc.get("payment.status") === "paid") revenueMinor += total;
-    else if (status !== "cancelled") {
+    const paymentStatus = doc.get("payment.status");
+    if (paymentStatus === "paid") revenueMinor += total;
+    else if (paymentStatus === "pending" && status !== "cancelled") {
       awaited++;
       awaitedMinor += total;
     }

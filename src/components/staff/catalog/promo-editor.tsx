@@ -12,7 +12,7 @@ import { PromoCopyFields } from "./promo-copy-fields";
 import { PromoComposition } from "./promo-composition";
 import { PromoGalleryFields } from "./promo-gallery-fields";
 import {
-  AvailabilityField,
+  CatalogAvailability,
   availabilityConfirmation,
 } from "./availability-field";
 import styles from "./catalog.module.css";
@@ -115,20 +115,13 @@ export function PromoEditor({
             defaultProfile={defaultProfile}
             error={error}
           />
-          <CatalogGroup title={catalog.publication}>
-            <AvailabilityField
-              kind="promo-sets"
-              checked={data?.manualOutOfStock}
-            />
-            <label>
-              <input
-                type="checkbox"
-                name="published"
-                defaultChecked={record?.published}
-              />{" "}
-              {copy.visible}
-            </label>
-          </CatalogGroup>
+          <CatalogAvailability
+            kind="promo-sets"
+            data={data}
+            published={record?.published}
+            error={error("expectedRestockOn")}
+            visibilityLabel={copy.visible}
+          />
         </>
       )}
     </CatalogEditorForm>

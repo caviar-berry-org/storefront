@@ -9,6 +9,7 @@ import {
 import { useLocale, useTranslator } from "@/i18n/client";
 import { localizedPath } from "@/i18n/routing";
 import { useStore, type CartChangeError } from "../store-provider";
+import { CartSetCover } from "./cart-set-cover";
 import { Jar } from "../jar";
 import { Quantity } from "../quantity";
 import { CartFeedback } from "../cart-feedback";
@@ -109,23 +110,17 @@ export function CartItem({ line }: { line: CartLine }) {
           <div className="ci-content" inert={Boolean(removal)}>
             {match && (
               <a
-                className="mini"
+                className={isSet ? "mini mini-set" : "mini"}
                 href={productHref}
                 onClick={openProduct}
                 aria-label={match.name}
                 tabIndex={-1}
               >
                 {isSet ? (
-                  <svg
-                    width="40"
-                    height="40"
-                    viewBox="0 0 32 32"
-                    fill="none"
-                    stroke="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 10h26v5H3zM5 15v13h22V15M16 10v18M16 10C3 11 6 -3 16 10C26 -3 29 11 16 10Z" />
-                  </svg>
+                  <CartSetCover
+                    key={match.cover?.src ?? match.profileId}
+                    set={match}
+                  />
                 ) : (
                   <Jar product={match.product} sizes="52px" />
                 )}
