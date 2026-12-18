@@ -11,3 +11,8 @@
   flex-wrap: wrap;
   gap: 0.2rem 0.75rem;
 }
+:global(.cc-status) > .note,
+:global(.pp-purchase) > :global(.cc-out) > .note {
+  border: 1px dotted var(--b-dot);
+  padding: 0.125em 0.4em;
+}
