@@ -16,7 +16,7 @@ import { CatalogImageField } from "./catalog-image-field";
 import { CatalogText } from "./catalog-text";
 import { StaffLanguage } from "../staff-language";
 import {
-  AvailabilityField,
+  CatalogAvailability,
   availabilityConfirmation,
 } from "./availability-field";
 import styles from "./catalog.module.css";
@@ -259,15 +259,12 @@ export function CaviarEditor({
             />
           </CatalogGroup>
           <CaviarEditorPreview record={record} />
-          <AvailabilityField kind="caviar" checked={data?.manualOutOfStock} />
-          <label>
-            <input
-              name="published"
-              type="checkbox"
-              defaultChecked={record?.published ?? false}
-            />{" "}
-            {copy.visibility}
-          </label>
+          <CatalogAvailability
+            kind="caviar"
+            data={data}
+            published={record?.published}
+            error={error("expectedRestockOn")}
+          />
         </>
       )}
     </CatalogEditorForm>

@@ -102,7 +102,7 @@ export default async function PromoPage({
               profile: set.profileId ? (layouts[set.profileId] ?? []) : [],
               top: set.profileId ? (overhead[set.profileId] ?? []) : [],
             }}
-            badge={<SetBadge set={set} locale={locale} />}
+            badge={<SetBadge detail set={set} locale={locale} />}
             soldOut={!set.stockQuantity}
           />
           <div className={s.info + " " + d.info}>

@@ -1,3 +1,4 @@
+import { RestockNote } from "@/components/store/restock-note";
 import { CardPurchase } from "@/components/store/promo/card-purchase";
 import type { PromoCampaign, PromoCopy } from "@/domain/promo-campaign";
 import { PromoGate } from "@/components/store/promo/promo-gate";
@@ -103,13 +104,18 @@ export function SetPrices({
     </div>
   );
 }
-export function SetBadge({ set, locale }: SetProps) {
+export function SetBadge({
+  set,
+  locale,
+  detail,
+}: SetProps & { detail?: boolean }) {
   const t = getTranslator(locale);
   return set.stockQuantity ? (
     <span className={s.badge}>−{formatMoney(set.savingMinor, locale)}</span>
   ) : (
     <span className={s.out} data-stock="out">
       {t("catalog.text2")}
+      {detail && <RestockNote date={set.expectedRestockOn} locale={locale} />}
     </span>
   );
 }
@@ -171,6 +177,9 @@ function PromoCard({
           <SetMeasure set={set} locale={locale} />
           <SetContents set={set} locale={locale} />
           <SetPrices set={set} locale={locale} />
+          {!set.stockQuantity && (
+            <RestockNote date={set.expectedRestockOn} locale={locale} />
+          )}
           <div className={s.actions}>
             {set.stockQuantity ? (
               <CardPurchase

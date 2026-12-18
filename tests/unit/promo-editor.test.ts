@@ -261,10 +261,15 @@ test("publish an archived offer as unavailable in one save and resume it later",
   await editor.changePromoEditorVisibility(id, 1, "hide", "alice");
   const form = offerForm(true);
   form.set("manualOutOfStock", "on");
+  form.set("expectedRestockOn", "2026-12-28");
   await editor.savePromoEditorSet(id, true, 2, form, "alice");
   for (const path of [published, records]) {
     const record = rows.get(path + "/" + id);
     assert.equal(record?.published, true);
+    assert.equal(
+      (record?.data as { expectedRestockOn?: string }).expectedRestockOn,
+      "2026-12-28",
+    );
     assert.equal(
       (record?.data as { manualOutOfStock?: boolean }).manualOutOfStock,
       true,

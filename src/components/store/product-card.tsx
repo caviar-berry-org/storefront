@@ -1,3 +1,4 @@
+import { RestockNote } from "@/components/store/restock-note";
 import { Fragment } from "react";
 import { ui } from "@/components/ui/styles";
 import { getTranslator } from "@/i18n";
@@ -13,6 +14,7 @@ import { Arrow } from "@/components/ui/arrow";
 import { Action } from "./action";
 export type CardProduct = Pick<
   Product,
+  | "expectedRestockOn"
   | "id"
   | "slug"
   | "name"
@@ -127,7 +129,10 @@ export function ProductCard({
           className={`b-label ${ui.bLabel} cc-status${product.season ? " cc-season" : ""}${available ? "" : " cc-out"}`}
         >
           {!available ? (
-            t("catalog.text2")
+            <>
+              {t("catalog.text2")}{" "}
+              <RestockNote date={product.expectedRestockOn} locale={locale} />
+            </>
           ) : product.season ? (
             <>
               {t("catalog.season")}

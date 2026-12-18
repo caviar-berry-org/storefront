@@ -10,6 +10,7 @@ export interface Variant {
 }
 
 export interface Product {
+  expectedRestockOn?: string;
   seo?: { title?: string; description?: string; image?: string };
   id: string;
   slug: string;

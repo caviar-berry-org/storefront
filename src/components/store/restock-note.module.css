@@ -1,0 +1,13 @@
+.note {
+  display: inline-block;
+  color: var(--accent, var(--b-gold-d));
+  font: italic 500 0.875rem/1.35 var(--b-sans, sans-serif);
+  letter-spacing: normal;
+  text-transform: none;
+}
+:global(.cc-out):has(> .note) {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+}

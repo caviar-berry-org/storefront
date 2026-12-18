@@ -1,4 +1,5 @@
 "use client";
+import { RestockNote } from "@/components/store/restock-note";
 import { ui } from "@/components/ui/styles";
 import { useLocale, useTranslator } from "@/i18n/client";
 import {
@@ -343,7 +344,11 @@ export function ProductDetails({
                     firstAvailable >= 0
                       ? "productDetails.packUnavailable"
                       : "catalog.text2",
-                  )}
+                  )}{" "}
+                  <RestockNote
+                    date={product.expectedRestockOn}
+                    locale={locale}
+                  />
                 </p>
                 <Action
                   action="notify"

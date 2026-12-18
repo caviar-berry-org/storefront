@@ -420,6 +420,10 @@
 .details .out {
   font-size: clamp(13px, 4cqw, 16px);
 }
+.details .out time {
+  display: block;
+  margin-top: 0.2em;
+}
 .clips {
   position: absolute;
 }

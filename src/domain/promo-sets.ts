@@ -35,6 +35,7 @@ export function promoCapacity(
 }
 
 export interface PromoSetData {
+  expectedRestockOn?: string;
   manualOutOfStock?: boolean;
   campaignId: string;
   profileId?: string;
@@ -157,6 +158,8 @@ export function projectPromoSet(
     profileId:
       data.gallery[0]?.key === "profile" ? (data.profileId ?? id) : undefined,
     variantId: "promo-" + id,
+    ...(data.manualOutOfStock &&
+      data.expectedRestockOn && { expectedRestockOn: data.expectedRestockOn }),
     version,
     name: data.name[locale],
     items,

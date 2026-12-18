@@ -101,6 +101,7 @@
   "blog.link2": "Наша історія продовжується ",
   "catalog.heading1": "Оберіть свою ",
   "catalog.text1": "ікру",
+  "catalog.expectedRestock": "Очікуємо {date}",
   "catalog.text2": "Немає в наявності",
   "catalog.season": "Сезонна пропозиція · ",
   "catalog.text4": "від ",

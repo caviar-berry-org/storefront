@@ -121,6 +121,9 @@
   top: var(--stock-space);
   height: calc(100% - var(--stock-space));
 }
+.display:has(> [data-stock] time) .scene {
+  --stock-space: 4rem;
+}
 .mini .scene {
   object-fit: cover;
 }

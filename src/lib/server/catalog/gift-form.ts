@@ -10,6 +10,7 @@ import {
 import type { Locale } from "@/i18n/routing";
 import {
   CatalogFieldError,
+  availabilityInput,
   image,
   integer,
   localized,
@@ -37,7 +38,7 @@ export function giftInput(form: FormData, previous?: GiftData): GiftData {
   if (!isGiftPriceBoundary(boundary)) throw new CatalogFieldError("boundary");
   return {
     name: localized(form, "name", 90),
-    ...(form.get("manualOutOfStock") === "on" && { manualOutOfStock: true }),
+    ...availabilityInput(form),
     alt: localized(form, "alt", 180),
     boundary,
     priceMinor: price(form, "price"),

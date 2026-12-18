@@ -21,6 +21,7 @@ export function isGiftPriceBoundary(
 }
 
 export interface GiftData {
+  expectedRestockOn?: string;
   manualOutOfStock?: boolean;
   name: Record<Locale, string>;
   alt: Record<Locale, string>;
@@ -32,6 +33,7 @@ export interface GiftData {
 }
 
 export interface GiftView {
+  expectedRestockOn?: string;
   manualOutOfStock?: boolean;
   key: string;
   name: string;
@@ -68,6 +70,7 @@ export function unbatchedQuantity(stock: Stock) {
 }
 
 export interface CaviarData {
+  expectedRestockOn?: string;
   manualOutOfStock?: boolean;
   copy: Record<Locale, Product>;
   nutrition: Nutrition;
@@ -137,6 +140,8 @@ export function giftView(id: string, gift: GiftData, locale: Locale): GiftView {
           : "до ";
   return {
     key: id,
+    ...(gift.manualOutOfStock &&
+      gift.expectedRestockOn && { expectedRestockOn: gift.expectedRestockOn }),
     ...(gift.manualOutOfStock && { manualOutOfStock: true }),
     name: gift.name[locale],
     label:
@@ -163,6 +168,10 @@ export function productView(
   const product = caviar.copy[locale];
   return {
     ...product,
+    ...(caviar.manualOutOfStock &&
+      caviar.expectedRestockOn && {
+        expectedRestockOn: caviar.expectedRestockOn,
+      }),
     latinNote: caviar.premium ? product.latinNote : undefined,
     variants: product.variants.map((pack) => {
       if (pack.manualOutOfStock)

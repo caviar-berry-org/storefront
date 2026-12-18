@@ -101,6 +101,7 @@
   "blog.link2": "Our story continues ",
   "catalog.heading1": "Choose your ",
   "catalog.text1": "caviar",
+  "catalog.expectedRestock": "Expected {date}",
   "catalog.text2": "Out of stock",
   "catalog.season": "Seasonal offer · ",
   "catalog.text4": "from ",
