@@ -12,7 +12,7 @@ import {
   SetNotify,
 } from "@/components/sections/promo-sets";
 import { StorefrontBackLink } from "@/components/store/storefront-back-link";
-import { PromoProfile, ProfileClips } from "@/components/store/promo-profile";
+import { PromoProfile } from "@/components/store/promo-profile";
 import { ProductDelivery } from "@/components/store/product-delivery";
 import { PromoGallery } from "@/components/store/promo-gallery";
 import { PromoClock } from "@/components/store/promo-period";
@@ -70,9 +70,6 @@ export default async function PromoPage({
         data-winter={campaign.winterDecor || undefined}
       >
         <PageVisit />
-        {(set.profileId || others.some((row) => row.profileId)) && (
-          <ProfileClips />
-        )}
         {campaign.winterDecor && (
           <>
             <Winter effect="field" />

@@ -22,7 +22,9 @@ export type CartSet = Pick<
   | "version"
   | "priceMinor"
   | "manualOutOfStock"
+  | "profileId"
 > & {
+  cover?: PromoSetView["gallery"][number];
   items: Pick<CartLine, "variantId" | "quantity">[];
 };
 export type CartCampaign = {
@@ -34,6 +36,8 @@ export type CartCampaign = {
 };
 
 export function cartSet({
+  gallery,
+  profileId,
   manualOutOfStock,
   id,
   kind,
@@ -50,6 +54,8 @@ export function cartSet({
     name,
     version,
     priceMinor,
+    cover: gallery[0],
+    profileId,
     ...(manualOutOfStock && { manualOutOfStock: true }),
     items: items.map(({ variantId, quantity }) => ({ variantId, quantity })),
   };

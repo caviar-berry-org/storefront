@@ -83,17 +83,19 @@ export function ProfileImage({
               sizes={
                 mode === "zoom"
                   ? max + "px"
-                  : mode
-                    ? "(max-width: 760px) min(" +
-                      Math.ceil(width * 0.95) +
-                      "vw, " +
-                      Math.ceil(width * 3.5) +
-                      "px), min(" +
-                      Math.ceil(width * 0.4) +
-                      "vw, " +
-                      Math.ceil(width * 5.1) +
-                      "px)"
-                    : "(max-width: 760px) 130px, (max-width: 1180px) 150px, 145px"
+                  : mode === "thumb"
+                    ? Math.ceil(width) + "px"
+                    : mode
+                      ? "(max-width: 760px) min(" +
+                        Math.ceil(width * 0.95) +
+                        "vw, " +
+                        Math.ceil(width * 3.5) +
+                        "px), min(" +
+                        Math.ceil(width * 0.4) +
+                        "vw, " +
+                        Math.ceil(width * 5.1) +
+                        "px)"
+                      : "(max-width: 760px) 130px, (max-width: 1180px) 150px, 145px"
               }
               draggable={false}
               fetchPriority={

@@ -12,7 +12,7 @@ import { localizedPath, type Locale } from "@/i18n/routing";
 import { formatMoney } from "@/lib/format-money";
 import { PromoEntrance } from "@/components/store/promo/entrance";
 import { storefrontPromoCampaign } from "@/lib/server/catalog/promo-sets";
-import { PromoProfile, ProfileClips } from "@/components/store/promo-profile";
+import { PromoProfile } from "@/components/store/promo-profile";
 import type { PromoSetView } from "@/domain/promo-sets";
 import s from "@/styles/storefront/christmas.module.css";
 
@@ -217,7 +217,6 @@ export async function PromoSection({ locale }: { locale: Locale }) {
         data-winter={campaign.winterDecor || undefined}
         data-tone="dark"
       >
-        {sets.some((set) => set.profileId) && <ProfileClips />}
         {campaign.winterDecor && <Winter effect="lights" />}
         <div className={s.wrap}>
           <div className={s.intro} data-promo-intro="">

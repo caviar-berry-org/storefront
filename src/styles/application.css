@@ -89,7 +89,8 @@ dialog.layer--side {
   padding: 0;
   width: 100%;
 }
-.ci .mini img {
+.ci .mini:not(.mini-set) img,
+.ci .mini-set > img {
   width: 100%;
   height: 100%;
   object-fit: contain;
