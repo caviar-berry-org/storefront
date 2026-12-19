@@ -832,3 +832,50 @@ test("a saved refusal stops the tag in another open tab", async ({
     expect.objectContaining({ analytics_storage: "denied" }),
   ]);
 });
+
+test("consent totals update the same visit, omit credentials and restart after inactivity", async ({
+  page,
+}) => {
+  const updates: { choice: string; nonce: string; revision: number }[] = [];
+  await page.route(origin + "/api/consent-visits", async (route) => {
+    const request = route.request();
+    expect(await request.headerValue("cookie")).toBeNull();
+    expect(await request.headerValue("referer")).toBeNull();
+    const data = request.postDataJSON();
+    expect(Object.keys(data).sort()).toEqual(["choice", "nonce", "revision"]);
+    updates.push(data);
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto(origin + "/en/offer#cookies");
+  const banner = page.locator("#cookie-banner");
+  const settings = page
+    .locator("#cookies")
+    .getByRole("button", { name: "Cookie settings" });
+  await expect.poll(() => updates.at(-1)?.choice).toBe("undecided");
+  await banner.getByRole("button", { name: "Decline" }).click();
+  await expect.poll(() => updates.at(-1)?.choice).toBe("declined");
+  await settings.click();
+  await banner.getByRole("checkbox", { name: "Site analytics" }).check();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await expect.poll(() => updates.at(-1)?.choice).toBe("partial");
+  await page.reload();
+  await settings.click();
+  await banner.getByRole("checkbox", { name: "Marketing" }).check();
+  const purchases = banner.getByRole("checkbox", {
+    name: "Confirmed purchases",
+  });
+  if (await purchases.count()) await purchases.check();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await expect.poll(() => updates.at(-1)?.choice).toBe("accepted");
+  expect(new Set(updates.map((u) => u.nonce)).size).toBe(1);
+  expect([...new Set(updates.map((u) => u.revision))]).toEqual([0, 1, 2, 3]);
+  await page.evaluate((version) => {
+    const key = "ucb-visit-v" + version;
+    const stored = JSON.parse(sessionStorage.getItem(key)!);
+    stored.last -= 1800001;
+    sessionStorage.setItem(key, JSON.stringify(stored));
+  }, tracking.consentVersion);
+  await page.reload();
+  await expect.poll(() => new Set(updates.map((u) => u.nonce)).size).toBe(2);
+  expect(updates.at(-1)).toMatchObject({ choice: "accepted", revision: 0 });
+});

@@ -68,6 +68,7 @@ export const staffCopy = {
     seoAndUtm: "SEO та UTM",
     seo: "SEO",
     utm: "UTM-посилання",
+    cookies: "Кукі",
     content: "Контент",
     contacts: "Контакти",
     partners: "Партнери",

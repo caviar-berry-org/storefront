@@ -625,3 +625,30 @@
     padding-inline: 8px;
   }
 }
+
+.cookiePlot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-block-size: 284px;
+  min-inline-size: 0;
+}
+
+.channelBody:has(.cookiePlot) {
+  container-type: inline-size;
+}
+@container (max-width: 603px) {
+  .cookiePlot {
+    min-block-size: calc(316px + min(56cqi, 220px));
+  }
+}
+
+@container (max-width: 370px) {
+  .channelControls .periodTabs {
+    flex-wrap: wrap;
+    border-radius: 14px;
+  }
+  .channelControls .periodTabs button {
+    padding-inline: 7px;
+  }
+}

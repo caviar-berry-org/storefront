@@ -206,6 +206,33 @@ test("only a single SKU belonging to the product overrides the default", () => {
   }
 });
 
+test("Merchant expands all eleven pack titles without renaming catalogue products", () => {
+  const products = initialCaviar().map(({ data }) =>
+    productView(data, "ua", "2026-12-19"),
+  );
+  const xml = googleMerchantFeed(origin, products);
+  const names: Record<string, string> = {
+    premium: "Чорна осетрова ікра Premium",
+    sterlet: "Чорна ікра стерляді",
+    hybrid: "Чорна ікра гібрида білуги",
+    trout: "Червона ікра форелі",
+  };
+  assert.equal(xml.match(/<item>/g)?.length, 11);
+  for (const item of products) {
+    for (const pack of item.variants) {
+      const title = `${names[item.id]}, ${pack.weightGrams} г — Ukrainian Caviar Berry`;
+      assert.ok(
+        xml.includes(`<g:id>${pack.id}</g:id>\n      <title>${title}</title>`),
+        title,
+      );
+    }
+  }
+  assert.equal(
+    products.find((item) => item.id === "trout")?.name,
+    "Ікра форелі",
+  );
+});
+
 test("the Merchant feed escapes XML and retains unavailable published packs", () => {
   const xml = googleMerchantFeed(origin, [
     {

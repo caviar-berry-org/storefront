@@ -3,6 +3,18 @@ import { productCharacteristics } from "../domain/product-characteristics.ts";
 import { getTranslator } from "../i18n/index.ts";
 import { caviarBrand, productVariantListing } from "./product-listing.ts";
 
+const merchantNames = new Map([
+  ["Осетрова ікра Premium", "Чорна осетрова ікра Premium"],
+  ["Ікра стерляді", "Чорна ікра стерляді"],
+  ["Ікра гібрида білуги", "Чорна ікра гібрида білуги"],
+  ["Ікра форелі", "Червона ікра форелі"],
+]);
+
+function merchantTitle(name: string, size: string) {
+  const title = merchantNames.get(name);
+  return title ? `${title}, ${size} — ${caviarBrand}` : `${name}, ${size}`;
+}
+
 function xml(value: string) {
   return value
     .replace(
@@ -48,7 +60,7 @@ export function googleMerchantFeed(
         }
         return `    <item>
       <g:id>${xml(variant.id)}</g:id>
-      <title>${xml(listing.name)}</title>
+      <title>${xml(merchantTitle(product.name, listing.size))}</title>
       <description>${xml(product.description)}</description>
       <link>${xml(listing.url)}</link>
       <g:image_link>${xml(listing.image)}</g:image_link>

@@ -1,0 +1,113 @@
+.chart {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  align-items: center;
+  gap: 8px 24px;
+  width: 100%;
+  min-width: 0;
+  max-width: 860px;
+  margin-inline: auto;
+  font-variant-numeric: tabular-nums;
+}
+.dish {
+  min-width: 0;
+  line-height: 0;
+  contain: inline-size;
+}
+.chart [data-choice] {
+  --edge: color-mix(in srgb, var(--dough) 62%, var(--accent-ink));
+}
+.chart [data-choice="accepted"] {
+  --dough: var(--gold);
+}
+.chart [data-choice="partial"] {
+  --dough: color-mix(in srgb, var(--accent-ink) 55%, var(--gold));
+}
+.chart [data-choice="declined"] {
+  --dough: color-mix(in srgb, var(--gold) 52%, var(--card));
+}
+.chart [data-choice="undecided"] {
+  --dough: var(--border);
+}
+.hit {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.face {
+  fill: var(--dough);
+}
+.piece[data-active] .face {
+  stroke-width: 2px;
+}
+.chart ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.total,
+.chart button {
+  padding: 9px 6px;
+  align-items: center;
+}
+.total {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.total strong {
+  font-size: 1.3rem;
+}
+.chart li {
+  border-block-start: 1px solid var(--border);
+}
+.chart button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 12px 1fr auto 6ch;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  text-align: start;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.chart button :is(strong, b) {
+  text-align: end;
+}
+.chart button strong {
+  color: var(--accent-ink);
+}
+.chart button[data-active] {
+  background: var(--paper);
+  border: 1px dashed var(--accent-ink);
+}
+.chart i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--dough);
+  border: 1px solid var(--edge);
+}
+.chart [data-choice="accepted"] i {
+  background:
+    radial-gradient(var(--ink) 1px, transparent 1.5px) 0 0/5px 5px,
+    var(--dough);
+}
+.chart p {
+  min-height: 3em;
+  margin: 8px 6px 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .piece {
+    transition: transform 180ms ease-out;
+  }
+  .chart button {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease;
+  }
+}

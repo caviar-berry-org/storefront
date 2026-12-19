@@ -28,6 +28,7 @@ import { GoogleAnalytics } from "@/components/store/google-analytics";
 import { purchaseAnalyticsSecret } from "@/lib/server/purchase-analytics";
 import { tracking } from "@/content/tracking";
 import { publicAnalyticsPaths } from "@/lib/analytics-paths";
+import { VisitCounter } from "@/components/store/consent/visit-counter";
 import { ConsentProvider } from "@/components/store/consent/consent-provider";
 import { site } from "@/lib/metadata";
 import { PromotionOfferProvider } from "@/components/store/promotion-offer";
@@ -118,6 +119,7 @@ export default async function RootLayout({
           {site.production && <MetaPixel />}
           {analyticsPaths && (
             <Suspense fallback={null}>
+              <VisitCounter paths={analyticsPaths} />
               <GoogleAnalytics paths={analyticsPaths} />
             </Suspense>
           )}

@@ -8,6 +8,8 @@ import { seoStaffCopy } from "@/i18n/seo-staff-uk";
 import { formatMoney } from "@/lib/format-money";
 import { staffCopy } from "@/i18n/staff-uk";
 import { AnalyticsList } from "./analytics-list";
+import { MetricStrips, metricPercent } from "./metric-strips";
+import { StaffHelp } from "./staff-help";
 import { AnalyticsSeries } from "./analytics-series";
 import { StaffBusy, StaffNotice } from "./staff-feedback";
 import styles from "./dashboard-analytics.module.css";
@@ -33,17 +35,42 @@ const snapshotDate = new Intl.DateTimeFormat("uk-UA", {
 });
 
 function PaymentBreakdown({ data, at }: { data: PaymentData; at: number }) {
+  const description =
+    "Відоме джерело означає, що в оплаченому замовленні збереглася перша UTM-мітка каналу. Без мітки або згоди на аналітику канал може залишитися невідомим.";
+  const share = data.count ? data.known / data.count : null;
   return (
     <div className={styles.breakdown}>
-      <h4>
-        Джерело відоме для {data.known} із {data.count}
-      </h4>
-      <div className={styles.coverage} aria-hidden="true">
-        <span
-          style={{
-            width: (data.count ? (100 * data.known) / data.count : 0) + "%",
-          }}
-        />
+      <div>
+        <div className={styles.toolbar}>
+          <h4>
+            Джерело відоме для {data.known} із {data.count}
+          </h4>
+          <StaffHelp
+            compact
+            label="Як визначаємо джерело оплати"
+            text={description}
+          />
+        </div>
+        {share !== null && (
+          <MetricStrips
+            variant="coverage"
+            name="Підтверджені оплати"
+            bars={[
+              {
+                key: "known",
+                label: "З міткою",
+                count: data.known + " · " + metricPercent.format(share),
+                width: 100 * share,
+                detail: (
+                  <>
+                    <span>Без мітки · {data.count - data.known}</span>
+                    <span>{description}</span>
+                  </>
+                ),
+              },
+            ]}
+          />
+        )}
       </div>
       {data.count > 0 && (
         <div className={styles.details}>

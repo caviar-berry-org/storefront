@@ -19,9 +19,11 @@ export const metricPercent = new Intl.NumberFormat("uk-UA", {
 export function MetricStrips({
   name,
   bars,
+  variant,
 }: {
   name: string;
   bars: MetricStrip[];
+  variant?: "coverage" | "source";
 }) {
   const [active, setActive] = useState<string>();
   const tipId = useId();
@@ -34,16 +36,19 @@ export function MetricStrips({
     function escape(event: KeyboardEvent) {
       if (event.key === "Escape") setActive(undefined);
     }
+    const clear = () => setActive(undefined);
+    window.addEventListener("scroll", clear, true);
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", escape);
     return () => {
+      window.removeEventListener("scroll", clear, true);
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("keydown", escape);
     };
   }, [active]);
 
   return (
-    <div className={styles.strips} ref={root}>
+    <div className={styles.strips} data-variant={variant} ref={root}>
       {bars.map(({ key, label, count, width, detail }) => (
         <div className={styles.strip} key={key}>
           <button
@@ -73,6 +78,7 @@ export function MetricStrips({
               if (event.detail === 0) setActive(key);
             }}
           >
+            {variant === "source" && <strong>{name}</strong>}
             <span
               className={styles.track}
               data-missing={width === null || undefined}
@@ -84,12 +90,18 @@ export function MetricStrips({
                 style={{ width: (width ?? 0) + "%" }}
               />
             </span>
-            <b>{count}</b>
+            {variant !== "coverage" && <b>{count}</b>}
           </button>
           {active === key && (
             <div id={tipId} role="tooltip" className={styles.packTip}>
-              <strong>{width === null ? label : label + " · " + count}</strong>
-              {width === null ? <span>Дані недоступні</span> : detail}
+              <strong>
+                {width === null && !variant ? label : label + " · " + count}
+              </strong>
+              {width === null && !variant ? (
+                <span>Дані недоступні</span>
+              ) : (
+                detail
+              )}
             </div>
           )}
         </div>

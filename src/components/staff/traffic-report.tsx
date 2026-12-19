@@ -15,6 +15,58 @@ import { PackRow, packMeasures } from "./pack-row";
 import { useChartHeight } from "./use-chart-height";
 import { StaffHelp } from "./staff-help";
 
+import { MetricStrips, metricPercent } from "./metric-strips";
+
+const channelHelp = new Map([
+  ["organic", "Перехід зі звичайних результатів пошуку."],
+  ["referral", "Перехід за посиланням з іншого сайту."],
+  ["social", "Перехід із соцмережі за міткою social."],
+  ["ai-assistant", "Перехід із відповіді ШІ-асистента."],
+  ["paid", "Посилання з міткою платного просування."],
+  ["cpc", "Рекламна кампанія з оплатою за клік."],
+  ["email", "Перехід за посиланням у листі."],
+  ["debug", "Перевірка налаштувань аналітики."],
+]);
+
+function sessionSource(
+  name: string,
+  count: number,
+  total: number,
+  partial: boolean,
+) {
+  const direct = name === "(direct) / (none)";
+  const label = direct ? "Прямі переходи" : name;
+  const hint = direct
+    ? "GA4 не визначив джерела. Це може бути закладка або введена вручну адреса."
+    : (channelHelp.get(name.split(" / ")[1] ?? "") ??
+      "Джерело й канал переходу за даними GA4.");
+  const share = total > 0 && !partial ? count / total : null;
+  return (
+    <MetricStrips
+      variant="source"
+      name={label}
+      bars={[
+        {
+          key: "sessions",
+          label: "Сеанси",
+          count:
+            share === null
+              ? String(count)
+              : count + " · " + metricPercent.format(share),
+          width: share === null ? null : 100 * share,
+          detail: (
+            <>
+              <span>{label}</span>
+              <span>{hint}</span>
+              {share === null && <span>Для частки бракує повних даних.</span>}
+            </>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
 const maxSourcePreview = 6;
 export function TrafficReport({
   period,
@@ -234,30 +286,19 @@ export function TrafficReport({
           measureRows={maxSourcePreview}
           title="Джерела сеансів"
           help="Джерело даних · GA4. Показує кількість і частку сеансів за джерелом і каналом після згоди на аналітику."
-          rows={(ga?.sources ?? []).map((row) => ({
-            key: row.name,
-            content: (
-              <>
-                <span>
-                  {row.name === "(direct) / (none)"
-                    ? "Прямі переходи"
-                    : row.name}
-                </span>
-                <i
-                  className={styles.bar}
-                  style={{
-                    width:
-                      (100 * row.count) / Math.max(1, ga!.sources[0]!.count) +
-                      "%",
-                  }}
-                />
-                <b>
-                  {row.count} ·{" "}
-                  {Math.round((100 * row.count) / Math.max(1, ga!.total))}%
-                </b>
-              </>
-            ),
-          }))}
+          rows={
+            ga
+              ? ga.sources.map((row) => ({
+                  key: row.name,
+                  content: sessionSource(
+                    row.name,
+                    row.count,
+                    ga.total,
+                    !!ga.partial,
+                  ),
+                }))
+              : []
+          }
         >
           {ga && !ga.sources.length && <small>Немає даних за період.</small>}
           {error && <small>Дані джерел недоступні.</small>}
