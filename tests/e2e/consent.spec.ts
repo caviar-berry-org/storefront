@@ -24,6 +24,7 @@ for (const accepted of [true, false]) {
     const banner = page.getByRole("region", {
       name: /^(Cookies|Файли cookie)$/,
     });
+    const purchases = process.env.CAVIAR_GA4_PURCHASE_SMOKE === "1";
     const readChoice = async () => {
       const cookie = (await context.cookies()).find(
         (c) => c.name === consentCookie,
@@ -41,10 +42,9 @@ for (const accepted of [true, false]) {
       .click();
     await expect(banner).toHaveCount(0);
     await page.reload();
-    expect(await readChoice()).toMatchObject({
-      analytics: accepted,
-      marketing: accepted,
-    });
+    const first = await readChoice();
+    expect(first).toMatchObject({ analytics: accepted, marketing: accepted });
+    expect(Boolean(first?.purchaseGrant)).toBe(accepted && purchases);
     await page.goto("/en");
     const launcher = page.locator(".cookie-launcher");
     await expect(launcher).toBeHidden();
@@ -90,9 +90,7 @@ for (const accepted of [true, false]) {
       .locator("#cookies")
       .getByRole("button", { name: "Cookie settings" });
     await settings.click();
-    await expect(banner.getByRole("checkbox")).toHaveCount(
-      process.env.CAVIAR_GA4_PURCHASE_SMOKE === "1" ? 3 : 2,
-    );
+    await expect(banner.getByRole("checkbox")).toHaveCount(purchases ? 3 : 2);
     await expect(banner).toContainText(
       accepted ? "Currently: allowed" : "Currently: declined",
     );
@@ -108,10 +106,12 @@ for (const accepted of [true, false]) {
         exact: true,
       })
       .click();
-    expect(await readChoice()).toMatchObject({
+    const reversed = await readChoice();
+    expect(reversed).toMatchObject({
       analytics: !accepted,
       marketing: !accepted,
     });
+    expect(Boolean(reversed?.purchaseGrant)).toBe(!accepted && purchases);
   });
 }
 
