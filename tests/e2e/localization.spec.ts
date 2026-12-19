@@ -330,6 +330,8 @@ test("language switching keeps the position inside product details", async ({
     .getByRole("link", { name: "UA", exact: true })
     .click();
   await expect(page).toHaveURL(/\/ua\/products\/hybrid$/);
-  await expect(page.getByRole("link", { name: "← До каталогу" })).toBeVisible();
+  const back = page.getByRole("link", { name: "До каталогу", exact: true });
+  await expect(back).toBeVisible();
+  await expect(back).toHaveAttribute("href", "/ua#ikra");
   await expect(product).toHaveCount(0);
 });

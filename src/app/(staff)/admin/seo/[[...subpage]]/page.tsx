@@ -198,13 +198,20 @@ export default async function Page(props: Props) {
       const copy = seoStaffCopy.cookies;
       return (
         <>
-          <StaffHeading
-            title={copy.title}
-            tools={<StaffHelp label="Як рахуємо візити" text={copy.help} />}
-          />
+          <StaffHeading title={copy.title} />
           <Tabs selected="cookies" />
           <div className={styles.page}>
-            <p className={styles.note}>{copy.intro}</p>
+            <p className={styles.note}>
+              {copy.intro}{" "}
+              <AdminLink
+                href="/ua/offer#cookies"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {copy.offer}
+              </AdminLink>
+              .
+            </p>
             <CookieReport loadAction={queryConsentReport} />
           </div>
         </>

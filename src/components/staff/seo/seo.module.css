@@ -122,7 +122,8 @@
   color: var(--muted);
 }
 
-.jumps a {
+.jumps a,
+.note a {
   color: var(--accent-ink);
   font-weight: 600;
   text-underline-offset: 0.2em;
