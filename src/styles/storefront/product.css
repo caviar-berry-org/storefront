@@ -156,6 +156,9 @@
 .b-packs .pack[data-unavailable]:has(:checked) {
   background: var(--b-mute);
 }
+.b-packs .pack[data-unavailable]:has(:checked) small {
+  opacity: 1;
+}
 .pp-latin-note {
   max-width: 46ch;
   font-size: 13px;
