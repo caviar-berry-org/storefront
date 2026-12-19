@@ -72,9 +72,11 @@ export default async function PromoSetsPage() {
         </section>
       ) : (
         <StaffNotice message={catalog.errors.unavailable} guidance="retry">
-          <a className={styles.button} href={root}>
-            {catalog.retry}
-          </a>
+          <form action={root} method="get">
+            <button type="submit" className={styles.button}>
+              {catalog.retry}
+            </button>
+          </form>
         </StaffNotice>
       )}
       <StaffHeading

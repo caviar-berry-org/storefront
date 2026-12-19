@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { tracking } from "../../src/content/tracking";
-import { consentCookie, serializeConsent } from "../../src/domain/consent";
+import {
+  consentCookie,
+  parseConsent,
+  serializeConsent,
+} from "../../src/domain/consent";
 import { initialCaviar } from "../../src/lib/catalog-fixtures";
 import { CART_KEY } from "../../src/domain/cart";
 import { chooseBranch, mockDelivery } from "./delivery-fixture";
@@ -26,7 +30,7 @@ function commands(page: Page) {
   );
 }
 
-test("purchase opt-in is separate and a paid receipt rechecks it after coming online", async ({
+test("Accept includes purchases and a paid receipt respects a later opt-out", async ({
   page,
   context,
 }) => {
@@ -65,6 +69,18 @@ test("purchase opt-in is separate and a paid receipt rechecks it after coming on
   const purchase = banner.getByRole("checkbox", {
     name: "Confirmed purchases",
   });
+  await expect(purchase).toBeChecked();
+  await purchase.uncheck();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await page.reload();
+  await settings.click();
+  await expect(banner).toContainText("Currently: partly allowed");
+  await expect(
+    banner.getByRole("checkbox", { name: "Site analytics" }),
+  ).toBeChecked();
+  await expect(
+    banner.getByRole("checkbox", { name: "Marketing" }),
+  ).toBeChecked();
   await expect(purchase).not.toBeChecked();
   await purchase.check();
   await banner.getByRole("button", { name: "Save choices" }).click();
@@ -103,22 +119,6 @@ for (const responds of [true, false]) {
       process.env.CAVIAR_GA4_PURCHASE_SMOKE !== "1",
       "Requires the local purchase flag and a dummy secret.",
     );
-    const grant = "a".repeat(32);
-    await context.addCookies([
-      {
-        name: consentCookie,
-        value: encodeURIComponent(
-          serializeConsent({
-            version: tracking.consentVersion,
-            decidedAt: Date.now(),
-            analytics: true,
-            marketing: false,
-            purchaseGrant: grant,
-          }),
-        ),
-        url: origin,
-      },
-    ]);
     await page.addInitScript((key) => {
       localStorage.setItem(
         key,
@@ -150,6 +150,16 @@ for (const responds of [true, false]) {
     await page.route(`${origin}/api/checkout`, (route) =>
       route.fulfill({ status: 503, json: { code: "CHECKOUT_UNAVAILABLE" } }),
     );
+    await page.goto(`${origin}/ua/offer`);
+    await page.getByRole("button", { name: "Прийняти", exact: true }).click();
+    const stored = (await context.cookies(origin)).find(
+      (cookie) => cookie.name === consentCookie,
+    );
+    const grant = parseConsent(
+      decodeURIComponent(stored?.value ?? ""),
+      tracking.consentVersion,
+    )?.purchaseGrant;
+    expect(grant).toMatch(/^[a-f0-9]{32}$/);
     await page.goto(`${origin}/en`);
     await page.locator("#hdr").getByRole("button", { name: /Cart/ }).click();
     await page
@@ -498,7 +508,7 @@ test.beforeEach(async ({ context, baseURL }, testInfo) => {
 
 for (const analytics of [false, true]) {
   for (const marketing of [false, true]) {
-    test(`v2 is asked again and v3 gates analytics=${analytics}, marketing=${marketing}`, async ({
+    test(`previous consent is ignored and new choices gate analytics=${analytics}, marketing=${marketing}`, async ({
       page,
       context,
     }) => {
@@ -507,10 +517,11 @@ for (const analytics of [false, true]) {
           name: consentCookie,
           value: encodeURIComponent(
             serializeConsent({
-              version: 2,
+              version: tracking.consentVersion - 1,
               decidedAt: Date.now(),
-              analytics: true,
-              marketing: true,
+              analytics: !analytics,
+              marketing: !marketing,
+              purchaseGrant: "a".repeat(32),
             }),
           ),
           url: origin,
@@ -820,4 +831,51 @@ test("a saved refusal stops the tag in another open tab", async ({
     "update",
     expect.objectContaining({ analytics_storage: "denied" }),
   ]);
+});
+
+test("consent totals update the same visit, omit credentials and restart after inactivity", async ({
+  page,
+}) => {
+  const updates: { choice: string; nonce: string; revision: number }[] = [];
+  await page.route(origin + "/api/consent-visits", async (route) => {
+    const request = route.request();
+    expect(await request.headerValue("cookie")).toBeNull();
+    expect(await request.headerValue("referer")).toBeNull();
+    const data = request.postDataJSON();
+    expect(Object.keys(data).sort()).toEqual(["choice", "nonce", "revision"]);
+    updates.push(data);
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto(origin + "/en/offer#cookies");
+  const banner = page.locator("#cookie-banner");
+  const settings = page
+    .locator("#cookies")
+    .getByRole("button", { name: "Cookie settings" });
+  await expect.poll(() => updates.at(-1)?.choice).toBe("undecided");
+  await banner.getByRole("button", { name: "Decline" }).click();
+  await expect.poll(() => updates.at(-1)?.choice).toBe("declined");
+  await settings.click();
+  await banner.getByRole("checkbox", { name: "Site analytics" }).check();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await expect.poll(() => updates.at(-1)?.choice).toBe("partial");
+  await page.reload();
+  await settings.click();
+  await banner.getByRole("checkbox", { name: "Marketing" }).check();
+  const purchases = banner.getByRole("checkbox", {
+    name: "Confirmed purchases",
+  });
+  if (await purchases.count()) await purchases.check();
+  await banner.getByRole("button", { name: "Save choices" }).click();
+  await expect.poll(() => updates.at(-1)?.choice).toBe("accepted");
+  expect(new Set(updates.map((u) => u.nonce)).size).toBe(1);
+  expect([...new Set(updates.map((u) => u.revision))]).toEqual([0, 1, 2, 3]);
+  await page.evaluate((version) => {
+    const key = "ucb-visit-v" + version;
+    const stored = JSON.parse(sessionStorage.getItem(key)!);
+    stored.last -= 1800001;
+    sessionStorage.setItem(key, JSON.stringify(stored));
+  }, tracking.consentVersion);
+  await page.reload();
+  await expect.poll(() => new Set(updates.map((u) => u.nonce)).size).toBe(2);
+  expect(updates.at(-1)).toMatchObject({ choice: "accepted", revision: 0 });
 });

@@ -31,7 +31,7 @@ export default function CookieBanner({
   preferences: boolean;
   collapse: () => void;
 }) {
-  const { consent, accept, reject } = useConsent();
+  const { consent, accept, reject, purchaseAvailable } = useConsent();
   const t = useTranslator();
   const locale = useLocale();
   const stacked = useSyncExternalStore(subscribeWidth, isStacked, () => false);
@@ -126,7 +126,13 @@ export default function CookieBanner({
         </button>
       )}
       <p>
-        {t("consent.body")}{" "}
+        {t(
+          preferences
+            ? "consent.preferences"
+            : purchaseAvailable
+              ? "consent.bodyWithPurchases"
+              : "consent.body",
+        )}{" "}
         <Link
           href={localizedPath(locale, "/offer#cookies")}
           className={ui.draftUnderline}
@@ -137,7 +143,9 @@ export default function CookieBanner({
       {consent && (
         <p className="cookie-current">
           {t(
-            consent.analytics && consent.marketing
+            consent.analytics &&
+              consent.marketing &&
+              (!purchaseAvailable || consent.purchaseGrant)
               ? "consent.allowed"
               : consent.analytics || consent.marketing
                 ? "consent.partial"

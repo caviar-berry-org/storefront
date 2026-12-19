@@ -79,6 +79,7 @@ export const adminNavigation: readonly {
         children: [
           { slug: "moderation", name: "seo" },
           { slug: "utm", name: "utm" },
+          { slug: "cookies", name: "cookies" },
         ],
       },
     ],

@@ -164,12 +164,7 @@ export function ConsentProvider({
       purchaseAvailable,
       open,
       save,
-      accept: () =>
-        save({
-          analytics: true,
-          marketing: true,
-          purchase: Boolean(consent?.purchaseGrant),
-        }),
+      accept: () => save({ analytics: true, marketing: true, purchase: true }),
       reject: () => save({ analytics: false, marketing: false }),
     };
   }, [consent, open, close, purchaseAvailable]);

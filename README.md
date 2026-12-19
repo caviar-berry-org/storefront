@@ -7,13 +7,12 @@ sellable stock are recomputed inside Firestore transactions, never trusted from 
 
 ## Stack
 
-Next.js `16.4.5` · React `19.3.1` · TypeScript `5.9.3` · Tailwind CSS `4.3.4` ·
-Firebase Admin + Firestore · nodemailer · Playwright `1.65` · ESLint `9.39` · Prettier `3.9`.
+Next.js `16.5.3` · React `19.3.1` · TypeScript `5.9.3` · Tailwind CSS `4.3.5` ·
+Firebase Admin + Firestore · nodemailer · Playwright `1.66.1` · ESLint `9.39` · Prettier `3.9`.
 
 Node `>=24 <27` (Node 24 in CI), npm `>=11`. Exact installed versions: `package-lock.json`.
 
-No UI framework, no data-fetching library, no ORM, no state manager — the only runtime
-dependencies are `next`, `react`, `react-dom`, `firebase`, `firebase-admin` and `nodemailer`.
+The server also uses `google-auth-library` for reporting and `@vercel/queue` for delayed checkout follow-up.
 
 ## Getting started
 
@@ -86,7 +85,9 @@ functions, which is why most of the test suite needs no database.
 
 ## Things that will surprise you
 
-The storefront Meta Pixel is inactive pending marketing consent controls. Once wired to a visitor's opt-in, it records `PageView` on public storefront routes in production only.
+On eligible production pages, GA4 requires analytics consent and Meta Pixel requires marketing consent.
+The first-party visit counter runs independently of those choices, including before a decision.
+Staff can view aggregate counts at `/admin/seo/cookies`.
 
 - **Build with `--webpack`.** The Turbopack production build can hang here.
 - **Firestore stays external to the bundle** (`serverExternalPackages` in `next.config.ts`):

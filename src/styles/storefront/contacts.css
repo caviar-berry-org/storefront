@@ -33,6 +33,8 @@
   color: var(--b-mute);
 }
 .col-card.is-out {
+  --b-mute: #696764;
+  --b-gold-d: #806230;
   background: #eae9e7;
   color: var(--b-mute);
 }

@@ -1,6 +1,6 @@
 export const tracking = {
   /** Raise when the set of services changes: the banner then asks again. */
-  consentVersion: 3,
+  consentVersion: 4,
   google: {
     measurementId: "G-HT31W7E11T",
     origin: "https://caviar.net.ua",

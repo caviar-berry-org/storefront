@@ -1,6 +1,7 @@
 "use server";
 
-import { isAnalyticsPeriod } from "@/domain/analytics-window";
+import { readConsentVisits } from "@/lib/server/consent-visits";
+import { kyivDay, isAnalyticsPeriod } from "@/domain/analytics-window";
 import { readChannelMetrics } from "@/lib/server/dashboard-metrics";
 import { getStaffSession } from "@/lib/server/staff-session";
 
@@ -22,4 +23,14 @@ export async function queryChannelReport(
   if (!data) return { error: "unavailable" };
   if (data.indexRequired) return { error: "index" };
   return data;
+}
+
+export async function queryConsentReport() {
+  if (!(await getStaffSession())) return { error: "session" } as const;
+  try {
+    const at = Date.now();
+    return { at, data: await readConsentVisits(kyivDay(at)) };
+  } catch {
+    return { error: "unavailable" } as const;
+  }
 }
