@@ -1,3 +1,4 @@
+import type { OrderStatus } from "./orders.ts";
 import { isEmail } from "./contact.ts";
 
 export const customerTypes = ["retail", "corporate"] as const;
@@ -42,6 +43,8 @@ export type CustomerActivity = {
   totalMinor?: number;
   orderLines?: OrderLineSnapshot[];
   orderId?: string;
+  orderStatus?: OrderStatus;
+  restockLabel?: string;
   demo?: boolean;
 };
 

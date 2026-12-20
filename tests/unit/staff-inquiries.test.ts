@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { resolve } from "node:path";
 import { christmasCampaign } from "../../src/content/christmas-sets.ts";
+import { productView } from "../../src/domain/managed-catalog.ts";
+import { initialCaviar } from "../../src/lib/catalog-fixtures.ts";
 import { promoCampaignPath } from "../../src/lib/catalog-collections.ts";
 import { serverModule } from "../helpers/server-module.ts";
 import {
@@ -413,6 +415,69 @@ test("restock queues only the requested available pack, once, and excludes visua
     if (previous === undefined) delete process.env.RESTOCK_EMAIL_ENABLED;
     else process.env.RESTOCK_EMAIL_ENABLED = previous;
   }
+});
+
+test("a paused pack waits past the estimate and sends once when sellable again", async (t) => {
+  const previous = process.env;
+  process.env = { ...previous, RESTOCK_EMAIL_ENABLED: "true" };
+  t.after(() => {
+    process.env = previous;
+  });
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-12-24T10:00Z"),
+  });
+  const f = fixture();
+  const { data } = initialCaviar().find((row) => row.id === "trout")!;
+  const stock = data.stock["trout-100"]!;
+  stock.quantity = 1;
+  data.manualOutOfStock = true;
+  data.expectedRestockOn = "2026-12-23";
+  f.rows.set("catalog/main/publishedCaviar/trout", { data });
+  f.rows.set("inquiries/trout", {
+    kind: "notify",
+    status: "new",
+    targetId: "trout",
+    variantId: "trout-100",
+    contact: "test@example.com",
+    name: "Test",
+    createdAt: Date.parse("2026-12-20T10:00Z"),
+  });
+  const sends: string[] = [];
+  const service = serverModule<
+    typeof import("../../src/lib/server/mail/jobs.ts")
+  >("src/lib/server/mail/jobs.ts", {
+    [firestore]: { firebaseAdminDatabase: () => f.db },
+    "../catalog/storefront": {
+      freshCaviar: async () => [productView(data, "ua", "2026-12-24", true)],
+    },
+    "./smtp": {
+      smtpTransport: () => ({ close: () => {} }),
+      sendMail: async (to: string) => sends.push(to),
+    },
+  });
+  for (const date of ["2026-12-23", "2026-12-28", undefined]) {
+    data.expectedRestockOn = date;
+    await service.queueRestockMail();
+    assert.equal(f.rows.get("inquiries/trout")?.status, "new");
+  }
+  data.manualOutOfStock = false;
+  stock.reserved = 1;
+  await service.queueRestockMail();
+  assert.equal(f.rows.get("inquiries/trout")?.status, "new");
+  stock.reserved = 0;
+  await service.queueRestockMail();
+  assert.equal(f.rows.get("mailJobs/restock-trout")?.state, "pending");
+  data.manualOutOfStock = true;
+  await service.deliverMailJobs();
+  assert.equal(sends.length, 0);
+  assert.equal(f.rows.get("inquiries/trout")?.status, "new");
+  data.manualOutOfStock = false;
+  for (let i = 0; i < 2; i++) {
+    await service.queueRestockMail();
+    await service.deliverMailJobs();
+  }
+  assert.deepEqual(sends, ["test@example.com"]);
 });
 
 test("Excel export rejects an unauthenticated request before reading addresses", async () => {

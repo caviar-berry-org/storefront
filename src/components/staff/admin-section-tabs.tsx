@@ -17,7 +17,9 @@ export function AdminSectionTabs({
       {section.children.map((item) => (
         <AdminLink
           key={item.slug}
-          href={adminPath(section.slug + "/" + item.slug)}
+          href={adminPath(
+            item.slug ? section.slug + "/" + item.slug : section.slug,
+          )}
           aria-current={selected === item.slug ? "page" : undefined}
         >
           {item.icon && <StaffIcon name={item.icon} />}

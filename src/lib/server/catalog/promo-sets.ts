@@ -103,6 +103,11 @@ export async function storefrontPromoCampaign(locale: Locale) {
   await connection();
   return cachedSets(locale);
 }
+
+export async function merchantPromoCampaign() {
+  if (!promoCheckoutEnabled()) return null;
+  return readSets("ua", false);
+}
 export async function cartCampaign(locale: Locale, strict = false) {
   if (!promoEnabled()) return;
   const result = await (strict ? readSets(locale, false) : cachedSets(locale));

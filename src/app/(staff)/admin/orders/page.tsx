@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AdminSectionTabs } from "@/components/staff/admin-section-tabs";
+import { getAdminSection } from "@/components/staff/navigation";
 import { OrderDirectory } from "@/components/staff/orders/order-directory";
 import { OrderTally } from "@/components/staff/orders/order-tally";
 import { StaffHeading } from "@/components/staff/staff-heading";
@@ -42,6 +44,10 @@ export default async function OrdersPage({
             <StaffHelp label={copy.help} text={copy.helpText} />
           </div>
         }
+      />
+      <AdminSectionTabs
+        section={getAdminSection(["orders"])!.section}
+        selected=""
       />
       {/* Its own boundary: a slow count must not hold back the list itself. */}
       <Suspense fallback={null}>

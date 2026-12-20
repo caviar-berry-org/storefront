@@ -300,6 +300,11 @@ test("promo inquiries bind the authoritative set, preserve retries and reject st
   const record = f.rows.get("inquiries/" + id);
   assert.equal(record?.subject, "Для міцної компанії");
   assert.equal(record?.promoVersion, "v1");
+  assert.equal(
+    f.rows.get("customers/" + record?.customerId + "/activity/" + id)
+      ?.restockLabel,
+    "Для міцної компанії",
+  );
   assert.equal(record?.locale, "en");
   assert.equal(record?.marketingConsent, false);
   assert.equal(
@@ -312,4 +317,80 @@ test("promo inquiries bind the authoritative set, preserve retries and reject st
   );
   offline = true;
   assert.equal((await send()).status, 503);
+});
+
+test("a server-resolved restock label survives a retry without changing request identity", async () => {
+  const f = fixture();
+  const service = serverModule<
+    typeof import("../../src/lib/server/inquiry-submission.ts")
+  >("src/lib/server/inquiry-submission.ts", f.mocks);
+  const input = {
+    ...request,
+    kind: "notify" as const,
+    subject: "Notify me",
+    targetId: "trout",
+    variantId: "trout-200",
+  };
+  const save = (label: string) =>
+    service.saveInquiry(input, "request-1", "127.0.0.1", undefined, label);
+  assert.equal((await save("Ікра форелі · 200 г")).replayed, false);
+  assert.equal((await save("Changed")).replayed, true);
+  const events = [...f.rows].filter(([path]) => path.includes("/activity/"));
+  assert.equal(events.length, 1);
+  assert.equal(events[0]![1].restockLabel, "Ікра форелі · 200 г");
+  assert.equal(f.rows.get("inquiries/request-1")?.subject, "Notify me");
+});
+
+test("restock history uses the server catalogue in Ukrainian for packs and gifts", async () => {
+  const f = fixture();
+  const { POST } = serverModule<
+    typeof import("../../src/app/api/inquiries/route.ts")
+  >("src/app/api/inquiries/route.ts", {
+    ...f.mocks,
+    "next/server": { after: () => {} },
+    "next/headers": { cookies: async () => ({ get: () => undefined }) },
+    [resolve("src/lib/server/catalog/storefront.ts")]: {
+      freshCaviar: async () => [
+        {
+          id: "trout",
+          name: "Ікра форелі",
+          variants: [{ id: "pack", weightGrams: 125, available: false }],
+        },
+      ],
+      giftForInquiry: async (id: string, notify: boolean) =>
+        id === "tasting" && notify ? { name: { ua: "Дегустація" } } : undefined,
+    },
+  });
+  for (const [targetId, variantId, label] of [
+    ["trout", "pack", "Ікра форелі · 125 г"],
+    ["trout", undefined, "Ікра форелі"],
+    ["gifts/tasting", undefined, "Дегустація"],
+  ] as const) {
+    const id = crypto.randomUUID();
+    const response = await POST(
+      new Request("http://localhost:3000/api/inquiries", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "http://localhost:3000",
+          "Idempotency-Key": id,
+          "X-Storefront-Locale": "en",
+        },
+        body: JSON.stringify({
+          ...request,
+          kind: "notify",
+          subject: "Notify me",
+          restockLabel: "untrusted",
+          targetId,
+          variantId,
+        }),
+      }),
+    );
+    assert.equal(response.status, 200);
+    const customer = f.rows.get("inquiries/" + id)?.customerId;
+    assert.equal(
+      f.rows.get("customers/" + customer + "/activity/" + id)?.restockLabel,
+      label,
+    );
+  }
 });

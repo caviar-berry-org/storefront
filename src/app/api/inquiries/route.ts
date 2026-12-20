@@ -20,8 +20,9 @@ import type { InquiryInput } from "@/domain/inquiry";
 import {
   freshCaviar,
   managedCatalogEnabled,
-  giftAcceptsInquiry,
+  giftForInquiry,
 } from "@/lib/server/catalog/storefront";
+import { restockProductLabel } from "@/domain/staff-inquiries";
 import { validCatalogId } from "@/domain/managed-catalog";
 import { isVariantAvailable } from "@/domain/catalog";
 import { kyivDate, validateInquiry } from "@/domain/inquiry";
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
       targetId !== "corp" &&
       (targetId !== undefined || managedCatalogEnabled())
     ) {
-      if (!validCatalogId(targetId) || !(await giftAcceptsInquiry(targetId)))
+      if (!validCatalogId(targetId) || !(await giftForInquiry(targetId)))
         return formError(
           t,
           409,
@@ -88,23 +89,25 @@ export async function POST(request: Request) {
         );
     }
     let promo;
+    let restockLabel: string | undefined;
     if (
       kind === "notify" &&
       typeof targetId === "string" &&
       targetId.startsWith("gifts/")
     ) {
       const id = targetId.slice("gifts/".length);
-      if (
-        !validCatalogId(id) ||
-        variantId !== undefined ||
-        !(await giftAcceptsInquiry(id, true))
-      )
+      const gift =
+        validCatalogId(id) && variantId === undefined
+          ? await giftForInquiry(id, true)
+          : undefined;
+      if (!gift)
         return formError(
           t,
           409,
           "GIFT_UNAVAILABLE",
           "inquiry.selectionUnavailable",
         );
+      restockLabel = gift.name.ua;
     } else if (
       kind === "notify" &&
       typeof targetId === "string" &&
@@ -161,6 +164,7 @@ export async function POST(request: Request) {
           "PRODUCT_AVAILABLE",
           "inquiry.restockAvailable",
         );
+      restockLabel = restockProductLabel(product, variant?.id);
     }
     const fields = input.data as unknown as InquiryInput;
     const jar = await cookies();
@@ -190,6 +194,7 @@ export async function POST(request: Request) {
       requestId,
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local",
       attribution ?? undefined,
+      promo?.name ?? restockLabel,
     );
     if (!promo)
       after(async () => {

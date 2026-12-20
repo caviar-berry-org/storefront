@@ -48,6 +48,7 @@ export const staffCopy = {
   sections: {
     overview: "Дашборд",
     orders: "Замовлення",
+    sales: "Продажі",
     products: "Товари",
     caviar: "Ікра",
     giftSets: "Подарункові набори",
@@ -119,6 +120,9 @@ export const staffCopy = {
     back: "До клієнтів",
     profile: "Профіль клієнта",
     history: "Історія взаємодій",
+    openRestock: "Відкрити заявку",
+    historyUnavailable:
+      "Не вдалося завантажити статуси замовлень і деталі старих заявок. Оновіть сторінку.",
     orderDetails: "Деталі замовлення",
     orderBatch: "Партія",
     orderExpiry: "Придатна до",

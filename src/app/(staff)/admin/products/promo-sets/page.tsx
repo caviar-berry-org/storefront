@@ -66,9 +66,17 @@ export default async function PromoSetsPage() {
             </p>
             {!promoEnabled() && <p className={styles.muted}>{copy.gate}</p>}
           </div>
-          <AdminLink href={root + "/campaign"} className={styles.button}>
-            {copy.editCampaign}
-          </AdminLink>
+          <div className={styles.controls}>
+            <AdminLink
+              className={styles.button}
+              href={root + "/campaign/results"}
+            >
+              Результати кампанії
+            </AdminLink>
+            <AdminLink href={root + "/campaign"} className={styles.button}>
+              {copy.editCampaign}
+            </AdminLink>
+          </div>
         </section>
       ) : (
         <StaffNotice message={catalog.errors.unavailable} guidance="retry">

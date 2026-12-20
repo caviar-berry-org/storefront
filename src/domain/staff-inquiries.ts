@@ -1,4 +1,14 @@
 import { isEmail, normalizeInquiryPhone } from "./contact.ts";
+import type { Product } from "./catalog.ts";
+
+export const isInquiryId = (id: string) => /^[a-z0-9-]{36}$/i.test(id);
+
+export function restockProductLabel(product: Product, variantId?: string) {
+  if (!variantId) return product.name;
+  const pack = product.variants.find((variant) => variant.id === variantId);
+  return pack ? `${product.name} · ${pack.weightGrams} г` : undefined;
+}
+
 export const inquiryCategories = [
   "contact",
   "corporate",
