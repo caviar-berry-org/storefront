@@ -29,6 +29,7 @@ export async function saveInquiry(
   requestId: string,
   address: string,
   attribution?: Attribution,
+  restockLabel?: string,
 ) {
   const db = firebaseAdminDatabase();
   const now = Date.now();
@@ -120,6 +121,7 @@ export async function saveInquiry(
       kind,
       occurredAt: now,
       subject: input.subject,
+      ...(kind === "restock" && restockLabel && { restockLabel }),
     });
     if (input.kind !== "notify")
       queueOwnerMail(

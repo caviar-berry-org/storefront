@@ -10,6 +10,7 @@ import {
   type CustomerSummary,
   type CustomerType,
 } from "@/domain/customer-directory";
+import { resolveCustomerHistory } from "./customer-history";
 import { firebaseAdminDatabase } from "./firestore";
 
 function customers() {
@@ -118,8 +119,16 @@ export async function readCustomerDetail(
   const docs = events.docs.slice(0, activityPageSize);
   if (newer) docs.reverse();
   const activity: CustomerActivity[] = docs.map((doc) => {
-    const { kind, occurredAt, subject, totalMinor, orderLines, orderId, demo } =
-      doc.data() as Omit<CustomerActivity, "id">;
+    const {
+      kind,
+      occurredAt,
+      subject,
+      totalMinor,
+      orderLines,
+      orderId,
+      restockLabel,
+      demo,
+    } = doc.data() as Omit<CustomerActivity, "id">;
     return {
       id: doc.id,
       kind,
@@ -128,6 +137,7 @@ export async function readCustomerDetail(
       totalMinor,
       orderLines,
       orderId,
+      restockLabel,
       demo,
     };
   });
@@ -136,7 +146,7 @@ export async function readCustomerDetail(
   const last = activity.at(-1);
   return {
     customer: summary(customer),
-    activity,
+    ...(await resolveCustomerHistory(ref.firestore, id, activity)),
     newer:
       first && (newer ? hasMore : cursor !== null)
         ? ({

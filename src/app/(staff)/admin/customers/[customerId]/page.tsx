@@ -10,6 +10,10 @@ import { CatalogGroup } from "@/components/staff/catalog/catalog-group";
 import { adminPath } from "@/components/staff/navigation";
 import { StaffFact, StaffFacts } from "@/components/staff/staff-facts";
 import { StaffRecord } from "@/components/staff/staff-record";
+import { StatusBadge } from "@/components/staff/status-badge";
+import { ordersCopy } from "@/i18n/orders-staff-uk";
+import type { CustomerActivity } from "@/domain/customer-directory";
+import { isInquiryId } from "@/domain/staff-inquiries";
 import { isOrderId } from "@/domain/orders";
 import { staffCopy } from "@/i18n/staff-uk";
 import {
@@ -30,6 +34,34 @@ const orderTotal = new Intl.NumberFormat("uk-UA", {
 export const metadata: Metadata = {
   title: `${copy.profile} | ${staffCopy.brand}`,
 };
+
+function ActivitySubject({ event }: { event: CustomerActivity }) {
+  const restock = event.kind === "restock" && isInquiryId(event.id);
+  const path = restock
+    ? `inquiries/restock/${event.id}`
+    : event.kind === "order" && isOrderId(event.orderId)
+      ? `orders/${event.orderId}`
+      : null;
+  const label = restock
+    ? event.restockLabel || copy.openRestock
+    : event.subject;
+  if (!label) return null;
+  return (
+    <span>
+      {path ? (
+        <AdminLink
+          href={adminPath(path)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {label}
+        </AdminLink>
+      ) : (
+        label
+      )}
+    </span>
+  );
+}
 
 function historyHref(path: string, cursor: CustomerActivityCursor) {
   const query = new URLSearchParams({
@@ -105,28 +137,23 @@ export default async function CustomerPage({
 
         <section id="customer-history">
           <CatalogGroup title={copy.history} collapsible initiallyOpen>
+            {detail.historyUnavailable && (
+              <p role="alert">{copy.historyUnavailable}</p>
+            )}
             {activity.length ? (
               <ul className={styles.history}>
                 {activity.map((event) => (
                   <li key={event.id}>
                     <div className={styles.eventKind}>
-                      <strong>{copy.kinds[event.kind]}</strong>
-                      {event.subject && (
-                        <span>
-                          {event.kind === "order" &&
-                          isOrderId(event.orderId) ? (
-                            <AdminLink
-                              href={adminPath(`orders/${event.orderId}`)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              {event.subject}
-                            </AdminLink>
-                          ) : (
-                            event.subject
-                          )}
-                        </span>
-                      )}
+                      <div className={styles.badges}>
+                        <strong>{copy.kinds[event.kind]}</strong>
+                        {event.orderStatus && (
+                          <StatusBadge kind="order" value={event.orderStatus}>
+                            {ordersCopy.statuses[event.orderStatus]}
+                          </StatusBadge>
+                        )}
+                      </div>
+                      <ActivitySubject event={event} />
                     </div>
                     <div className={styles.eventMeta}>
                       {event.kind === "order" &&

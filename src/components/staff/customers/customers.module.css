@@ -257,7 +257,7 @@
   font-weight: 650;
 }
 
-.eventKind span {
+.eventKind > span {
   color: var(--muted);
   font-size: 0.84rem;
 }
@@ -291,6 +291,20 @@
 
   .table :is(th, td):nth-child(5) {
     display: none;
+  }
+}
+
+@container (width < 480px) {
+  .history li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .eventMeta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
   }
 }
 
