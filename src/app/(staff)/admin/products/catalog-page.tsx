@@ -1,3 +1,4 @@
+import { InventoryReports } from "@/components/staff/reports/inventory";
 import { StockReminder } from "@/components/staff/catalog/stock-reminder";
 import { FocusedInventory } from "@/components/staff/catalog/focused-inventory";
 import { inquiryInventory } from "@/lib/server/inquiries/inventory";
@@ -183,6 +184,9 @@ export async function ProductsPage({
           />
         ) : (
           <CatalogList key={kind} kind={kind} initial={initial} />
+        )}
+        {kind === "inventory" && !query.product && !query.gift && (
+          <InventoryReports />
         )}
       </>
     );

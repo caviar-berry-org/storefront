@@ -48,6 +48,7 @@ export const staffCopy = {
   sections: {
     overview: "Дашборд",
     orders: "Замовлення",
+    sales: "Продажі",
     products: "Товари",
     caviar: "Ікра",
     giftSets: "Подарункові набори",

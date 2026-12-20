@@ -6,6 +6,8 @@ import {
   summarizePayments,
   type PaymentReportRow,
 } from "@/domain/payment-report";
+import { compareSales, paidSale, type Sale } from "@/domain/sales-comparison";
+import { stockMovements } from "@/domain/stock-speed";
 import { errorLabel, indexRequired } from "./observability";
 import { orderCollection } from "./orders/storage";
 
@@ -21,6 +23,9 @@ const readWindow = unstable_cache(
       .select(
         "payment.paidAt",
         "payment.status",
+        "status",
+        "inventoryState",
+        "inventoryLines",
         "totalMinor",
         "attribution.source",
         "demo",
@@ -31,19 +36,28 @@ const readWindow = unstable_cache(
       .get();
     if (snapshot.size > maxRows) return { error: "limit" } as const;
 
-    const rows: PaymentReportRow[] = snapshot.docs.map((doc) => ({
-      paidAt: doc.get("payment.paidAt"),
-      status: doc.get("payment.status"),
-      totalMinor: doc.get("totalMinor"),
-      source: doc.get("attribution.source"),
-      demo: doc.get("demo"),
-      deliveryRegion: doc.get("delivery.region"),
-      cityRef: doc.get("delivery.cityRef"),
-      lines: doc.get("lines"),
-    }));
+    const rows = snapshot.docs.map(
+      (doc) =>
+        ({
+          paidAt: doc.get("payment.paidAt"),
+          status: doc.get("payment.status"),
+          orderStatus: doc.get("status"),
+          inventoryState: doc.get("inventoryState"),
+          inventoryLines: doc.get("inventoryLines"),
+          totalMinor: doc.get("totalMinor"),
+          source: doc.get("attribution.source"),
+          demo: doc.get("demo"),
+          deliveryRegion: doc.get("delivery.region"),
+          cityRef: doc.get("delivery.cityRef"),
+          lines: doc.get("lines"),
+        }) satisfies Sale & PaymentReportRow & { inventoryLines?: unknown },
+    );
     const summary = summarizePayments(rows, window);
     if (summary.incomplete) return { error: "incomplete" } as const;
+    const paid = rows.filter(paidSale);
     return {
+      sales: compareSales(paid, window),
+      moves: stockMovements(paid),
       deliveryRegions: summary.deliveryRegions,
       legacyCities: summary.legacyCities,
       periods: summary.periods,
@@ -52,7 +66,7 @@ const readWindow = unstable_cache(
     };
   },
   [
-    "staff-payment-report-v3",
+    "staff-payment-report-v4",
     process.env.APP_ENV ?? "",
     process.env.FIREBASE_PROJECT_ID ?? "",
   ],

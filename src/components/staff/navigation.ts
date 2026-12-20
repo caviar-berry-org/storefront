@@ -24,7 +24,14 @@ export const adminNavigation: readonly {
     label: staffCopy.operations,
     sections: [
       { slug: "", name: "overview" },
-      { slug: "orders", name: "orders" },
+      {
+        slug: "orders",
+        name: "orders",
+        children: [
+          { slug: "", name: "orders" },
+          { slug: "sales", name: "sales" },
+        ],
+      },
       {
         slug: "products",
         name: "products",
