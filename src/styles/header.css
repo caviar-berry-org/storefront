@@ -73,7 +73,7 @@ main > section[data-block][id] h2 {
 }
 @media (width > 640px) and (prefers-reduced-motion: no-preference) {
   body:has(.hb) #hdr .header-emblem {
-    animation: 1.4s ease 0.5s both var(--hero-intro-state, running);
+    animation: 0.4s ease backwards var(--hero-intro-state, running);
     animation-name: var(--hero-fade, none);
   }
   #hdr.show-logo .header-emblem,

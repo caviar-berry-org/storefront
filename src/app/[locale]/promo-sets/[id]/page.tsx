@@ -1,7 +1,10 @@
 import { SetPurchase } from "@/components/store/promo/set-purchase";
 import { Winter } from "@/components/store/promo/winter";
 import { notFound } from "next/navigation";
-import { PromoGate } from "@/components/store/promo/promo-gate";
+import {
+  PromoDetailView,
+  PromoGate,
+} from "@/components/store/promo/promo-gate";
 import { layouts, overhead } from "@/content/promo-profiles";
 import { FooterSection } from "@/components/sections/footer";
 import {
@@ -70,6 +73,11 @@ export default async function PromoPage({
         data-winter={campaign.winterDecor || undefined}
       >
         <PageVisit />
+        <PromoDetailView
+          variantId={set.variantId}
+          version={set.version}
+          priceMinor={set.priceMinor}
+        />
         {campaign.winterDecor && (
           <>
             <Winter effect="field" />

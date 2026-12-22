@@ -37,6 +37,8 @@ type GoogleWindow = Window & {
 };
 
 let loading: Promise<Tag | null> | undefined;
+let transportGuarded = false;
+let awaitingFreshView = false;
 let configured = false;
 let analyticsGranted = false;
 let lastView = "";
@@ -163,8 +165,45 @@ function isCurrentPage(pathname: string) {
   );
 }
 
+function blockCollection(input: RequestInfo | URL) {
+  const target = input instanceof Request ? input.url : input;
+  if (typeof target === "string" && !target.includes("/g/collect"))
+    return false;
+  const url = URL.parse(target, location.href);
+  if (
+    url?.pathname !== "/g/collect" ||
+    !/(^|\.)google-analytics\.com$/.test(url.hostname) ||
+    url.searchParams.get("tid") !== measurementId
+  )
+    return false;
+  if (!getCurrentConsent()?.analytics) {
+    awaitingFreshView = true;
+    return true;
+  }
+  // On rapid opt-in the SDK flushes the previous batch before the new page view.
+  if (url.searchParams.get("en") === "page_view") awaitingFreshView = false;
+  return awaitingFreshView;
+}
+
+// The SDK can flush an already queued hit after ga-disable and cookie deletion.
+function guardCollection() {
+  if (transportGuarded) return;
+  const fetch = window.fetch.bind(window);
+  window.fetch = (...args) =>
+    blockCollection(args[0])
+      ? Promise.resolve(new Response(null, { status: 204 }))
+      : fetch(...args);
+  if (navigator.sendBeacon) {
+    const beacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (...args) =>
+      blockCollection(args[0]) || beacon(...args);
+  }
+  transportGuarded = true;
+}
+
 function loadTag(browser: GoogleWindow) {
   if (loading) return loading;
+  guardCollection();
 
   const queue = (browser.dataLayer ??= []);
   const tag = (browser.gtag ??= function () {
@@ -209,6 +248,7 @@ function revoke(browser: GoogleWindow) {
   lastView = "";
   previousPage = "";
   if (analyticsGranted) {
+    awaitingFreshView = true;
     analyticsGranted = false;
     browser.gtag?.("consent", "update", denied);
   }
