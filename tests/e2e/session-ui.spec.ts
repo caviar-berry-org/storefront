@@ -17,7 +17,12 @@ test("the splash plays once per session and the hero intro starts after it or on
   const mobile = (page.viewportSize()?.width ?? 0) <= 640;
   await expect(splash).toBeVisible();
   if (mobile) await expect(emblem).toHaveCSS("animation-name", "none");
-  else await expect(emblem).toHaveCSS("animation-play-state", "paused");
+  else {
+    await expect(emblem).toHaveCSS("animation-play-state", "paused");
+    await expect(emblem).toHaveCSS("animation-delay", "0s");
+    await expect(emblem).toHaveCSS("animation-duration", "0.4s");
+    await expect(emblem).toHaveCSS("animation-fill-mode", "backwards");
+  }
   await expect(title).toHaveCSS("animation-play-state", "paused");
   await page
     .locator(".hb-roe")

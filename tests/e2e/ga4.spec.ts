@@ -272,6 +272,51 @@ test("carries valid campaign fields across storefront navigation before consent"
     ]);
 });
 
+test("withdrawal stops queued GA4 requests without blocking other traffic", async ({
+  page,
+}) => {
+  const hits: string[] = [];
+  await page.route("https://*.google-analytics.com/g/collect?**", (route) => {
+    hits.push(new URL(route.request().url()).searchParams.get("en")!);
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(`${origin}/en/offer#cookies`);
+  const banner = page.locator("#cookie-banner");
+  const settings = page
+    .locator("#cookies")
+    .getByRole("button", { name: "Cookie settings" });
+  const accept = banner.getByRole("button", { name: "Accept", exact: true });
+  await accept.click();
+  await expect.poll(() => events(page, "page_view")).toHaveLength(1);
+  const collector = `https://region1.google-analytics.com/g/collect?tid=${measurementId}`;
+  const flush = (url: string) =>
+    page.evaluate(async (url) => {
+      await fetch(url, { method: "POST", mode: "no-cors" });
+    }, url);
+  await flush(collector + "&en=allowed");
+  await settings.click();
+  const analytics = banner.getByRole("checkbox", { name: "Site analytics" });
+  const save = banner.getByRole("button", { name: "Save choices" });
+  await analytics.uncheck();
+  await save.click();
+  await flush(collector + "&en=late");
+  await page.evaluate(
+    (url) => navigator.sendBeacon(url),
+    collector + "&en=beacon",
+  );
+  await flush(
+    "https://www.google-analytics.com/g/collect?tid=G-OTHER&en=other",
+  );
+  await settings.click();
+  await analytics.check();
+  await save.click();
+  await expect.poll(() => events(page, "page_view")).toHaveLength(2);
+  await flush(collector + "&en=stale");
+  await flush(collector + "&en=page_view");
+  await flush(collector + "&en=renewed");
+  expect(hits).toEqual(["allowed", "other", "page_view", "renewed"]);
+});
+
 test("records only the current product after opt-in and stops after withdrawal", async ({
   page,
 }) => {
@@ -304,6 +349,52 @@ test("records only the current product after opt-in and stops after withdrawal",
 });
 
 for (const locale of ["ua", "en"] as const) {
+  test(`reports the active ${locale} promo detail as one set after consent`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.CAVIAR_GA4_PROMO_SMOKE !== "1",
+      "Requires the local Christmas fixture and production tag smoke.",
+    );
+    const path = `${origin}/${locale}/promo-sets/christmas`;
+    await page.goto(path + "?utm_source=test");
+    const detail = page.locator('article[data-set="christmas"]');
+    await expect(detail).toBeVisible();
+    expect(await commands(page)).toEqual([]);
+    await page
+      .locator("#cookie-banner")
+      .getByRole("button", {
+        name: locale === "ua" ? "Прийняти" : "Accept",
+        exact: true,
+      })
+      .click();
+    await expect
+      .poll(() => events(page, "view_item"))
+      .toEqual([
+        expect.objectContaining({
+          page_location: path,
+          currency: "UAH",
+          value: 4850,
+          items: [
+            {
+              item_id: "promo-christmas",
+              item_name: locale === "ua" ? "Різдвяний" : "Christmas",
+              item_variant: "set",
+              price: 4850,
+              quantity: 1,
+            },
+          ],
+        }),
+      ]);
+    await page
+      .locator("#hdr")
+      .getByRole("button", { name: /Cart|Кошик/ })
+      .click();
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeVisible();
+    expect(await events(page, "view_item")).toHaveLength(1);
+  });
+
   test(`reports the visible ${locale} SKU on the page and in the modal`, async ({
     page,
     context,
