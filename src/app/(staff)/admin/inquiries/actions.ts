@@ -1,9 +1,11 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { completedOrdersTag } from "@/lib/server/dashboard-metrics";
 import { getStaffSession } from "@/lib/server/staff-session";
 import {
   inquiryCategories,
   inquiryStatuses,
+  statusesForInquiry,
   inquirySearch,
   type InquiryCategory,
   type InquiryStatus,
@@ -23,7 +25,8 @@ export async function queryInquiries(
     search.length > 254 ||
     inquirySearch(search) === null ||
     (category === "restock" && search.trim() && !search.includes("@")) ||
-    (status !== "all" && !inquiryStatuses.includes(status as InquiryStatus)) ||
+    (status !== "all" &&
+      !statusesForInquiry(category).includes(status as InquiryStatus)) ||
     (cursor &&
       (!/^[a-z0-9-]{36}$/i.test(cursor.id) ||
         !Number.isSafeInteger(cursor.createdAt) ||
@@ -40,17 +43,22 @@ export async function updateInquiry(
   id: string,
   status: InquiryStatus | "open",
   revision: number,
+  amount?: string,
 ) {
   const staff = await getStaffSession();
   if (!staff) return { error: "unavailable" } as const;
   if (
+    typeof id !== "string" ||
     !/^[a-z0-9-]{36}$/i.test(id) ||
     !Number.isSafeInteger(revision) ||
     (status !== "open" && !inquiryStatuses.includes(status))
   )
     return { error: "invalid" } as const;
   try {
-    const result = await changeInquiry(id, status, revision, staff.uid);
+    const result = await changeInquiry(id, status, revision, staff.uid, amount);
+    if ("error" in result) return result;
+    if ("changedTotal" in result && result.changedTotal)
+      updateTag(completedOrdersTag);
     revalidatePath("/admin", "layout");
     return result;
   } catch {

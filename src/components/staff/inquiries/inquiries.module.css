@@ -82,3 +82,26 @@
   margin: 0;
   font-size: 0.9rem;
 }
+
+.receipt {
+  display: grid;
+  gap: 4px;
+  margin-block-start: 12px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.receipt label {
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.receipt input {
+  max-inline-size: 22rem;
+}
+.receipt p {
+  margin: 8px 0 0;
+  color: var(--ink);
+}
+.receipt a {
+  justify-self: start;
+}

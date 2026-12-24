@@ -1,9 +1,10 @@
 import "server-only";
-import { FieldPath } from "firebase-admin/firestore";
+import { FieldPath, FieldValue } from "firebase-admin/firestore";
 import { cache } from "react";
 import { firebaseAdminDatabase } from "../firestore";
 import {
   inquiryCategory,
+  giftReceiptMinor,
   inquirySearch,
   type InquiryCategory,
   type InquiryCursor,
@@ -29,6 +30,8 @@ export function inquiryRecord(
     variantId: typeof d.variantId === "string" ? d.variantId : null,
     customerId: typeof d.customerId === "string" ? d.customerId : null,
     status: d.status ?? "new",
+    canComplete: d.kind === "gift" && d.targetId !== "corp" && d.test !== true,
+    completedGiftTotalMinor: d.completedGiftTotalMinor,
     createdAt: Number(d.createdAt),
     revision: Number(d.revision ?? 0),
     mail: String(d.mailState ?? "waiting"),
@@ -101,32 +104,56 @@ export async function changeInquiry(
   status: InquiryStatus | "open",
   revision: number,
   actor: string,
+  amount?: string,
 ) {
+  const total = status === "completed" ? giftReceiptMinor(amount) : null;
+  if (status === "completed" && total === null)
+    return { error: "amount" } as const;
   const db = firebaseAdminDatabase();
   const ref = inquiries().doc(id);
   return db.runTransaction(async (tx) => {
     const doc = await tx.get(ref);
     const row = inquiryRecord(doc);
-    if (!row || row.category === "restock")
+    if (
+      !row ||
+      row.category === "restock" ||
+      (status === "completed" && !row.canComplete)
+    )
       return { error: "invalid" } as const;
-    if (status === "open" && row.status !== "new")
-      return { status: row.status, revision: row.revision };
+    const previous = row.completedGiftTotalMinor ?? null;
+    const current = {
+      status: row.status,
+      revision: row.revision,
+      ...(previous !== null && { completedGiftTotalMinor: previous }),
+    };
+    if (status === "open" && row.status !== "new") return current;
     if (status !== "open" && row.revision !== revision)
       return { error: "conflict" } as const;
     const next = status === "open" ? "viewed" : status;
     if (next === "new") return { error: "invalid" } as const;
-    if (row.status === next) return { status: next, revision: row.revision };
+    if (row.status === next && previous === total) return current;
+    const changedTotal = previous !== total;
+    const now = Date.now();
     tx.update(ref, {
       status: next,
+      ...(changedTotal && {
+        completedGiftTotalMinor: total ?? FieldValue.delete(),
+      }),
       revision: row.revision + 1,
-      updatedAt: Date.now(),
+      updatedAt: now,
     });
     tx.create(ref.collection("activity").doc(), {
-      at: Date.now(),
+      at: now,
       actor,
       before: row.status,
       after: next,
+      ...(changedTotal && { beforeMinor: previous, afterMinor: total }),
     });
-    return { status: next, revision: row.revision + 1 };
+    return {
+      status: next,
+      revision: row.revision + 1,
+      ...(changedTotal && { changedTotal: true }),
+      ...(total !== null && { completedGiftTotalMinor: total }),
+    };
   });
 }

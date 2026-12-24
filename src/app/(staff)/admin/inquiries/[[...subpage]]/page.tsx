@@ -2,6 +2,7 @@ import { InquiryCountBadge } from "@/components/staff/inquiries/inquiry-counts";
 import local from "@/components/staff/inquiries/inquiries.module.css";
 import { notFound, redirect } from "next/navigation";
 import { requireStaffSession } from "@/lib/server/staff-session";
+import { managesCatalog } from "@/domain/staff-team";
 import {
   inquiryCategories,
   inquiryInventoryHref,
@@ -28,13 +29,14 @@ export default async function Page({
 }: {
   params: Promise<{ subpage?: string[] }>;
 }) {
-  await requireStaffSession();
+  const staff = await requireStaffSession();
   const { subpage = [] } = await params;
   if (!subpage.length) redirect("/admin/inquiries/contact");
   if (["pending", "customer-requests"].includes(subpage[0] ?? ""))
     redirect("/admin/inquiries/contact");
   const category = subpage[0] as InquiryCategory;
   if (!inquiryCategories.includes(category) || subpage.length > 2) notFound();
+  const canViewInventory = managesCatalog(staff.role);
   if (subpage[1]) {
     const id = subpage[1];
     if (!/^[a-z0-9-]{36}$/i.test(id)) notFound();
@@ -45,6 +47,9 @@ export default async function Page({
       .catch(() => undefined);
     if (result === undefined) return <p role="alert">{c.unavailable}</p>;
     if (!result || result.category !== category) notFound();
+    const inventoryHref = canViewInventory
+      ? inquiryInventoryHref(result)
+      : null;
     const fields = [
       [c.name, result.name],
       [c.contact, result.contact],
@@ -78,7 +83,17 @@ export default async function Page({
           </>
         }
       >
-        {category !== "restock" && <InquiryStatusEditor record={result} />}
+        {category !== "restock" && (
+          <InquiryStatusEditor
+            key={result.id}
+            record={result}
+            inventoryHref={
+              canViewInventory
+                ? (inventoryHref ?? "/admin/products/inventory")
+                : null
+            }
+          />
+        )}
         <dl className={`${catalog.group} ${local.details}`}>
           {fields.map(([label, value]) => (
             <div key={label}>
@@ -88,7 +103,7 @@ export default async function Page({
           ))}
         </dl>
         {/* Jumps to other modules, kept out of the field list and opened beside it. */}
-        {(result.customerId || inquiryInventoryHref(result)) && (
+        {(result.customerId || inventoryHref) && (
           <p className={local.jumps}>
             {result.customerId && (
               <AdminLink
@@ -99,9 +114,9 @@ export default async function Page({
                 {c.customer}
               </AdminLink>
             )}
-            {inquiryInventoryHref(result) && (
+            {inventoryHref && (
               <AdminLink
-                href={inquiryInventoryHref(result)!}
+                href={inventoryHref}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -139,7 +154,12 @@ export default async function Page({
           </AdminLink>
         ))}
       </nav>
-      <InquiryDirectory key={category} category={category} initial={initial} />
+      <InquiryDirectory
+        key={category}
+        category={category}
+        initial={initial}
+        canViewInventory={canViewInventory}
+      />
     </div>
   );
 }

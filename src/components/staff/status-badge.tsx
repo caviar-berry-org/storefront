@@ -23,6 +23,7 @@ const inquiryTones: Record<InquiryStatus, Tone> = {
   viewed: "active",
   working: "active",
   processed: "done",
+  completed: "done",
   cancelled: "closed",
 };
 

@@ -3,31 +3,64 @@ import local from "./inquiries.module.css";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateInquiry } from "@/app/(staff)/admin/inquiries/actions";
-import { inquiryStatuses, type InquiryRecord } from "@/domain/staff-inquiries";
+import {
+  statusesForInquiry,
+  giftReceiptMinor,
+  type InquiryRecord,
+} from "@/domain/staff-inquiries";
 import { inquiriesCopy as c } from "@/i18n/inquiries-staff-uk";
+import { AdminLink } from "../admin-link";
+import { StaffFieldError } from "../staff-feedback";
 import { StaffSelect } from "../staff-select";
 import { StatusBadge } from "../status-badge";
 import s from "../catalog/catalog.module.css";
-export function InquiryStatusEditor({ record }: { record: InquiryRecord }) {
-  const [current, setCurrent] = useState({
-      status: record.status,
-      revision: record.revision,
-    }),
+
+type Saved = Pick<
+  InquiryRecord,
+  "status" | "revision" | "completedGiftTotalMinor"
+>;
+
+function editableAmount(record: Saved) {
+  const minor = record.completedGiftTotalMinor;
+  return minor ? String(minor / 100).replace(".", ",") : "";
+}
+
+export function InquiryStatusEditor({
+  record,
+  inventoryHref,
+}: {
+  record: InquiryRecord;
+  inventoryHref: string | null;
+}) {
+  const [current, setCurrent] = useState<Saved>(record),
     [draft, setDraft] = useState(record.status),
+    [amount, setAmount] = useState(editableAmount(record)),
     [error, setError] = useState(""),
     [pending, start] = useTransition();
   const opened = useRef(false);
   const router = useRouter();
+  const completed = draft === "completed";
+  const total = completed ? giftReceiptMinor(amount) : null;
+  const changed =
+    draft !== current.status ||
+    (completed && total !== current.completedGiftTotalMinor);
+
+  function reset(saved: Saved) {
+    setDraft(saved.status);
+    setAmount(editableAmount(saved));
+    setError("");
+  }
+
   useEffect(() => {
     if (opened.current || record.status !== "new") return;
     opened.current = true;
     start(async () => {
       try {
         const r = await updateInquiry(record.id, "open", record.revision);
-        if ("error" in r) setError(c[r.error ?? "unavailable"]);
+        if ("error" in r) setError(c.viewedFailed);
         else {
           setCurrent(r);
-          setDraft(r.status);
+          reset(r);
           router.refresh();
         }
       } catch {
@@ -40,25 +73,39 @@ export function InquiryStatusEditor({ record }: { record: InquiryRecord }) {
       className={`${s.group} ${local.statusForm}`}
       onSubmit={(e) => {
         e.preventDefault();
+        if (pending || !changed) return;
+        if (completed && total === null) {
+          setError(c.amount);
+          e.currentTarget.querySelector("input")?.focus();
+          return;
+        }
         setError("");
         start(async () => {
           try {
-            const r = await updateInquiry(record.id, draft, current.revision);
-            if ("error" in r) setError(c[r.error ?? "unavailable"]);
-            else {
+            const r = await updateInquiry(
+              record.id,
+              draft,
+              current.revision,
+              completed ? amount : undefined,
+            );
+            if ("error" in r) {
+              if (r.error === "invalid") setError(c.invalidStatus);
+              else if (r.error === "amount" || r.error === "conflict")
+                setError(c[r.error]);
+              else setError(c.saveFailed);
+            } else {
               setCurrent(r);
-              setDraft(r.status);
+              reset(r);
               window.dispatchEvent(new Event("inquiries-updated"));
               router.refresh();
             }
           } catch {
-            setError(c.unavailable);
+            setError(c.saveFailed);
           }
         });
       }}
     >
       <fieldset disabled={pending} className={s.field}>
-        {/* The saved status stays visible while a different one is being picked. */}
         <p className={local.statusCurrent}>
           <span>{c.currentStatus}</span>
           <StatusBadge kind="inquiry" value={current.status}>
@@ -68,9 +115,12 @@ export function InquiryStatusEditor({ record }: { record: InquiryRecord }) {
         <StaffSelect
           label={c.status}
           value={draft}
-          onChange={(e) => setDraft(e.target.value as typeof draft)}
+          onChange={(e) => {
+            setDraft(e.target.value as typeof draft);
+            setError("");
+          }}
         >
-          {inquiryStatuses
+          {statusesForInquiry(record.category, record.canComplete)
             .filter((st) => st !== "new" || current.status === "new")
             .map((st) => (
               <option value={st} key={st}>
@@ -78,18 +128,59 @@ export function InquiryStatusEditor({ record }: { record: InquiryRecord }) {
               </option>
             ))}
         </StaffSelect>
-        {error && <p role="alert">{error}</p>}
+        {completed && (
+          <div className={local.receipt}>
+            <label htmlFor="gift-total">{c.total}</label>
+            <input
+              id="gift-total"
+              inputMode="decimal"
+              autoComplete="off"
+              aria-required="true"
+              aria-invalid={error === c.amount}
+              aria-describedby="gift-total-hint gift-total-error"
+              placeholder={c.totalPlaceholder}
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setError("");
+              }}
+            />
+            <StaffFieldError
+              id="gift-total-error"
+              message={error === c.amount ? error : undefined}
+            />
+            <span id="gift-total-hint">{c.totalHint}</span>
+            <p>
+              <strong>{c.attention}</strong>{" "}
+              {inventoryHref ? c.stockReminder : c.managerReminder}
+            </p>
+            {inventoryHref && (
+              <AdminLink
+                href={inventoryHref}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {c.stockLink}
+              </AdminLink>
+            )}
+          </div>
+        )}
+        {!completed && current.status === "completed" && (
+          <p className={s.muted}>{c.removeReceipt}</p>
+        )}
+        {error && error !== c.amount && (
+          <p className={s.error} role="alert">
+            {error}
+          </p>
+        )}
         <div className={s.controls}>
-          <button
-            className={s.primary}
-            disabled={pending || draft === current.status}
-          >
+          <button className={s.primary} disabled={pending || !changed}>
             {c.save}
           </button>
           <button
             type="button"
             className={s.button}
-            onClick={() => setDraft(current.status)}
+            onClick={() => reset(current)}
           >
             {c.cancel}
           </button>
