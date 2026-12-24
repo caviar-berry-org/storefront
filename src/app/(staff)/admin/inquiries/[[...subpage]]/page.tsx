@@ -107,6 +107,7 @@ export default async function Page({
           <p className={local.jumps}>
             {result.customerId && (
               <AdminLink
+                className={local.jump}
                 href={`/admin/customers/${encodeURIComponent(result.customerId)}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -116,6 +117,7 @@ export default async function Page({
             )}
             {inventoryHref && (
               <AdminLink
+                className={local.jump}
                 href={inventoryHref}
                 target="_blank"
                 rel="noopener noreferrer"

@@ -17,7 +17,6 @@ export const inquiriesCopy = {
   search: "Телефон або email",
   emailSearch: "Email",
   hint: "Повний номер телефону або email",
-  currentStatus: "Поточний статус:",
   status: "Статус",
   total: "Сума замовлення, грн",
   totalPlaceholder: "Введіть суму замовлення",
@@ -31,6 +30,9 @@ export const inquiriesCopy = {
   managerReminder:
     "Передайте адміністратору склад продажу для перевірки залишків ікри. Автоматичного списання товару немає.",
   stockLink: "Перейти до залишків",
+  saving: "Зберігаємо…",
+  receiptSaved: "Сума та статус успішно збережені.",
+  statusSaved: "Статус успішно збережено.",
   saveFailed: "Не вдалося зберегти зміни. Спробуйте ще раз.",
   invalidStatus: "Цей статус недоступний для заявки.",
   removeReceipt: "Після збереження цей чек буде вилучено з підсумків дашборду.",

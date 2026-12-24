@@ -10,9 +10,8 @@ import {
 } from "@/domain/staff-inquiries";
 import { inquiriesCopy as c } from "@/i18n/inquiries-staff-uk";
 import { AdminLink } from "../admin-link";
-import { StaffFieldError } from "../staff-feedback";
+import { StaffFieldError, StaffSpinner } from "../staff-feedback";
 import { StaffSelect } from "../staff-select";
-import { StatusBadge } from "../status-badge";
 import s from "../catalog/catalog.module.css";
 
 type Saved = Pick<
@@ -36,6 +35,7 @@ export function InquiryStatusEditor({
     [draft, setDraft] = useState(record.status),
     [amount, setAmount] = useState(editableAmount(record)),
     [error, setError] = useState(""),
+    [saved, setSaved] = useState(false),
     [pending, start] = useTransition();
   const opened = useRef(false);
   const router = useRouter();
@@ -44,11 +44,20 @@ export function InquiryStatusEditor({
   const changed =
     draft !== current.status ||
     (completed && total !== current.completedGiftTotalMinor);
+  const canReset =
+    draft !== current.status ||
+    (completed && amount !== editableAmount(current));
 
-  function reset(saved: Saved) {
-    setDraft(saved.status);
-    setAmount(editableAmount(saved));
+  function clearFeedback() {
     setError("");
+    setSaved(false);
+  }
+
+  function reset(record: Saved, showSuccess = false) {
+    setDraft(record.status);
+    setAmount(editableAmount(record));
+    setError("");
+    setSaved(showSuccess);
   }
 
   useEffect(() => {
@@ -76,10 +85,12 @@ export function InquiryStatusEditor({
         if (pending || !changed) return;
         if (completed && total === null) {
           setError(c.amount);
-          e.currentTarget.querySelector("input")?.focus();
+          e.currentTarget
+            .querySelector<HTMLInputElement>("#gift-total")
+            ?.focus();
           return;
         }
-        setError("");
+        clearFeedback();
         start(async () => {
           try {
             const r = await updateInquiry(
@@ -95,7 +106,7 @@ export function InquiryStatusEditor({
               else setError(c.saveFailed);
             } else {
               setCurrent(r);
-              reset(r);
+              reset(r, true);
               window.dispatchEvent(new Event("inquiries-updated"));
               router.refresh();
             }
@@ -105,19 +116,13 @@ export function InquiryStatusEditor({
         });
       }}
     >
-      <fieldset disabled={pending} className={s.field}>
-        <p className={local.statusCurrent}>
-          <span>{c.currentStatus}</span>
-          <StatusBadge kind="inquiry" value={current.status}>
-            {c.statuses[current.status]}
-          </StatusBadge>
-        </p>
+      <fieldset disabled={pending} aria-busy={pending} className={s.field}>
         <StaffSelect
           label={c.status}
           value={draft}
           onChange={(e) => {
             setDraft(e.target.value as typeof draft);
-            setError("");
+            clearFeedback();
           }}
         >
           {statusesForInquiry(record.category, record.canComplete)
@@ -142,7 +147,7 @@ export function InquiryStatusEditor({
               value={amount}
               onChange={(e) => {
                 setAmount(e.target.value);
-                setError("");
+                clearFeedback();
               }}
             />
             <StaffFieldError
@@ -150,19 +155,6 @@ export function InquiryStatusEditor({
               message={error === c.amount ? error : undefined}
             />
             <span id="gift-total-hint">{c.totalHint}</span>
-            <p>
-              <strong>{c.attention}</strong>{" "}
-              {inventoryHref ? c.stockReminder : c.managerReminder}
-            </p>
-            {inventoryHref && (
-              <AdminLink
-                href={inventoryHref}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {c.stockLink}
-              </AdminLink>
-            )}
           </div>
         )}
         {!completed && current.status === "completed" && (
@@ -173,19 +165,56 @@ export function InquiryStatusEditor({
             {error}
           </p>
         )}
-        <div className={s.controls}>
-          <button className={s.primary} disabled={pending || !changed}>
-            {c.save}
+        <div className={local.controls}>
+          <button
+            type="submit"
+            className={s.primary}
+            disabled={pending || !changed}
+          >
+            {pending && changed ? (
+              <>
+                <StaffSpinner />
+                {c.saving}
+              </>
+            ) : (
+              c.save
+            )}
           </button>
           <button
             type="button"
             className={s.button}
+            disabled={!canReset}
             onClick={() => reset(current)}
           >
             {c.cancel}
           </button>
         </div>
       </fieldset>
+      {saved && !pending && (
+        <div className={local.confirmation} role="status">
+          <p className={s.status}>
+            {completed ? c.receiptSaved : c.statusSaved}
+          </p>
+          {completed && (
+            <>
+              <p>
+                <strong>{c.attention}</strong>{" "}
+                {inventoryHref ? c.stockReminder : c.managerReminder}
+              </p>
+              {inventoryHref && (
+                <AdminLink
+                  className={local.jump}
+                  href={inventoryHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {c.stockLink}
+                </AdminLink>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </form>
   );
 }
