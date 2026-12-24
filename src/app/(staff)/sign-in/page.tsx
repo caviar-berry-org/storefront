@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SignInPage() {
   if (await getStaffSession()) redirect("/admin");
-  const config = staffSettings()?.web;
+  const settings = staffSettings();
 
   return (
     <main className={styles.signInPage}>
@@ -27,7 +27,10 @@ export default async function SignInPage() {
           </span>
           <h1 id="staff-sign-in-title">{copy.title}</h1>
         </div>
-        <GoogleSignIn config={config} />
+        <GoogleSignIn
+          config={settings?.web}
+          redirectOrigin={settings?.redirectOrigin}
+        />
       </section>
     </main>
   );

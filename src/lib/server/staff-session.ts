@@ -49,6 +49,13 @@ export function staffSettings() {
 
   return {
     origin: url.origin,
+    redirectOrigin:
+      secure &&
+      process.env.FIREBASE_REDIRECT_ORIGIN?.trim() === url.origin &&
+      /^[a-z0-9-]+$/.test(projectId) &&
+      authDomain === `${projectId}.firebaseapp.com`
+        ? url.origin
+        : undefined,
     web: { projectId, apiKey, authDomain },
     cookieName: secure ? "__Host-caviar_session" : "caviar_dev_session",
     cookieOptions: {

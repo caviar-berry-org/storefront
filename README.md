@@ -42,6 +42,15 @@ clone is usable before any credentials exist.
 Environment variables are not listed here on purpose: `.env.example` and
 `.env.production.example` are the registry, and `npm run env:check` is the validator.
 
+## Staff sign-in fallback
+
+For a blocked Google popup, enable same-tab sign-in separately per environment.
+Keep the Firebase web app's original auth domain. Authorize the stable site's hostname in
+Firebase Authentication and add `https://<site-host>/__/auth/handler` to the matching Google
+OAuth web client's redirect URIs. Keep existing URIs. Set the optional redirect origin in
+the environment template to the exact HTTPS site origin (no trailing slash), then deploy.
+Leaving it empty disables the fallback. See [Firebase's proxy guidance](https://firebase.google.com/docs/auth/web/redirect-best-practices#proxy-requests).
+
 ## Layout
 
 ```

@@ -43,6 +43,9 @@ export const staffCopy = {
   signIn: {
     title: "Вхід",
     action: "Увійти через Google",
+    redirect: "Увійти в цій вкладці",
+    blockedWithRedirect:
+      "Браузер заблокував вікно Google. Ви можете продовжити вхід у цій вкладці.",
     denied: "У доступі відмовлено.",
     loadFailed:
       "Не вдалося завантажити вхід через Google. Перевірте з’єднання та чи не блокує розширення браузера скрипти Google.",
