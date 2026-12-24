@@ -175,10 +175,10 @@ test("gift pagination skips interleaved corporate records without losing rows; o
     error: "conflict",
   });
   await m.changeInquiry("1", "processed", 1, "staff");
-  assert.equal(
-    (await m.changeInquiry("1", "open", 0, "staff")).status,
-    "processed",
-  );
+  assert.deepEqual(await m.changeInquiry("1", "open", 0, "staff"), {
+    status: "processed",
+    revision: 2,
+  });
   assert.deepEqual(await m.changeInquiry("1", "new", 2, "staff"), {
     error: "invalid",
   });

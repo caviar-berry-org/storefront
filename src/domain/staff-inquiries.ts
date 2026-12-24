@@ -1,5 +1,16 @@
 import { isEmail, normalizeInquiryPhone } from "./contact.ts";
 import type { Product } from "./catalog.ts";
+import { parseMinor } from "./managed-catalog.ts";
+
+export function giftReceiptMinor(amount: unknown) {
+  if (typeof amount !== "string" || amount.length > 24) return null;
+  const value = amount.trim();
+  return parseMinor(
+    /^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?$/.test(value)
+      ? value.replaceAll(/\s/g, "")
+      : value,
+  );
+}
 
 export const isInquiryId = (id: string) => /^[a-z0-9-]{36}$/i.test(id);
 
@@ -21,9 +32,18 @@ export const inquiryStatuses = [
   "viewed",
   "working",
   "processed",
+  "completed",
   "cancelled",
 ] as const;
 export type InquiryStatus = (typeof inquiryStatuses)[number];
+export function statusesForInquiry(
+  category: InquiryCategory,
+  canComplete = true,
+) {
+  return inquiryStatuses.filter(
+    (status) => status !== "completed" || (category === "gifts" && canComplete),
+  );
+}
 export function inquiryCategory(data: {
   kind?: unknown;
   targetId?: unknown;
@@ -55,6 +75,8 @@ export type InquiryRecord = {
   variantId: string | null;
   customerId: string | null;
   status: InquiryStatus;
+  canComplete: boolean;
+  completedGiftTotalMinor?: number;
   createdAt: number;
   revision: number;
   mail: string;

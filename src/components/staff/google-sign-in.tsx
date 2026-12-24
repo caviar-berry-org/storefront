@@ -1,78 +1,76 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { getApps, initializeApp, type FirebaseOptions } from "firebase/app";
-import {
-  browserPopupRedirectResolver,
-  GoogleAuthProvider,
-  inMemoryPersistence,
-  initializeAuth,
-  signInWithPopup,
-  signOut,
-} from "firebase/auth";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { FirebaseOptions } from "firebase/app";
 import { staffCopy } from "@/i18n/staff-uk";
+import catalog from "./catalog/catalog.module.css";
+import { consumeRedirect, googleSignIn, type SignInMode } from "./google-auth";
 import styles from "./staff.module.css";
 
 const copy = staffCopy.signIn;
 
-export function GoogleSignIn({ config }: { config?: FirebaseOptions }) {
+export function GoogleSignIn({
+  config,
+  redirectOrigin,
+}: {
+  config?: FirebaseOptions;
+  redirectOrigin?: string;
+}) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [denied, setDenied] = useState(false);
+  const [message, setMessage] = useState<keyof typeof copy>();
 
-  async function signIn() {
-    if (pending.current) return;
-    if (!config) {
-      setDenied(true);
-      return;
-    }
-    pending.current = true;
-    setBusy(true);
-    setDenied(false);
-
-    let accepted = false;
-    try {
-      const name = "staff-sign-in";
-      const app =
-        getApps().find((item) => item.name === name) ??
-        initializeApp(config, name);
-      const auth = initializeAuth(app, {
-        persistence: inMemoryPersistence,
-        popupRedirectResolver: browserPopupRedirectResolver,
-      });
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-
-      try {
-        const { user } = await signInWithPopup(auth, provider);
-        const response = await fetch("/api/auth/session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken: await user.getIdToken() }),
-          cache: "no-store",
-        });
-        accepted = response.status === 204;
-        if (!accepted) setDenied(true);
-      } finally {
-        await signOut(auth).catch(() => undefined);
+  const signIn = useCallback(
+    async (mode: SignInMode) => {
+      if (pending.current) return;
+      const canRedirect = redirectOrigin === window.location.origin;
+      if (!config || (mode !== "popup" && !canRedirect)) {
+        setMessage("unavailable");
+        return;
       }
-      if (accepted) window.location.replace("/admin");
-    } catch {
-      accepted = false;
-      setDenied(true);
-    } finally {
-      if (!accepted) {
+      pending.current = true;
+      setBusy(true);
+      setMessage(undefined);
+      const result = await googleSignIn(config, mode);
+      if (result === "accepted") {
+        window.location.replace("/admin");
+        return;
+      }
+      setMessage(
+        result === "blocked" && canRedirect ? "blockedWithRedirect" : result,
+      );
+      pending.current = false;
+      setBusy(false);
+    },
+    [config, redirectOrigin],
+  );
+
+  useEffect(() => {
+    if (redirectOrigin !== window.location.origin) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active && consumeRedirect()) void signIn("return");
+    });
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted && pending.current) {
+        consumeRedirect();
         pending.current = false;
         setBusy(false);
+        setMessage("closed");
       }
     }
-  }
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      active = false;
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [redirectOrigin, signIn]);
 
   return (
     <div className={styles.authAction}>
       <button
         type="button"
-        onClick={signIn}
+        onClick={() => void signIn("popup")}
         disabled={busy}
         aria-busy={busy}
         className={styles.action}
@@ -93,9 +91,19 @@ export function GoogleSignIn({ config }: { config?: FirebaseOptions }) {
         )}
         {copy.action}
       </button>
-      <p role="alert" className={denied ? styles.authError : styles.srOnly}>
-        {denied && copy.denied}
+      <p role="alert" className={message ? styles.authError : styles.srOnly}>
+        {message && copy[message]}
       </p>
+      {message === "blockedWithRedirect" && (
+        <button
+          type="button"
+          className={catalog.button}
+          disabled={busy}
+          onClick={() => void signIn("redirect")}
+        >
+          {copy.redirect}
+        </button>
+      )}
     </div>
   );
 }

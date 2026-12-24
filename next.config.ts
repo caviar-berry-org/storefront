@@ -201,6 +201,14 @@ const config: NextConfig = {
       },
       { source: "/admin/:path*", headers: staffHeaders },
       { source: "/sign-in", headers: staffHeaders },
+      {
+        source: "/__/auth/:helper",
+        headers: [...staffHeaders, { key: "Referrer-Policy", value: "origin" }],
+      },
+      {
+        source: "/__/auth/iframe",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
     ];
   },
 };

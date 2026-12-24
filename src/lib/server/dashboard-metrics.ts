@@ -41,23 +41,40 @@ import { errorLabel, indexRequired } from "./observability";
  */
 const revalidate = 300;
 
+export const completedOrdersTag = "staff-dashboard-completed";
 const completedOrders = unstable_cache(
   async () => {
-    const result = await orderCollection()
-      .where("status", "==", "received")
-      .aggregate({
-        count: AggregateField.count(),
-        total: AggregateField.sum("totalMinor"),
-      })
-      .get();
-    return { ...result.data(), at: Date.now() };
+    const [orders, gifts] = await Promise.all([
+      orderCollection()
+        .where("status", "==", "received")
+        .aggregate({
+          count: AggregateField.count(),
+          total: AggregateField.sum("totalMinor"),
+        })
+        .get(),
+      firebaseAdminDatabase()
+        .collection("inquiries")
+        .where("completedGiftTotalMinor", ">", 0)
+        .aggregate({
+          count: AggregateField.count(),
+          total: AggregateField.sum("completedGiftTotalMinor"),
+        })
+        .get(),
+    ]);
+    const orderTotals = orders.data(),
+      giftTotals = gifts.data();
+    return {
+      count: orderTotals.count + giftTotals.count,
+      total: orderTotals.total + giftTotals.total,
+      at: Date.now(),
+    };
   },
   [
-    "staff-dashboard-completed-v1",
+    "staff-dashboard-completed-v2",
     process.env.APP_ENV ?? "",
     process.env.FIREBASE_PROJECT_ID ?? "",
   ],
-  { revalidate },
+  { revalidate, tags: [completedOrdersTag] },
 );
 
 const completedDiscounts = unstable_cache(

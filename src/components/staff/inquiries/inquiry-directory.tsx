@@ -2,7 +2,7 @@
 import { useRef, useState, useTransition } from "react";
 import { queryInquiries } from "@/app/(staff)/admin/inquiries/actions";
 import {
-  inquiryStatuses,
+  statusesForInquiry,
   inquiryInventoryHref,
   type InquiryCategory,
   type InquiryCursor,
@@ -18,9 +18,11 @@ import { StatusBadge } from "../status-badge";
 export function InquiryDirectory({
   category,
   initial,
+  canViewInventory,
 }: {
   category: InquiryCategory;
   initial: InquiryPage | null;
+  canViewInventory: boolean;
 }) {
   const [page, setPage] = useState(initial),
     [search, setSearch] = useState(""),
@@ -104,7 +106,7 @@ export function InquiryDirectory({
                 onChange={(e) => setStatus(e.target.value)}
               >
                 <option value="all">{c.all}</option>
-                {inquiryStatuses.map((st) => (
+                {statusesForInquiry(category).map((st) => (
                   <option key={st} value={st}>
                     {c.statuses[st]}
                   </option>
@@ -159,7 +161,7 @@ export function InquiryDirectory({
                 </td>
                 <td>{r.contact}</td>
                 <td>
-                  {inquiryInventoryHref(r) ? (
+                  {canViewInventory && inquiryInventoryHref(r) ? (
                     <AdminLink
                       className={s.badge}
                       href={inquiryInventoryHref(r)!}
