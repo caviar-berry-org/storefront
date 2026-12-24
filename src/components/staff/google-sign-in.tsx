@@ -1,7 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { getApps, initializeApp, type FirebaseOptions } from "firebase/app";
+import {
+  FirebaseError,
+  getApps,
+  initializeApp,
+  type FirebaseOptions,
+} from "firebase/app";
 import {
   browserPopupRedirectResolver,
   GoogleAuthProvider,
@@ -15,20 +20,47 @@ import styles from "./staff.module.css";
 
 const copy = staffCopy.signIn;
 
+function scriptFailed(error: unknown) {
+  return (
+    error instanceof FirebaseError &&
+    error.code === "auth/internal-error" &&
+    error.customData instanceof Event &&
+    error.customData.target instanceof HTMLScriptElement
+  );
+}
+
+function signInError(error: unknown) {
+  if (scriptFailed(error)) return copy.loadFailed;
+  if (!(error instanceof FirebaseError)) return copy.unavailable;
+  switch (error.code) {
+    case "auth/popup-blocked":
+      return copy.blocked;
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+      return copy.closed;
+    case "auth/network-request-failed":
+      return copy.network;
+    case "auth/web-storage-unsupported":
+      return copy.storage;
+    default:
+      return copy.unavailable;
+  }
+}
+
 export function GoogleSignIn({ config }: { config?: FirebaseOptions }) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [denied, setDenied] = useState(false);
+  const [message, setMessage] = useState("");
 
   async function signIn() {
     if (pending.current) return;
     if (!config) {
-      setDenied(true);
+      setMessage(copy.unavailable);
       return;
     }
     pending.current = true;
     setBusy(true);
-    setDenied(false);
+    setMessage("");
 
     let accepted = false;
     try {
@@ -44,7 +76,13 @@ export function GoogleSignIn({ config }: { config?: FirebaseOptions }) {
       provider.setCustomParameters({ prompt: "select_account" });
 
       try {
-        const { user } = await signInWithPopup(auth, provider);
+        const { user } = await signInWithPopup(auth, provider).catch(
+          (error: unknown) => {
+            if (!scriptFailed(error) || !navigator.userActivation?.isActive)
+              throw error;
+            return signInWithPopup(auth, provider);
+          },
+        );
         const response = await fetch("/api/auth/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -52,14 +90,15 @@ export function GoogleSignIn({ config }: { config?: FirebaseOptions }) {
           cache: "no-store",
         });
         accepted = response.status === 204;
-        if (!accepted) setDenied(true);
+        if (!accepted)
+          setMessage(response.status === 403 ? copy.denied : copy.unavailable);
       } finally {
         await signOut(auth).catch(() => undefined);
       }
       if (accepted) window.location.replace("/admin");
-    } catch {
+    } catch (error) {
       accepted = false;
-      setDenied(true);
+      setMessage(signInError(error));
     } finally {
       if (!accepted) {
         pending.current = false;
@@ -93,8 +132,8 @@ export function GoogleSignIn({ config }: { config?: FirebaseOptions }) {
         )}
         {copy.action}
       </button>
-      <p role="alert" className={denied ? styles.authError : styles.srOnly}>
-        {denied && copy.denied}
+      <p role="alert" className={message ? styles.authError : styles.srOnly}>
+        {message}
       </p>
     </div>
   );
