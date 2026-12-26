@@ -65,6 +65,9 @@ test("New Year prices, contents, stock thresholds and reviewed Merchant photos a
   }
   assert.equal(feed.match(/Перламутрова ложечка/g)?.length, 1);
   assert.equal(feed.match(/Новорічна листівка/g)?.length, 3);
+  assert.equal(feed.match(/Святкова подарункова упаковка/g)?.length, 3);
+  assert.equal(feed.split(christmasCampaign.ready.ua).length - 1, 1);
+  assert.equal(views[3]!.hasPackaging, false);
   for (const [i, view] of views.slice(0, 3).entries()) {
     const en = projectPromoSet(newYearSets[i]!, products, "en")!;
     assert.equal(view.version, en.version);
@@ -98,6 +101,32 @@ test("New Year prices, contents, stock thresholds and reviewed Merchant photos a
     }
     assert.ok(feed.includes((view.priceMinor / 100).toFixed(2) + " UAH"));
   }
+});
+
+test("packaging follows bilingual extras when a set is copied or edited", () => {
+  const row = structuredClone(newYearSets[0]!);
+  row.id = "spring-selection";
+  const card = { ua: "Вітальна листівка", en: "Greeting card" };
+  const spoon = { ua: "Ложечка в упаковці", en: "Individually wrapped spoon" };
+  const check = (expected: boolean) => {
+    for (const locale of ["ua", "en"] as const) {
+      const set = projectPromoSet(row, products, locale)!;
+      assert.equal(set.hasPackaging, expected);
+      assert.deepEqual(
+        set.extras,
+        row.data.extras!.map((e) => e[locale]),
+      );
+      assert.ok(matchesPromoVersion(row, set.version));
+    }
+  };
+  row.data.extras = [card, spoon];
+  check(false);
+  row.data.extras.unshift({ ua: "Святкове ПАКУВАННЯ", en: "Festive wrap" });
+  check(true);
+  row.data.extras = [spoon, { ua: "Святковий бокс", en: "Gift box" }];
+  check(true);
+  row.data.extras.pop();
+  check(false);
 });
 
 test("automatic photos support repeated jars and never reuse mismatched feed images", () => {

@@ -34,6 +34,64 @@ test("a short desktop fits the garland and both rows of actions", async ({
     .toBe(true);
 });
 
+test("set thumbnails fit the first screen independently of the description", async ({
+  page,
+}, testInfo) => {
+  test.skip(!preview || testInfo.project.name !== "desktop", "Seasonal layout");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [width, height] of [
+    [1496, 816],
+    [834, 600],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const bottoms = [];
+    for (const { id } of newYearSets) {
+      await page.goto("/ua/promo-sets/" + id);
+      const gallery = page.locator("article [role=region]");
+      await expect(gallery.locator("[aria-busy=false]")).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const bottom = () =>
+        gallery
+          .locator("[aria-pressed]")
+          .last()
+          .evaluate((el) => el.getBoundingClientRect().bottom);
+      const initial = await bottom();
+      expect(initial, id).toBeLessThanOrEqual(height - 4);
+      bottoms.push(initial);
+      await gallery.locator("[aria-pressed]").last().click();
+      await expect(gallery.locator("[aria-busy=false]")).toBeVisible();
+      expect(await bottom()).toBeCloseTo(initial, 0);
+    }
+    expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1);
+  }
+});
+
+test("a landscape phone keeps the full gallery width with natural scrolling", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    !preview || testInfo.project.name !== "mobile",
+    "Seasonal mobile layout",
+  );
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/ua/promo-sets/big-boss-new-year");
+  const gallery = page.locator("article [role=region]");
+  const photo = gallery.locator("button[aria-haspopup=dialog]");
+  await expect(photo).toBeEnabled();
+  const contact = page.locator(".floating-contact");
+  await expect(contact).toBeHidden();
+  expect((await photo.boundingBox())!.width).toBeCloseTo(
+    (await gallery.boundingBox())!.width,
+    0,
+  );
+  const last = gallery.locator("[aria-pressed]").last();
+  await last.tap();
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+  await expect(gallery.locator("[aria-busy=false]")).toBeVisible();
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await expect(contact).toBeVisible();
+});
+
 test("fullscreen keeps the Premium crop and lid pivots aligned with the jars", async ({
   page,
 }) => {
@@ -408,7 +466,7 @@ for (const locale of ["ua", "en"] as const) {
         thumbs.last().evaluate((el) => el.getBoundingClientRect().bottom);
       const strip = await stripBottom();
       const width = page.viewportSize()?.width ?? 0;
-      if (width > 760 && width <= 1240) {
+      if (width > 760) {
         const gap = await thumbs
           .first()
           .evaluate(
@@ -419,12 +477,7 @@ for (const locale of ["ua", "en"] as const) {
                 .firstElementChild!.getBoundingClientRect().bottom,
           );
         expect(gap).toBeGreaterThanOrEqual(11);
-        expect(gap).toBeLessThanOrEqual(21);
-      } else if (width > 1240) {
-        const bottom = await toggle.evaluate(
-          (el) => el.getBoundingClientRect().bottom,
-        );
-        expect(Math.abs(strip - bottom)).toBeLessThanOrEqual(1);
+        expect(gap).toBeLessThanOrEqual(width > 1240 ? 24 : 20);
       }
       await expect(article.locator("h1")).toHaveText(
         locale === "ua"
@@ -436,6 +489,7 @@ for (const locale of ["ua", "en"] as const) {
         "font-style",
         "italic",
       );
+      await expect(article).not.toContainText(christmasCampaign.ready[locale]);
       for (const extra of newYearSets[0]!.data.extras!)
         await expect(
           article.getByText(extra[locale], { exact: true }),
@@ -525,6 +579,7 @@ test("the mobile sold-out action stays below the campaign dates", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/ua/promo-sets/good-company");
   const article = page.locator("article[data-set]");
+  await expect(article).toContainText(christmasCampaign.ready.ua);
   const notify = article.getByRole("button", {
     name: "Повідомити про наявність",
   });

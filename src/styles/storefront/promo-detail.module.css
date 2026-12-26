@@ -328,13 +328,17 @@
     font-size: clamp(12px, 3.9vw, 17px);
   }
 }
+@media (max-width: 640px), (max-width: 1000px) and (max-height: 500px) {
+  .page ~ :global(.floating-contact) {
+    display: none;
+  }
+}
 @media (max-width: 640px) {
   .page {
     z-index: 3;
     padding-top: calc(var(--detail-header-clearance) + 9px);
     padding-bottom: 32px;
   }
-  .page ~ :global(.floating-contact),
   .page ~ :global(.cookie-launcher) {
     display: none;
   }
