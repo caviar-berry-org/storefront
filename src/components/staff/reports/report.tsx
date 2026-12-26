@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import type { ReportError, Result } from "@/lib/server/reports/query";
 import { ChartMask, ChartEntrance } from "../chart-reveal";
 import { StaffBusy, StaffNotice } from "../staff-feedback";
+import { StaffIcon } from "../staff-icon";
 import { StaffHelp } from "../staff-help";
 import { useChartHeight } from "../use-chart-height";
 import a from "../dashboard-analytics.module.css";
@@ -22,6 +23,7 @@ export const timestamp = new Intl.DateTimeFormat("uk-UA", {
   dateStyle: "short",
   timeStyle: "short",
 });
+export type ReportFooter = (label?: string, at?: number) => ReactNode;
 export function Report<T extends object>({
   title,
   help,
@@ -33,7 +35,7 @@ export function Report<T extends object>({
   title: string;
   help: string;
   load: () => Promise<Result<T>>;
-  children: (data: T) => ReactNode;
+  children: (data: T, footer: ReportFooter) => ReactNode;
 }) {
   const [result, setResult] = useState<Result<T>>();
   const [pending, setPending] = useState(false);
@@ -69,19 +71,29 @@ export function Report<T extends object>({
           </StaffNotice>
         ) : (
           <ChartEntrance>
-            {children(result.data)}
-            <div className={a.toolbar}>
-              <small>
-                {updatedLabel} {timestamp.format(result.at)} · Київ
-              </small>
-              <button
-                type="button"
-                className={s.action}
-                onClick={() => setResult(undefined)}
-              >
-                Згорнути
-              </button>
-            </div>
+            {children(result.data, (label = updatedLabel, at = result.at) => (
+              <div className={a.toolbar}>
+                {label && (
+                  <small>
+                    {label} {timestamp.format(at)} · Київ
+                  </small>
+                )}
+                <button
+                  type="button"
+                  title="Згорнути"
+                  aria-label={"Згорнути · " + title}
+                  className={a.more}
+                  onClick={() => {
+                    setResult(undefined);
+                    requestAnimationFrame(() =>
+                      ref.current?.querySelector("button")?.focus(),
+                    );
+                  }}
+                >
+                  <StaffIcon name="fold" />
+                </button>
+              </div>
+            ))}
           </ChartEntrance>
         )}
       </div>
@@ -122,5 +134,5 @@ export const num = new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 1 });
 export const money = (minor: number) =>
   new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 2 }).format(
     minor / 100,
-  ) + " грн";
+  ) + " грн";
 export const signed = (v: number) => (v > 0 ? "+" : "");

@@ -7,7 +7,7 @@ import {
   matchesProfile,
   promoServingPhotoWidths,
 } from "@/content/promo-profiles";
-import { setComponentStock } from "@/domain/catalog";
+import { findVariant, setComponentStock } from "@/domain/catalog";
 import { kyivDate } from "@/domain/inquiry";
 import {
   catalogPageSize,
@@ -19,6 +19,8 @@ import {
 import {
   projectPromoSet,
   promoCapacity,
+  promoVersion,
+  promoVersionLimit,
   type PromoSetRecord,
 } from "@/domain/promo-sets";
 import { formatMoney } from "@/lib/format-money";
@@ -190,6 +192,7 @@ export async function readPromoEditorInventory() {
       productId: doc.id,
       name: view.name,
       weight: pack.weightGrams,
+      priceMinor: pack.priceMinor,
       available: row.published ? setComponentStock(pack) : 0,
     }));
   });
@@ -314,6 +317,15 @@ function validatePublication(
   if (!data.items.length) throw new CatalogFieldError("itemCount");
   if (!data.gallery.length) throw new CatalogFieldError("photoCount");
   const view = projectPromoSet(record, products, "ua");
+  if (!view && data.extras?.length) {
+    const packs = data.items.map((item) => ({
+      ...item,
+      weightGrams:
+        findVariant(products, item.variantId)?.variant.weightGrams ?? 0,
+    }));
+    if (promoVersion(data, packs).length > promoVersionLimit)
+      throw new CatalogFieldError("extraCount");
+  }
   if (!view || !matchesProfile(view) || (data.profileId && !view.profileId))
     throw new CatalogFieldError("profileId");
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { hasProfilePhoto } from "@/content/promo-profiles";
 import {
   promoItemLimit,
   type PromoInventoryPack,
@@ -11,6 +12,7 @@ import { StaffSelect } from "../staff-select";
 import { StaffFieldError } from "../staff-feedback";
 import { CatalogGroup } from "./catalog-group";
 import { CatalogText } from "./catalog-text";
+import { PromoPreview } from "./promo-preview";
 import { PromoStock } from "./promo-stock";
 import type { FieldError } from "./promo-copy-fields";
 import styles from "./catalog.module.css";
@@ -76,6 +78,7 @@ export function PromoComposition({
                       )}
                     >
                       {pack.name} · {pack.weight} г
+                      {!hasProfilePhoto(pack.id) && " · потрібне власне фото"}
                     </option>
                   ))}
                 </StaffSelect>
@@ -146,6 +149,7 @@ export function PromoComposition({
           {copy.addPack}
         </button>
       </div>
+      <PromoPreview items={items} />
       <PromoStock
         items={items.filter((item) => item.variantId)}
         packs={packs}

@@ -5,6 +5,7 @@ import { caviarBrand, productVariantListing } from "./product-listing.ts";
 import { bundledCatalogSource } from "./bundled-catalog-source.ts";
 import {
   matchesProfile,
+  reviewedProfile,
   promoServingPhotos,
 } from "../content/promo-profiles.ts";
 import type { PromoCampaign } from "../domain/promo-campaign.ts";
@@ -173,8 +174,9 @@ ${items.join("\n")}
 }
 
 function setItem(origin: string, set: PromoSetView, campaign: PromoCampaign) {
-  if (!set.profileId || !matchesProfile(set)) return [];
-  const base = "/assets/img/merchant-sets/" + set.profileId;
+  const profile = reviewedProfile(set);
+  if (!profile || !matchesProfile(set)) return [];
+  const base = "/assets/img/merchant-sets/" + profile;
   const image = new URL(base + "-profile.webp", origin).href;
   const photos = set.gallery.flatMap(({ key, src }) => {
     if (src) return [];
@@ -214,7 +216,7 @@ function setItem(origin: string, set: PromoSetView, campaign: PromoCampaign) {
   }
   const description = [
     ...Array.from(contents, ([name, packs]) => name + " — " + packs.join(", ")),
-    set.gift,
+    ...set.extras,
     campaign.ready.ua,
   ]
     .filter((text): text is string => Boolean(text?.trim()))

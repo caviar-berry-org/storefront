@@ -1,7 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import sharp from "sharp";
-import { layouts } from "../src/content/promo-profiles.ts";
+import { newYearSets } from "../src/content/new-year-sets.ts";
+import { layouts, reviewedProfile } from "../src/content/promo-profiles.ts";
 
 const port = Number(process.argv[2] ?? 3187);
 const origin = new URL("http://127.0.0.1:" + port);
@@ -20,7 +21,10 @@ try {
       : route.abort(),
   );
   const files = new Map<string, Buffer>();
-  for (const [id, positions] of Object.entries(layouts)) {
+  for (const { id, data } of newYearSets) {
+    const key = reviewedProfile({ ...data, profileId: data.profileId ?? id });
+    if (!key) throw new Error("No reviewed composition for " + id);
+    const positions = layouts[key]!;
     const url = new URL("/ua/promo-sets/" + id, origin);
     for (const side of ["profile", "top"] as const) {
       const response = await page.goto(url.href);
@@ -69,7 +73,7 @@ try {
         throw new Error("Unexpected composition " + id);
       const png = await page.screenshot();
       const file = await sharp(png).webp({ lossless: true }).toBuffer();
-      files.set(id + "-" + side + ".webp", file);
+      files.set(key + "-" + side + ".webp", file);
       console.log(id, side, packs.length, file.length);
     }
   }

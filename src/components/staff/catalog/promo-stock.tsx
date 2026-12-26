@@ -4,6 +4,7 @@ import {
   type PromoSetData,
 } from "@/domain/promo-sets";
 import { promoStaffCopy as copy } from "@/i18n/promo-staff-uk";
+import { formatMoney } from "@/lib/format-money";
 import { AdminLink } from "../admin-link";
 import { StaffHelp } from "../staff-help";
 import { StaffNotice } from "../staff-feedback";
@@ -17,6 +18,11 @@ export function PromoStock({
   packs: PromoInventoryPack[];
 }) {
   const byId = new Map(packs.map((pack) => [pack.id, pack]));
+  const total = items.reduce(
+    (sum, item) =>
+      sum + (byId.get(item.variantId)?.priceMinor ?? NaN) * item.quantity,
+    0,
+  );
   const ready = promoCapacity(
     items,
     new Map(packs.map(({ id, available }) => [id, available])),
@@ -37,6 +43,11 @@ export function PromoStock({
         </strong>
         <StaffHelp label={copy.buildable} text={copy.buildableHelp} />
       </div>
+      {total > 0 && Number.isSafeInteger(total) && (
+        <p>
+          {copy.packTotal} · {formatMoney(total, "ua")}
+        </p>
+      )}
       <p className={styles.muted}>{copy.stockNote}</p>
       {shortages.length > 0 && (
         <StaffNotice message={copy.shortage}>

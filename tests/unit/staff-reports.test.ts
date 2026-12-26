@@ -316,6 +316,24 @@ test(
           stock: { [jar.variantId]: pack.stock },
         },
       }),
+      ...(
+        [
+          ["previous", { archived: true, everPublished: true }],
+          ["legacy", { everPublished: true }],
+          ["draft", { everPublished: false }],
+          ["other", { archived: true, everPublished: true }],
+        ] as const
+      ).map(([id, flags]) =>
+        db.doc("catalog/main/promoSets/" + id).set({
+          published: false,
+          ...flags,
+          rank: 2,
+          data: {
+            name: { ua: "Попередній" },
+            campaignId: id === "other" ? "other" : promo.id,
+          },
+        }),
+      ),
       db.doc("catalog/main/promoSets/winter").set({
         published: true,
         rank: 1,
@@ -362,6 +380,70 @@ test(
     assert.equal(stock.data.packs[0]?.stock.reserved, 2);
     assert.equal(stock.data.moves[0]?.sets, 6);
     assert.equal(campaign.data.full.amount, 390000);
+    assert.deepEqual(campaign.data.full.rows.map((r) => r.id).sort(), [
+      "legacy",
+      "previous",
+      "winter",
+    ]);
+    assert.deepEqual(
+      campaign.data.recent?.rows
+        .filter((r) => r.archived)
+        .map((r) => r.id)
+        .sort(),
+      ["legacy", "previous"],
+    );
+    assert.equal(
+      campaign.data.full.rows.find((r) => r.id === "previous")?.units,
+      0,
+    );
     assert.equal(sales.data.now.total, 460000);
   },
 );
+
+test("campaign counts legacy and multi-extra orders under the same offer and rejects invalid extras", () => {
+  const campaign = { id: "season", startsOn: "2026-12-06", endsOn: today };
+  const report = (extras: unknown[]) =>
+    campaignResults(
+      campaign,
+      today,
+      [{ id: set.productId, name: "Оновлений" }],
+      [
+        set.version,
+        JSON.stringify(["season", [[jar.variantId, 3, 100]], ...extras]),
+      ].map((version) => ({
+        ...sale,
+        createdAt: end - 1,
+        lines: [{ ...set, version }],
+      })),
+    );
+  const pair = ["Листівка", "Card"];
+  for (const extras of [
+    [pair, pair],
+    [pair, pair, pair],
+  ]) {
+    const result = report(extras);
+    assert.equal(result?.full.count, 2);
+    assert.equal(result?.full.rows[0]?.versions, 2);
+    assert.equal(result?.full.amount, 780000);
+  }
+  assert.equal(report([pair, null]), null);
+  assert.equal(report([pair, pair, [""]]), null);
+});
+
+test("stock coverage ranks longest first beyond 30 days without mixing in missing estimates", () => {
+  const packs = [43, 0, 142, 55].map((quantity, i) => ({
+    ...pack,
+    id: String(i),
+    stock: { quantity, reserved: 0, batches: [] },
+  }));
+  const moves = packs.map((p) => ({
+    sku: p.id,
+    day: days.at(-1)!,
+    loose: 7,
+    sets: 0,
+  }));
+  assert.deepEqual(
+    speedRows({ packs, moves, days }, 7).map((r) => r.cover),
+    [142, 55, 43, null],
+  );
+});

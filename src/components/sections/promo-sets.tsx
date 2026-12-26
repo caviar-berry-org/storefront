@@ -50,7 +50,51 @@ export function SetMeasure({ set, locale }: SetProps) {
     </div>
   );
 }
-export function SetContents({ set, locale }: SetProps) {
+function SetExtras({ set, locale, detail }: SetProps & { detail?: boolean }) {
+  const t = getTranslator(locale);
+  if (!set.extras.length) return null;
+  if (detail)
+    return (
+      <ul className={s.extraList}>
+        {set.extras.map((extra, i) => (
+          <li key={i}>{extra}</li>
+        ))}
+      </ul>
+    );
+  const featured =
+    set.featuredExtra === undefined ? undefined : set.extras[set.featuredExtra];
+  const more = set.extras.length > (featured ? 1 : 0);
+  return (
+    <div className={s.gift}>
+      {more && (
+        <a
+          className={s.extraLink}
+          href={localizedPath(locale, "/promo-sets/" + set.id)}
+          aria-label={t("promoSet.contents", { name: set.name })}
+        >
+          <svg
+            width="23"
+            height="12"
+            viewBox="0 0 23 12"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <circle cx="3" cy="6" r="1.35" />
+            <path opacity=".7" d="M11.5 2.7 14.3 6l-2.8 3.3L8.7 6z" />
+            <circle cx="20" cy="6" r="1.35" opacity=".38" />
+          </svg>
+        </a>
+      )}
+      {featured && <span>{featured}</span>}
+    </div>
+  );
+}
+
+export function SetContents({
+  set,
+  locale,
+  detail,
+}: SetProps & { detail?: boolean }) {
   const t = getTranslator(locale);
   return (
     <PromoContents>
@@ -82,7 +126,7 @@ export function SetContents({ set, locale }: SetProps) {
           </span>
         </a>
       ))}
-      {set.gift && <p className={s.gift}>{set.gift}</p>}
+      <SetExtras set={set} locale={locale} detail={detail} />
     </PromoContents>
   );
 }
@@ -175,6 +219,7 @@ function PromoCard({
             </a>
           </h3>
           <SetMeasure set={set} locale={locale} />
+          {set.slogan && <p className={s.slogan}>{set.slogan}</p>}
           <SetContents set={set} locale={locale} />
           <SetPrices set={set} locale={locale} />
           {!set.stockQuantity && (

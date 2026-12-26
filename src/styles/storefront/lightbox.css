@@ -25,7 +25,7 @@ dialog.photo-lightbox .panel {
   cursor: zoom-in;
   touch-action: none;
 }
-.zoom-stage img {
+.zoom-stage > .photo-stack img {
   max-width: min(92vw, 1400px);
   max-height: calc(100svh - 140px);
   width: auto;
@@ -134,7 +134,7 @@ dialog.photo-lightbox .panel {
   .zoom-stage .photo-stack {
     width: 100%;
   }
-  .zoom-stage img {
+  .zoom-stage > .photo-stack img {
     width: 100%;
     max-width: 100%;
     max-height: calc(100svh - 160px);

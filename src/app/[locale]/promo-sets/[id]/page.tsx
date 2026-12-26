@@ -5,7 +5,7 @@ import {
   PromoDetailView,
   PromoGate,
 } from "@/components/store/promo/promo-gate";
-import { layouts, overhead } from "@/content/promo-profiles";
+import { promoPositions } from "@/content/promo-profiles";
 import { FooterSection } from "@/components/sections/footer";
 import {
   SetBadge,
@@ -64,6 +64,7 @@ export default async function PromoPage({
   const detail = await promoDetail(locale, id);
   if (!detail) notFound();
   const { campaign, set, others, initial } = detail;
+  const positions = promoPositions(set);
   const t = getTranslator(locale);
   return (
     <>
@@ -104,8 +105,8 @@ export default async function PromoPage({
             data={{
               photos: set.gallery,
               ids: set.items.map((item) => item.variantId),
-              profile: set.profileId ? (layouts[set.profileId] ?? []) : [],
-              top: set.profileId ? (overhead[set.profileId] ?? []) : [],
+              profile: positions?.profile ?? [],
+              top: positions?.top ?? [],
             }}
             badge={<SetBadge detail set={set} locale={locale} />}
             soldOut={!set.stockQuantity}
@@ -114,10 +115,11 @@ export default async function PromoPage({
             <div className={d.summary}>
               <h1>{t("promoSet.title", { name: set.name })}</h1>
               <SetMeasure set={set} locale={locale} />
+              {set.slogan && <p className={s.slogan}>{set.slogan}</p>}
               {campaign.ready[locale] && (
                 <p className={s.ready}>{campaign.ready[locale]}</p>
               )}
-              <SetContents set={set} locale={locale} />
+              <SetContents set={set} locale={locale} detail />
               <SetPrices set={set} locale={locale} endsOn={campaign.endsOn} />
               {set.stockQuantity ? (
                 <SetPurchase

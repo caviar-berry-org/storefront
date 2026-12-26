@@ -1,9 +1,38 @@
 import { chooseBranch, mockDelivery } from "./delivery-fixture";
 import { isolateRequestBudget } from "./client-identity";
 import { expect, test, type Locator } from "@playwright/test";
+import { christmasCampaign } from "../../src/content/christmas-sets";
+import { campaignActive } from "../../src/domain/promo-sets";
 
 test.beforeEach(async ({ page }) => {
   await isolateRequestBudget(page);
+});
+
+test("fullscreen Premium 50 g leaves the background outside its jar untouched", async ({
+  page,
+}) => {
+  test.skip(
+    process.env.PROMO_SETS_ENABLED !== "true" ||
+      !campaignActive(christmasCampaign, new Date()),
+    "Requires the isolated seasonal catalogue",
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/ua/promo-sets/new-year-antistress");
+  await page.locator("main article button[aria-haspopup=dialog]").click();
+  const jar = page.locator(
+    '.zoom-stage [aria-busy=false] [data-pack="premium-50"]',
+  );
+  await expect(jar).toBeVisible();
+  const clip = await jar.evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x: x - width * 0.2, y, width: width * 0.14, height: height * 0.7 };
+  });
+  const outside = await page.screenshot({ clip, animations: "disabled" });
+  await jar.evaluate((el) => {
+    el.style.visibility = "hidden";
+  });
+  const background = await page.screenshot({ clip, animations: "disabled" });
+  expect(outside.equals(background)).toBe(true);
 });
 
 async function expectPanelFits(panel: Locator) {

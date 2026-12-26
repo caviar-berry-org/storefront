@@ -1,4 +1,9 @@
-import { orderLineLabel, type Order, type OrderPack } from "@/domain/orders";
+import {
+  orderExtras,
+  orderLineLabel,
+  type Order,
+  type OrderPack,
+} from "@/domain/orders";
 import { validCatalogId } from "@/domain/managed-catalog";
 import { ordersCopy as copy } from "@/i18n/orders-staff-uk";
 import { formatMoney } from "@/lib/format-money";
@@ -83,7 +88,9 @@ export function OrderItems({
                         <strong>× {item.quantity}</strong>
                       </li>
                     ))}
-                    {line.gift && <li>{line.gift}</li>}
+                    {orderExtras(line).map((extra, index) => (
+                      <li key={index}>{extra}</li>
+                    ))}
                   </ul>
                 </div>
               )}

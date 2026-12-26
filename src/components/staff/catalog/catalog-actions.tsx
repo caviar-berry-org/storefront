@@ -94,6 +94,17 @@ export function CatalogActions({
             <StaffIcon name="content" />
           </AdminLink>
         </ActionHint>
+        {kind === "promo-sets" && (
+          <ActionHint label={promo.duplicate}>
+            <AdminLink
+              className={styles.iconAction}
+              aria-label={promo.duplicate + " · " + title}
+              href={`/admin/products/promo-sets/new?copy=${record.id}${archived ? "&from=archive" : ""}`}
+            >
+              <StaffIcon name="copy" />
+            </AdminLink>
+          </ActionHint>
+        )}
         <ActionHint label={record.published ? copy.hide : restoreLabel}>
           <button
             type="button"

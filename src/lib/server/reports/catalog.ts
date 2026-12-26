@@ -71,11 +71,14 @@ export async function promoRows() {
     .select(
       "data.name.ua",
       "data.campaignId",
+      "data.manualOutOfStock",
       "data.gift",
+      "data.extras",
       "data.items",
       "rank",
       "published",
       "archived",
+      "everPublished",
     )
     .get();
   if (snapshot.size > 50) return null;

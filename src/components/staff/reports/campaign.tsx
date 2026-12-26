@@ -4,6 +4,7 @@ import { loadCampaign } from "@/app/(staff)/admin/report-actions";
 import type { campaignResults } from "@/domain/campaign-results";
 import { Report, Switch, money, dateLabel } from "./report";
 import { AnalyticsList } from "../analytics-list";
+import { StatusBadge } from "../status-badge";
 import { MetricStrips } from "../metric-strips";
 import a from "../dashboard-analytics.module.css";
 import s from "./reports.module.css";
@@ -41,9 +42,14 @@ function Results({
       <div className={a.toolbar}>
         <div>
           <strong className={a.figure}>{money(p.amount)}</strong>
-          <span>
-            Наборів · {p.units}　Оплачених замовлень · {p.count}
-          </span>
+          <div className={s.totals}>
+            <span>
+              Наборів <b>{p.units}</b>
+            </span>
+            <span>
+              Оплачених замовлень <b>{p.count}</b>
+            </span>
+          </div>
         </div>
         <Switch
           label="Ранжувати набори"
@@ -59,12 +65,22 @@ function Results({
         <AnalyticsList
           title="Внесок наборів"
           heading="h3"
-          limit={4}
+          limit={7}
           rows={rows.map((r) => ({
             key: r.id,
             content: (
-              <div className={s.rank}>
-                <strong>{r.name}</strong>
+              <div className={s.rank} data-empty={!r[metric] || undefined}>
+                <strong>
+                  {r.name}
+                  {(r.archived || r.paused) && (
+                    <>
+                      {" "}
+                      <StatusBadge tone="closed">
+                        {r.archived ? "Архів" : "На паузі"}
+                      </StatusBadge>
+                    </>
+                  )}
+                </strong>
                 <MetricStrips
                   name={r.name}
                   bars={[
@@ -103,10 +119,15 @@ export function CampaignReport() {
   return (
     <Report
       title="Оплачені набори"
-      help="Рахуємо замовлення, оформлені під час кампанії й оплачені до моменту оновлення. У сумі лише набори після знижок. Одне замовлення з різними наборами входить у підсумок один раз. Зміни складу групуємо за набором. Оновлення щогодини."
+      help="Рахуємо замовлення, оформлені під час кампанії й оплачені до моменту оновлення. У сумі лише набори після знижок. Одне замовлення з різними наборами входить у підсумок один раз. Звіт охоплює лише поточну кампанію. Архівні набори й нові копії показано окремо. Зміни в межах однієї картки підсумовано разом. Оновлення щогодини."
       load={loadCampaign}
     >
-      {(data) => <Results data={data} />}
+      {(data, footer) => (
+        <>
+          <Results data={data} />
+          {footer()}
+        </>
+      )}
     </Report>
   );
 }

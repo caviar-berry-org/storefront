@@ -9,6 +9,7 @@ import { CatalogEditorForm } from "./catalog-editor-form";
 import { CatalogGroup } from "./catalog-group";
 import { CatalogText } from "./catalog-text";
 import { PromoCopyFields } from "./promo-copy-fields";
+import { PromoExtras } from "./promo-extras";
 import { PromoComposition } from "./promo-composition";
 import { PromoGalleryFields } from "./promo-gallery-fields";
 import {
@@ -19,21 +20,20 @@ import styles from "./catalog.module.css";
 
 export function PromoEditor({
   record,
+  template,
   packs,
   back,
 }: {
   record?: CatalogRecord<"promo-sets">;
+  template?: CatalogRecord<"promo-sets">["data"];
   packs: PromoInventoryPack[];
   back: string;
 }) {
-  const data = record?.data;
-  const defaultProfile =
-    data?.gallery[0]?.key === "profile"
-      ? (data.profileId ?? record?.id)
-      : undefined;
+  const data = record?.data ?? template;
   return (
     <CatalogEditorForm
       back={back}
+      successHref={template ? () => "/admin/products/promo-sets" : undefined}
       save={(form) =>
         savePromoSetAction(record?.id ?? null, record?.revision ?? 0, form)
       }
@@ -67,6 +67,7 @@ export function PromoEditor({
     >
       {(error) => (
         <>
+          {template && <p className={styles.muted}>{copy.duplicateHelp}</p>}
           <CatalogGroup
             title={copy.name}
             help="Звичайна ціна має бути вищою за акційну."
@@ -77,6 +78,13 @@ export function PromoEditor({
               value={data?.name}
               limit={90}
               required
+              error={error}
+            />
+            <PromoCopyFields
+              name="slogan"
+              label={copy.slogan}
+              value={data?.slogan}
+              limit={140}
               error={error}
             />
             <div className={styles.pair}>
@@ -101,23 +109,13 @@ export function PromoEditor({
                 error={error("price")}
               />
             </div>
-            <PromoCopyFields
-              name="gift"
-              label={copy.gift}
-              value={data?.gift}
-              limit={180}
-              error={error}
-            />
           </CatalogGroup>
           <PromoComposition initial={data?.items} packs={packs} error={error} />
-          <PromoGalleryFields
-            initial={data?.gallery}
-            defaultProfile={defaultProfile}
-            error={error}
-          />
+          <PromoExtras data={data} error={error} />
+          <PromoGalleryFields initial={data?.gallery} error={error} />
           <CatalogAvailability
             kind="promo-sets"
-            data={data}
+            data={record?.data}
             published={record?.published}
             error={error("expectedRestockOn")}
             visibilityLabel={copy.visible}

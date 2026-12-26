@@ -110,10 +110,10 @@ export function speedRows(
     })
     .sort(
       (a, b) =>
+        (b.cover ?? -1) - (a.cover ?? -1) ||
         (a.stock.batches[0]?.expiresOn ?? "9999").localeCompare(
           b.stock.batches[0]?.expiresOn ?? "9999",
         ) ||
-        (a.cover ?? Infinity) - (b.cover ?? Infinity) ||
         b.units - a.units,
     );
 }

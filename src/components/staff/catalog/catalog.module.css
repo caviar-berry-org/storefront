@@ -729,8 +729,25 @@
   }
 }
 
+.promoCards .card {
+  container: promo-card / inline-size;
+}
+
 .promoCards .rowActions {
   position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 44px));
+  gap: 6px;
+}
+
+.promoCards .iconAction {
+  width: 100%;
+}
+
+@container promo-card (width < 146px) {
+  .promoCards .rowActions {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .promoCards .actionHint {
@@ -742,4 +759,21 @@
   max-inline-size: 100%;
   white-space: normal;
   transform: none;
+}
+
+.promoPreview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: 12px;
+}
+.promoPreview > div {
+  container-type: size;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.promoPreview [role="img"] {
+  display: block;
+  width: 95%;
+  top: 0;
 }

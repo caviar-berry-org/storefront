@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { layouts } from "@/content/promo-profiles";
+import { promoPositions } from "@/content/promo-profiles";
 import type { CartSet } from "@/domain/cart";
 import { Photo } from "@/components/ui/photo";
 import { ProfileImage } from "../promo-profile-image";
@@ -7,7 +7,7 @@ import { ProfileImage } from "../promo-profile-image";
 export function CartSetCover({ set }: { set: CartSet }) {
   const [failed, setFailed] = useState(false);
   const photo = set.cover;
-  const positions = set.profileId && layouts[set.profileId];
+  const positions = promoPositions(set)?.profile;
   if (!failed && photo?.src)
     return (
       <Photo

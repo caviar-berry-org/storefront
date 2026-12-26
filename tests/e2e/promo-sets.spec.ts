@@ -1,13 +1,75 @@
 import { test, expect } from "@playwright/test";
-import {
-  christmasCampaign,
-  christmasSets,
-} from "../../src/content/christmas-sets";
+import { christmasCampaign } from "../../src/content/christmas-sets";
+import { newYearSets } from "../../src/content/new-year-sets";
 import { campaignActive } from "../../src/domain/promo-sets";
 
 const preview =
   process.env.PROMO_SETS_ENABLED === "true" &&
   campaignActive(christmasCampaign, new Date());
+
+test("a short desktop fits the garland and both rows of actions", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    !preview || testInfo.project.name !== "desktop",
+    "Seasonal desktop layout",
+  );
+  await page.setViewportSize({ width: 1496, height: 816 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/ua#promo-sets");
+  await page.evaluate(() => document.fonts.ready);
+  await expect
+    .poll(() =>
+      page.locator("#promo-sets").evaluate((el) => {
+        const header = document.getElementById("hdr")!.getBoundingClientRect();
+        const lights = el
+          .querySelector('[data-winter-effect="lights"]')!
+          .getBoundingClientRect();
+        const last = el
+          .querySelector("article:last-child")!
+          .getBoundingClientRect();
+        return lights.top + 12 >= header.bottom && last.bottom <= innerHeight;
+      }),
+    )
+    .toBe(true);
+});
+
+test("fullscreen keeps the Premium crop and lid pivots aligned with the jars", async ({
+  page,
+}) => {
+  test.skip(!preview, "Requires the isolated seasonal catalogue");
+  for (const { id } of newYearSets) {
+    await page.goto("/ua/promo-sets/" + id);
+    const layers = '[data-frame="0"] [data-pack] img';
+    const geometry = (images: Element[]) =>
+      images.flatMap((image) => {
+        const jar = getComputedStyle(image.closest("[data-pack]")!);
+        const style = getComputedStyle(image);
+        const width = parseFloat(style.width);
+        const height = parseFloat(style.height);
+        const [x, y] = style.transformOrigin.split(" ").map(parseFloat);
+        return [
+          width / parseFloat(jar.width),
+          height / parseFloat(jar.height),
+          x! / width,
+          y! / height,
+        ];
+      });
+    const card = page.locator("main article[data-set]");
+    const open = card.locator("button[aria-haspopup=dialog]");
+    await expect(open).toBeEnabled();
+    const expected = await card.locator(layers).evaluateAll(geometry);
+    expect(expected.length).toBeGreaterThan(0);
+    await open.click();
+    const zoom = page.locator(".zoom-stage [aria-busy=false]");
+    await expect(zoom).toBeVisible();
+    await page.keyboard.press("+");
+    const actual = await zoom.locator(layers).evaluateAll(geometry);
+    expect(actual).toHaveLength(expected.length);
+    actual.forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 2));
+    await page.keyboard.press("Escape");
+  }
+});
 
 for (const locale of ["ua", "en"] as const) {
   test(
@@ -37,7 +99,9 @@ for (const locale of ["ua", "en"] as const) {
         await expect(page.locator(".hero + #ikra + #gifts")).toHaveCount(1);
         await expect(page.locator('a[href*="/promo-sets/"]')).toHaveCount(0);
         expect(
-          (await request.get("/" + locale + "/promo-sets/big-boss")).status(),
+          (
+            await request.get("/" + locale + "/promo-sets/big-boss-new-year")
+          ).status(),
         ).toBe(404);
         expect(media).toEqual([]);
         await heroAction.focus();
@@ -49,9 +113,14 @@ for (const locale of ["ua", "en"] as const) {
         page.locator(".hero + #promo-sets + #ikra + #gifts"),
       ).toHaveCount(1);
       await expect(grid.locator("article")).toHaveCount(4);
+      for (const old of ["christmas", "anti-stress", "big-boss"]) {
+        expect(
+          (await request.get(`/${locale}/promo-sets/${old}`)).status(),
+        ).toBe(404);
+      }
       const html = await (
         await request.get(
-          "/" + locale + "/promo-sets/christmas?utm_source=test",
+          "/" + locale + "/promo-sets/new-year-antistress?utm_source=test",
         )
       ).text();
       expect(html).toContain('rel="canonical"');
@@ -62,11 +131,11 @@ for (const locale of ["ua", "en"] as const) {
       await heroAction.focus();
       await heroAction.press("Enter");
       await expect(page).toHaveURL(new RegExp(`/${locale}#${target}$`));
-      for (const { data, id } of christmasSets) {
+      for (const { data, id } of newYearSets) {
         const card = grid.locator("#promo-" + id);
         await card.scrollIntoViewIfNeeded();
         await expect(card.locator("h3")).toContainText(data.name[locale]);
-        const weight = card.locator("h3 + div b");
+        const weight = card.locator("h3 ~ div b");
         await expect(weight).toHaveCSS("font-weight", "600");
         await expect(weight).toHaveCSS("color", "rgb(223, 190, 135)");
         await expect(card.locator(":scope > a > span").last()).toHaveCSS(
@@ -75,7 +144,43 @@ for (const locale of ["ua", "en"] as const) {
         );
         await expect(
           card.locator("a[href='/" + locale + "/promo-sets/" + id + "']"),
-        ).toHaveCount(3);
+        ).toHaveCount(data.extras?.length ? 4 : 3);
+        if (data.slogan) {
+          await expect(card.locator("h3 + div + p")).toHaveText(
+            data.slogan[locale],
+          );
+          await expect(card.locator("h3 + div + p")).toHaveCSS(
+            "font-style",
+            "italic",
+          );
+          const more = card.getByRole("link", {
+            name: /Повний склад набору|Full contents/,
+            includeHidden: true,
+          });
+          const desktop = (page.viewportSize()?.width ?? 0) > 760;
+          await expect(more).toBeVisible({ visible: desktop });
+          await expect(more).toHaveText("");
+          await expect(more.locator("svg")).toHaveCount(1);
+          const spoon = newYearSets.find((r) => r.id === "big-boss-new-year")!
+            .data.extras![0]![locale];
+          const gift = card.getByText(spoon, { exact: true });
+          await expect(gift).toBeVisible({
+            visible: id === "big-boss-new-year",
+          });
+          if (desktop) {
+            const icon = await more.boundingBox();
+            const title = await card.locator("h3").boundingBox();
+            expect(
+              Math.abs(icon!.x + icon!.width / 2 - title!.x - title!.width / 2),
+            ).toBeLessThan(1);
+            if (id === "big-boss-new-year")
+              expect(icon!.y + icon!.height).toBeLessThanOrEqual(
+                (await gift.boundingBox())!.y + 1,
+              );
+          }
+          for (const extra of data.extras!.slice(-2))
+            await expect(card).not.toContainText(extra[locale]);
+        }
         for (const { variantId, quantity } of data.items) {
           const link = card.locator('a[href$="?variant=' + variantId + '"]');
           await expect(link).not.toHaveAttribute("target", "_blank");
@@ -113,11 +218,20 @@ for (const locale of ["ua", "en"] as const) {
           section.evaluate((el) =>
             Math.abs(
               el.getBoundingClientRect().top -
-                document.getElementById("hdr")!.getBoundingClientRect().bottom,
+                parseFloat(getComputedStyle(el).scrollMarginTop),
             ),
           ),
         )
         .toBeLessThanOrEqual(2);
+      const lights = section.locator('[data-winter-effect="lights"]');
+      expect(
+        await lights.evaluate(
+          (el) =>
+            el.getBoundingClientRect().top +
+            12 -
+            document.getElementById("hdr")!.getBoundingClientRect().bottom,
+        ),
+      ).toBeGreaterThanOrEqual(0);
       expect(
         await section.evaluate((el) => el.clientHeight >= innerHeight),
       ).toBe(true);
@@ -149,11 +263,11 @@ for (const locale of ["ua", "en"] as const) {
       await page.route("**/assets/img/promo-sets/premium-100-*.webp", (route) =>
         route.fulfill({ status: 404, body: "" }),
       );
-      await page.goto("/" + locale + "/promo-sets/big-boss");
+      await page.goto("/" + locale + "/promo-sets/big-boss-new-year");
       const card = page.locator("main article[data-set]");
       await expect(card.getByRole("status")).toBeVisible();
       await expect(card.locator("[data-pack]")).toHaveCount(0);
-      await expect(card.locator("a[data-item]")).toHaveCount(4);
+      await expect(card.locator("a[data-item]")).toHaveCount(3);
     },
   );
 }
@@ -226,7 +340,7 @@ for (const locale of ["ua", "en"] as const)
       }
       await open.click();
       const form = page.locator(".inquiry-form");
-      await expect(form).toContainText(christmasSets[3]!.data.name[locale]);
+      await expect(form).toContainText(newYearSets[3]!.data.name[locale]);
       const email = form.locator('[name="contact"]');
       await form.locator('[name="name"]').fill("Anna");
       await email.fill("broken");
@@ -267,7 +381,7 @@ for (const locale of ["ua", "en"] as const) {
         if (hits === 1) return route.fulfill({ status: 404, body: "" });
         return route.continue();
       });
-      await page.goto("/" + locale + "/promo-sets/christmas");
+      await page.goto("/" + locale + "/promo-sets/new-year-antistress");
       const article = page.locator("main article"),
         thumbs = article.locator("button[aria-pressed]");
       await expect(thumbs).toHaveCount(4);
@@ -313,12 +427,22 @@ for (const locale of ["ua", "en"] as const) {
         expect(Math.abs(strip - bottom)).toBeLessThanOrEqual(1);
       }
       await expect(article.locator("h1")).toHaveText(
-        locale === "ua" ? "Набір «Різдвяний»" : "“Christmas” Set",
+        locale === "ua"
+          ? "Набір «Новорічний антистрес»"
+          : "“New Year’s Anti-Stress” Set",
       );
       await toggle.click();
-      const weight = article.locator("h1 + div b");
+      await expect(article.locator("h1 + div + p")).toHaveCSS(
+        "font-style",
+        "italic",
+      );
+      for (const extra of newYearSets[0]!.data.extras!)
+        await expect(
+          article.getByText(extra[locale], { exact: true }),
+        ).toBeVisible();
+      const weight = article.locator("h1 ~ div b");
       await expect(weight).toHaveText(
-        locale === "ua" ? "300 г ікри" : "300 g of caviar",
+        locale === "ua" ? "200 г ікри" : "200 g of caviar",
       );
       await expect(weight).toHaveCSS("color", "rgb(135, 104, 53)");
       await expect(delivery).toBeVisible();
@@ -446,12 +570,12 @@ test("set photos crossfade after decoding and release the previous frame", async
 }) => {
   test.skip(!preview, "Requires the isolated seasonal catalogue");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/ua/promo-sets/big-boss");
+  await page.goto("/ua/promo-sets/big-boss-new-year");
   const gallery = page.locator("article [role=region]");
   const thumbs = gallery.locator("[aria-pressed]");
   const frames = gallery.locator("[data-frame]");
   await expect(gallery.locator("[aria-busy=false]")).toBeVisible();
-  await expect(thumbs.first().locator("[data-pack]")).toHaveCount(5);
+  await expect(thumbs.first().locator("[data-pack]")).toHaveCount(6);
   await gallery.evaluate(watchFade, "[data-frame]");
   await thumbs.nth(1).click();
   await expect(gallery).toHaveAttribute("data-faded", "true");
@@ -496,12 +620,12 @@ test("ingredient focus fades other jars and restores them on blur", async ({
 }) => {
   test.skip(!preview, "Requires the isolated seasonal catalogue");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/en/promo-sets/big-boss");
+  await page.goto("/en/promo-sets/big-boss-new-year");
   const card = page.locator("article[data-set]");
-  const link = card.locator('a[href$="?variant=trout-500"]');
+  const link = card.locator('a[href$="?variant=trout-200"]');
   const frame = card.locator('[aria-busy=false] [data-frame="0"]');
-  const other = frame.locator('[data-pack="premium-100"]');
-  const selected = frame.locator('[data-pack="trout-500"]');
+  const other = frame.locator('[data-pack="premium-100"]').first();
+  const selected = frame.locator('[data-pack="trout-200"]');
   await expect(selected).toHaveCount(2);
   await expect(other).toHaveCSS("opacity", "1");
   await other.evaluate(watchFade, "[data-pack]");
@@ -622,7 +746,7 @@ for (const locale of ["ua", "en"] as const) {
       const cover = cart.locator(".mini");
       await expect(cover).toHaveAttribute(
         "href",
-        `/${locale}/promo-sets/christmas`,
+        `/${locale}/promo-sets/new-year-antistress`,
       );
       await expect(cover.locator("[data-pack]")).toHaveCount(3);
       await expect
@@ -674,7 +798,7 @@ for (const locale of ["ua", "en"] as const) {
           JSON.stringify([
             { variantId: "premium-100", quantity: 1 },
             {
-              variantId: "promo-big-boss",
+              variantId: "promo-big-boss-new-year",
               quantity: 2,
               version: "outdated",
               priceMinor: 1555000,

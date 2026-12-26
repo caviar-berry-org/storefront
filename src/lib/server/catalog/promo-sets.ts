@@ -3,7 +3,7 @@ import { cartSet } from "@/domain/cart";
 import { connection } from "next/server";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
-import { christmasSets } from "@/content/christmas-sets";
+import { newYearSets } from "@/content/new-year-sets";
 import {
   campaignDeadline,
   matchesPromoVersion,
@@ -46,7 +46,7 @@ const publishedSets = unstable_cache(
 );
 
 function catalogSets(fresh: boolean) {
-  if (usesLocalPromoSets()) return christmasSets;
+  if (usesLocalPromoSets()) return newYearSets;
   return fresh || process.env.NODE_ENV === "development"
     ? querySets()
     : publishedSets();
