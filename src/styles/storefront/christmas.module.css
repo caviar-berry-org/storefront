@@ -259,6 +259,7 @@
   color: var(--accent);
 }
 .slogan {
+  font-style: italic;
   margin-top: 6px;
   font-size: clamp(13px, 0.97vw, 16px);
   line-height: 1.36;
@@ -835,7 +836,8 @@
   .card .photo {
     height: clamp(210px, 61vw, 288px);
   }
-  .card .contents:not(:has(.gift)),
+  .card .contents:not(:has(.gift > span)),
+  .card .extraLink,
   .card .pack {
     display: none;
   }
@@ -845,12 +847,6 @@
   }
   .card .gift {
     margin-top: 5px;
-  }
-  .card .extraLink {
-    height: 24px;
-  }
-  .card .extraLink::after {
-    inset: -9px 0;
   }
   .card .prices {
     margin-top: 13px;

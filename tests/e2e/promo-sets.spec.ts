@@ -75,25 +75,38 @@ for (const locale of ["ua", "en"] as const) {
           card.locator("a[href='/" + locale + "/promo-sets/" + id + "']"),
         ).toHaveCount(data.extras?.length ? 4 : 3);
         if (data.slogan) {
-          await expect(card.locator("h3 + p")).toHaveText(data.slogan[locale]);
+          await expect(card.locator("h3 + div + p")).toHaveText(
+            data.slogan[locale],
+          );
+          await expect(card.locator("h3 + div + p")).toHaveCSS(
+            "font-style",
+            "italic",
+          );
           const more = card.getByRole("link", {
             name: /Повний склад набору|Full contents/,
+            includeHidden: true,
           });
-          await expect(more).toBeVisible();
+          const desktop = (page.viewportSize()?.width ?? 0) > 760;
+          await expect(more).toBeVisible({ visible: desktop });
           await expect(more).toHaveText("");
           await expect(more.locator("svg")).toHaveCount(1);
-          const gift = card.getByText(data.extras![0]![locale], {
-            exact: true,
-          });
-          await expect(gift).toBeVisible();
-          const icon = await more.boundingBox();
-          const label = await gift.boundingBox();
-          expect(icon!.y + icon!.height).toBeLessThanOrEqual(label!.y + 1);
-          const title = await card.locator("h3").boundingBox();
-          expect(
-            Math.abs(icon!.x + icon!.width / 2 - title!.x - title!.width / 2),
-          ).toBeLessThan(1);
-          await expect(card).not.toContainText(data.extras![1]![locale]);
+          const spoon = christmasSets.find((r) => r.id === "big-boss")!.data
+            .extras![0]![locale];
+          const gift = card.getByText(spoon, { exact: true });
+          await expect(gift).toBeVisible({ visible: id === "big-boss" });
+          if (desktop) {
+            const icon = await more.boundingBox();
+            const title = await card.locator("h3").boundingBox();
+            expect(
+              Math.abs(icon!.x + icon!.width / 2 - title!.x - title!.width / 2),
+            ).toBeLessThan(1);
+            if (id === "big-boss")
+              expect(icon!.y + icon!.height).toBeLessThanOrEqual(
+                (await gift.boundingBox())!.y + 1,
+              );
+          }
+          for (const extra of data.extras!.slice(-2))
+            await expect(card).not.toContainText(extra[locale]);
         }
         for (const { variantId, quantity } of data.items) {
           const link = card.locator('a[href$="?variant=' + variantId + '"]');
@@ -337,6 +350,10 @@ for (const locale of ["ua", "en"] as const) {
           : "“New Year’s Anti-Stress” Set",
       );
       await toggle.click();
+      await expect(article.locator("h1 + div + p")).toHaveCSS(
+        "font-style",
+        "italic",
+      );
       for (const extra of christmasSets[0]!.data.extras!)
         await expect(
           article.getByText(extra[locale], { exact: true }),

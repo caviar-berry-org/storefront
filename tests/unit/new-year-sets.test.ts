@@ -48,6 +48,7 @@ test("New Year prices, contents, stock thresholds and reviewed Merchant photos a
     sets: views,
   });
   assert.equal(feed.match(/<item>/g)?.length, 4);
+  assert.equal(feed.match(/Перламутрова ложечка/g)?.length, 1);
   assert.equal(feed.match(/Новорічна листівка/g)?.length, 3);
   for (const [i, view] of views.slice(0, 3).entries()) {
     const en = projectPromoSet(newYearSets[i]!, products, "en")!;
@@ -55,8 +56,12 @@ test("New Year prices, contents, stock thresholds and reviewed Merchant photos a
     assert.ok(matchesPromoVersion(newYearSets[i]!, view.version));
     assert.ok(!matchesPromoVersion(christmasSets[i]!, view.version));
     assert.ok(view.slogan && en.slogan && view.slogan !== en.slogan);
-    assert.equal(view.extras.length, 3);
-    assert.equal(view.featuredExtra, 0);
+    assert.equal(view.extras.length, i === 2 ? 3 : 2);
+    assert.equal(
+      en.extras.some((e) => e.includes("spoon")),
+      i === 2,
+    );
+    assert.equal(view.featuredExtra, i === 2 ? 0 : undefined);
     assert.ok(matchesProfile(view));
     const ids =
       i === 0
@@ -162,7 +167,9 @@ test("New Year checkout freezes extras per set, reserves jars only and rejects s
   for (const line of paid.lines)
     if (line.kind === "promo-sets") {
       assert.deepEqual(line.extras, [
-        "Перламутрова ложечка у подарунок",
+        ...(line.productId === "big-boss"
+          ? ["Перламутрова ложечка у подарунок"]
+          : []),
         "Новорічна листівка",
         "Святкова подарункова упаковка",
       ]);

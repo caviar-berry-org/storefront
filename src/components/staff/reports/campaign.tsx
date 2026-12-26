@@ -41,9 +41,14 @@ function Results({
       <div className={a.toolbar}>
         <div>
           <strong className={a.figure}>{money(p.amount)}</strong>
-          <span>
-            Наборів · {p.units}　Оплачених замовлень · {p.count}
-          </span>
+          <div className={s.totals}>
+            <span>
+              Наборів <b>{p.units}</b>
+            </span>
+            <span>
+              Оплачених замовлень <b>{p.count}</b>
+            </span>
+          </div>
         </div>
         <Switch
           label="Ранжувати набори"
@@ -63,7 +68,7 @@ function Results({
           rows={rows.map((r) => ({
             key: r.id,
             content: (
-              <div className={s.rank}>
+              <div className={s.rank} data-empty={!r[metric] || undefined}>
                 <strong>{r.name}</strong>
                 <MetricStrips
                   name={r.name}
@@ -103,10 +108,15 @@ export function CampaignReport() {
   return (
     <Report
       title="Оплачені набори"
-      help="Рахуємо замовлення, оформлені під час кампанії й оплачені до моменту оновлення. У сумі лише набори після знижок. Одне замовлення з різними наборами входить у підсумок один раз. Зміни складу групуємо за набором. Оновлення щогодини."
+      help="Рахуємо замовлення, оформлені під час кампанії й оплачені до моменту оновлення. У сумі лише набори після знижок. Одне замовлення з різними наборами входить у підсумок один раз. Звіт охоплює лише поточну кампанію. Різні склади одного набору об’єднано під його актуальною назвою. Оновлення щогодини."
       load={loadCampaign}
     >
-      {(data) => <Results data={data} />}
+      {(data, footer) => (
+        <>
+          <Results data={data} />
+          {footer()}
+        </>
+      )}
     </Report>
   );
 }

@@ -1,3 +1,4 @@
+import { promoExtraLimit } from "./promo-sets.ts";
 import { shiftDate } from "./report-days.ts";
 import { kyivDayStart } from "./analytics-window.ts";
 import { isTestProduct } from "./catalog.ts";
@@ -10,15 +11,29 @@ type SetLine = Extract<OrderLine, { kind: "promo-sets" }>;
 function campaignId(line: SetLine) {
   try {
     const parts: unknown = JSON.parse(line.version);
-    if (!Array.isArray(parts) || parts.length !== 4) return null;
-    const [id, items, ua, en] = parts;
+    if (!Array.isArray(parts)) return null;
+    const [id, items, ...extras] = parts;
+    const legacy =
+      extras.length === 2 &&
+      extras.every((g) => g === null || typeof g === "string");
+    const multiple =
+      extras.length >= 2 &&
+      extras.length <= promoExtraLimit &&
+      extras.every(
+        (pair) =>
+          Array.isArray(pair) &&
+          pair.length === 2 &&
+          pair.every(
+            (label) => typeof label === "string" && label.trim() !== "",
+          ),
+      );
     if (
       typeof id !== "string" ||
       !id ||
       !Array.isArray(items) ||
       !items.length ||
       items.length !== line.items?.length ||
-      ![ua, en].every((g) => g === null || typeof g === "string")
+      (!legacy && !multiple)
     )
       return null;
     return items.every(

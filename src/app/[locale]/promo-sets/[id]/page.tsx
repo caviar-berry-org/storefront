@@ -114,8 +114,8 @@ export default async function PromoPage({
           <div className={s.info + " " + d.info}>
             <div className={d.summary}>
               <h1>{t("promoSet.title", { name: set.name })}</h1>
-              {set.slogan && <p className={s.slogan}>{set.slogan}</p>}
               <SetMeasure set={set} locale={locale} />
+              {set.slogan && <p className={s.slogan}>{set.slogan}</p>}
               {campaign.ready[locale] && (
                 <p className={s.ready}>{campaign.ready[locale]}</p>
               )}

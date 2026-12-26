@@ -1,11 +1,11 @@
 import type { PromoSetRecord } from "../domain/promo-sets.ts";
 import { christmasCampaign, christmasSets } from "./christmas-sets.ts";
 
+const spoon = {
+  ua: "Перламутрова ложечка у подарунок",
+  en: "Complimentary mother-of-pearl spoon",
+};
 const extras = [
-  {
-    ua: "Перламутрова ложечка у подарунок",
-    en: "Complimentary mother-of-pearl spoon",
-  },
   { ua: "Новорічна листівка", en: "New Year’s card" },
   { ua: "Святкова подарункова упаковка", en: "Festive gift packaging" },
 ];
@@ -63,8 +63,10 @@ export const newYearSets: PromoSetRecord[] = christmasSets.map((row) => {
       ...offer,
       campaignId: christmasCampaign.id,
       profileId: "auto",
-      extras: extras.map((extra) => ({ ...extra })),
-      featuredExtra: 0,
+      extras: (row.id === "big-boss" ? [spoon, ...extras] : extras).map(
+        (extra) => ({ ...extra }),
+      ),
+      ...(row.id === "big-boss" && { featuredExtra: 0 }),
       gallery: [
         {
           key: "profile",

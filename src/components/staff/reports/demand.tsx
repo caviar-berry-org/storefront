@@ -4,7 +4,7 @@ import { loadQueue, loadRequests } from "@/app/(staff)/admin/report-actions";
 import type { labelDemand } from "@/domain/restock-demand";
 import { shiftDate } from "@/domain/report-days";
 import { spanLabel } from "@/domain/chart";
-import { Report, Switch, signed, timestamp, errors } from "./report";
+import { Report, Switch, signed, type ReportFooter, errors } from "./report";
 import { AnalyticsList } from "../analytics-list";
 import { StaffNotice, StaffBusy } from "../staff-feedback";
 import { MetricStrips } from "../metric-strips";
@@ -22,11 +22,14 @@ function Ranking({ data, mode }: { data: Demand; mode: Mode }) {
   return (
     <>
       <div className={a.toolbar}>
-        <strong>
-          {live
-            ? "Унікальних профілів · " + data.profiles
-            : "Запитів · " + rows.reduce((n, r) => n + r[mode], 0)}
-        </strong>
+        <div className={s.totals}>
+          <span>
+            {live ? "Унікальних профілів" : "Запитів"}{" "}
+            <strong>
+              {live ? data.profiles : rows.reduce((n, r) => n + r[mode], 0)}
+            </strong>
+          </span>
+        </div>
         {!live && (
           <small>
             {spanLabel(from(mode === "now" ? 7 : 30), from(1))}
@@ -59,7 +62,7 @@ function Ranking({ data, mode }: { data: Demand; mode: Mode }) {
             return {
               key: String(r.index),
               content: (
-                <div className={s.rank}>
+                <div className={s.rank} data-empty={!r[mode] || undefined}>
                   <strong>{r.name}</strong>
                   <MetricStrips
                     name={r.name}
@@ -89,7 +92,13 @@ function Ranking({ data, mode }: { data: Demand; mode: Mode }) {
     </>
   );
 }
-function DemandView({ queue }: { queue: Demand }) {
+function DemandView({
+  queue,
+  footer,
+}: {
+  queue: Demand;
+  footer: ReportFooter;
+}) {
   const [mode, setMode] = useState<Mode>("profiles");
   const [recent, setRecent] =
     useState<Awaited<ReturnType<typeof loadRequests>>>();
@@ -119,7 +128,10 @@ function DemandView({ queue }: { queue: Demand }) {
         ]}
       />
       {mode === "profiles" ? (
-        <Ranking data={queue} mode={mode} />
+        <>
+          <Ranking data={queue} mode={mode} />
+          {footer()}
+        </>
       ) : busy || !recent ? (
         <StaffBusy />
       ) : "error" in recent ? (
@@ -135,9 +147,12 @@ function DemandView({ queue }: { queue: Demand }) {
       ) : (
         <>
           <Ranking data={recent.data} mode={mode} />
-          <small>Запити оновлено {timestamp.format(recent.at)} · Київ</small>
+          {footer("Запити оновлено", recent.at)}
         </>
       )}
+      {mode !== "profiles" &&
+        (!recent || busy || "error" in recent) &&
+        footer("")}
     </>
   );
 }
@@ -149,7 +164,7 @@ export function DemandReport() {
       load={loadQueue}
       updatedLabel="Чергу оновлено"
     >
-      {(data) => <DemandView queue={data} />}
+      {(data, footer) => <DemandView queue={data} footer={footer} />}
     </Report>
   );
 }

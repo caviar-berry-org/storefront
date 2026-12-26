@@ -20,7 +20,15 @@ function deadline(date: string, today: string) {
     (n < 0 ? "строк минув" : n === 0 ? "сьогодні" : "ще " + n + " дн.")
   );
 }
-function Pack({ row: r, today }: { row: Row; today: string }) {
+function Pack({
+  row: r,
+  today,
+  peak,
+}: {
+  row: Row;
+  today: string;
+  peak: number;
+}) {
   const [open, setOpen] = useState(false);
   const first = r.stock.batches[0];
   const rest = unbatchedQuantity(r.stock);
@@ -36,25 +44,28 @@ function Pack({ row: r, today }: { row: Row; today: string }) {
           </small>
         </span>
         <span>
-          Продано · {r.units}
+          Продано <b>{num.format(r.units)}</b>
           <small>
             {r.rate > 0 && r.rate < 0.1 ? "<0,1" : num.format(r.rate)} шт./день
           </small>
         </span>
         <span>
-          Вільно · {r.free ?? "—"}
+          Вільно <b>{r.free === null ? "—" : num.format(r.free)}</b>
           <small>Резерв · {r.stock.reserved}</small>
         </span>
         <span>
-          {r.state ??
-            (r.cover !== null && r.cover < 0.1
-              ? "Менш як 0,1 дня"
-              : "На " + num.format(r.cover ?? 0) + " дн.")}
+          {r.state ?? (
+            <b className={s.cover}>
+              {r.cover !== null && r.cover < 0.1
+                ? "Менш як 0,1 дня"
+                : "На " + num.format(r.cover ?? 0) + " дн."}
+            </b>
+          )}
           {r.cover !== null && (
             <span className={a.track} aria-hidden="true">
               <i
                 className={a.bar}
-                style={{ width: Math.min(100, (r.cover / 30) * 100) + "%" }}
+                style={{ width: (r.cover / peak) * 100 + "%" }}
               />
             </span>
           )}
@@ -115,6 +126,7 @@ function Speed({
 }) {
   const [length, setLength] = useState<7 | 14 | 30>(14);
   const rows = speedRows(data, length);
+  const peak = rows[0]?.cover ?? 0;
   if (!rows.length) return <p>Немає фасувань для розрахунку.</p>;
   return (
     <>
@@ -137,11 +149,11 @@ function Speed({
       <AnalyticsList
         title="Запас за фасуваннями"
         heading="h3"
-        detail="Шкала запасу до 30 днів"
-        help="Першими показуємо фасування з найближчим строком придатності. Довжина смуги відповідає кількості днів запасу, максимум 30."
+        detail={peak ? "За спаданням запасу в днях" : undefined}
+        help="Найдовша смуга відповідає найбільшій кількості днів запасу. Решта пропорційні їй. Фасування без прогнозу показуємо в кінці."
         rows={rows.map((r) => ({
           key: r.id,
-          content: <Pack row={r} today={data.today} />,
+          content: <Pack row={r} today={data.today} peak={peak} />,
         }))}
       />
     </>
@@ -156,7 +168,12 @@ export function InventoryReports() {
         help="Банки з оплачених замовлень зі списаним запасом, зокрема у складі наборів, за датою оплати. Вільний залишок ділимо на середню кількість за повний день. Минулі паузи можуть занижувати темп. Це орієнтир. Строки партій нагадують про перевірку, резерв спільний для фасування. Розкрийте рядок для деталей."
         load={loadSpeed}
       >
-        {(data) => <Speed data={data} />}
+        {(data, footer) => (
+          <>
+            <Speed data={data} />
+            {footer()}
+          </>
+        )}
       </Report>
       <DemandReport />
     </div>

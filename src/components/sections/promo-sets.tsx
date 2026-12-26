@@ -218,8 +218,8 @@ function PromoCard({
               {locale === "ua" ? "«" + set.name + "»" : set.name}
             </a>
           </h3>
-          {set.slogan && <p className={s.slogan}>{set.slogan}</p>}
           <SetMeasure set={set} locale={locale} />
+          {set.slogan && <p className={s.slogan}>{set.slogan}</p>}
           <SetContents set={set} locale={locale} />
           <SetPrices set={set} locale={locale} />
           {!set.stockQuantity && (

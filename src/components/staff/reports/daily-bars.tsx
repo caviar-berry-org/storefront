@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { niceScale } from "@/domain/chart";
 import { dateLabel, num } from "./report";
+import { ComparisonTable, Change } from "./comparison";
 import s from "./reports.module.css";
 type Point = { day: string; earlier?: string; a: number; b: number };
 export function DailyBars({
@@ -118,9 +119,35 @@ export function DailyBars({
       </div>
       <details>
         <summary>Значення за днями</summary>
-        {points.map((p) => (
-          <p key={p.day}>{text(p)}</p>
-        ))}
+        <ComparisonTable
+          title="Значення за днями"
+          first={stacked ? "Дата" : "Дати"}
+          labels={labels}
+          last={stacked ? "Разом" : "Зміна"}
+        >
+          {points.map((p) => (
+            <tr key={p.day}>
+              <th scope="row">
+                {p.earlier && (
+                  <>
+                    <time dateTime={p.earlier}>{dateLabel(p.earlier)}</time>{" "}
+                    →{" "}
+                  </>
+                )}
+                <time dateTime={p.day}>{dateLabel(p.day)}</time>
+              </th>
+              <td>{format(p.a)}</td>
+              <td>{format(p.b)}</td>
+              <td>
+                {stacked ? (
+                  format(p.a + p.b)
+                ) : (
+                  <Change delta={p.b - p.a} format={format} />
+                )}
+              </td>
+            </tr>
+          ))}
+        </ComparisonTable>
       </details>
     </div>
   );
