@@ -116,7 +116,7 @@ export default async function PromoPage({
               <h1>{t("promoSet.title", { name: set.name })}</h1>
               <SetMeasure set={set} locale={locale} />
               {set.slogan && <p className={s.slogan}>{set.slogan}</p>}
-              {campaign.ready[locale] && (
+              {!set.hasPackaging && campaign.ready[locale] && (
                 <p className={s.ready}>{campaign.ready[locale]}</p>
               )}
               <SetContents set={set} locale={locale} detail />

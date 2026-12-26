@@ -217,7 +217,7 @@ function setItem(origin: string, set: PromoSetView, campaign: PromoCampaign) {
   const description = [
     ...Array.from(contents, ([name, packs]) => name + " — " + packs.join(", ")),
     ...set.extras,
-    campaign.ready.ua,
+    set.hasPackaging ? undefined : campaign.ready.ua,
   ]
     .filter((text): text is string => Boolean(text?.trim()))
     .map((text) => text.trim().replace(/([^.!?])$/, "$1."))

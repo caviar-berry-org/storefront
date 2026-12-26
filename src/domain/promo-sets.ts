@@ -57,6 +57,24 @@ export function promoExtras(data: PromoSetData) {
   return data.extras ?? (data.gift ? [data.gift] : []);
 }
 
+function extraWords(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}]+/gu, " ")
+    .trim();
+}
+
+function isPackaging({ ua, en }: Copy) {
+  return (
+    /(?:^| )(?:упаковка|упакування|пакування|паковання|подарункова коробка)(?:$| (?:з|із|для|у|в) )/.test(
+      extraWords(ua),
+    ) ||
+    /(?:^| )(?:packaging|gift wrap|gift wrapping|gift box)(?:$| (?:with|for) )/.test(
+      extraWords(en),
+    )
+  );
+}
+
 export function featuredExtraIndex(data: PromoSetData) {
   return data.gift ? 0 : data.featuredExtra;
 }
@@ -189,6 +207,7 @@ export function projectPromoSet(
   }
   const version = promoVersion(data, items);
   if (version.length > promoVersionLimit) return null;
+  const extras = promoExtras(data);
   return {
     kind: "promo-sets" as const,
     id,
@@ -210,7 +229,8 @@ export function projectPromoSet(
     regularPriceMinor: data.regularPriceMinor,
     savingMinor: data.regularPriceMinor - data.priceMinor,
     slogan: data.slogan?.[locale],
-    extras: promoExtras(data).map((item) => item[locale]),
+    extras: extras.map((item) => item[locale]),
+    hasPackaging: extras.some(isPackaging),
     featuredExtra: featuredExtraIndex(data),
     gift: data.gift?.[locale],
     gallery: data.gallery.map(

@@ -489,6 +489,7 @@ for (const locale of ["ua", "en"] as const) {
         "font-style",
         "italic",
       );
+      await expect(article).not.toContainText(christmasCampaign.ready[locale]);
       for (const extra of newYearSets[0]!.data.extras!)
         await expect(
           article.getByText(extra[locale], { exact: true }),
@@ -578,6 +579,7 @@ test("the mobile sold-out action stays below the campaign dates", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/ua/promo-sets/good-company");
   const article = page.locator("article[data-set]");
+  await expect(article).toContainText(christmasCampaign.ready.ua);
   const notify = article.getByRole("button", {
     name: "Повідомити про наявність",
   });
