@@ -7,6 +7,24 @@ export type Position = [
   turn?: number,
 ];
 export const layouts: Record<string, Position[]> = {
+  "new-year-small": [
+    ["trout-100", 50, 65, 45],
+    ["premium-50", 30, 85, 40],
+    ["hybrid-50", 69, 86, 41, -13],
+  ],
+  "new-year-medium": [
+    ["trout-200", 50, 62, 49],
+    ["hybrid-100", 29.5, 85, 43],
+    ["premium-100", 70.5, 85, 43],
+  ],
+  "new-year-large": [
+    ["trout-200", 31, 56, 37, 12],
+    ["trout-200", 69, 56, 37],
+    ["hybrid-100", 17, 76, 33],
+    ["premium-100", 83, 76, 33],
+    ["premium-100", 34, 92, 33],
+    ["hybrid-100", 66, 92, 33],
+  ],
   christmas: [
     ["trout-200", 50, 65, 48],
     ["sterlet-50", 29.6, 84.5, 41],
@@ -42,6 +60,24 @@ export const layouts: Record<string, Position[]> = {
 };
 
 export const overhead: Record<string, Position[]> = {
+  "new-year-small": [
+    ["trout-100", 50, 29, 51],
+    ["premium-50", 27, 74, 43, -9],
+    ["hybrid-50", 73, 74, 43],
+  ],
+  "new-year-medium": [
+    ["trout-200", 50, 28, 52],
+    ["hybrid-100", 26, 74, 45, -12],
+    ["premium-100", 74, 74, 45],
+  ],
+  "new-year-large": [
+    ["trout-200", 31, 19, 35],
+    ["trout-200", 69, 19, 35, 14],
+    ["hybrid-100", 17, 51, 31, -12],
+    ["premium-100", 83, 51, 31],
+    ["premium-100", 34, 80, 31, 11],
+    ["hybrid-100", 66, 80, 31],
+  ],
   christmas: [
     ["trout-200", 50, 29.5, 55],
     ["hybrid-50", 27, 74, 41],
@@ -102,6 +138,84 @@ export const promoServingPhotoWidths = {
 
 const photos = new Set<string>(["profile", "top", ...promoServingPhotos]);
 
+type Composition = {
+  profileId?: string;
+  items: { variantId: string; quantity: number }[];
+};
+
+export function reviewedProfile({ profileId, items }: Composition) {
+  if (!profileId) return;
+  const count = items.reduce((sum, item) => sum + item.quantity, 0);
+  const matches = (layout: Position[] | undefined) =>
+    Array.isArray(layout) &&
+    layout.length === count &&
+    items.every(
+      (item) =>
+        layout.filter(([id]) => id === item.variantId).length === item.quantity,
+    );
+  const candidates = profileId === "auto" ? Object.keys(layouts) : [profileId];
+  return candidates.find(
+    (key) => matches(layouts[key]) && matches(overhead[key]),
+  );
+}
+
+const jarSizes = new Map([
+  ["trout-500", 1.35],
+  ["trout-200", 1.2],
+  ["trout-100", 1.04],
+  ["premium-100", 1],
+  ["hybrid-100", 1],
+  ["premium-50", 0.94],
+  ["sterlet-50", 0.9],
+  ["hybrid-50", 0.9],
+]);
+export const maxProfileJars = 12;
+
+function arrange(items: Composition["items"]) {
+  if (
+    !items.length ||
+    items.some(
+      (i) =>
+        !jarSizes.has(i.variantId) ||
+        !Number.isInteger(i.quantity) ||
+        i.quantity < 1,
+    ) ||
+    items.reduce((sum, i) => sum + i.quantity, 0) > maxProfileJars
+  )
+    return;
+  const jars = items
+    .flatMap((i) => Array<string>(i.quantity).fill(i.variantId))
+    .sort((a, b) => jarSizes.get(b)! - jarSizes.get(a)!);
+  const cols = Math.ceil(Math.sqrt(jars.length));
+  const rows = Math.ceil(jars.length / cols);
+  const scale = jarSizes.get(jars[0]!)!;
+  const spacing = Math.min(62, 98 / cols);
+  const profile: Position[] = [],
+    top: Position[] = [];
+  jars.forEach((id, index) => {
+    const row = Math.floor(index / cols);
+    const count = Math.min(cols, jars.length - row * cols);
+    const x = 50 + ((index % cols) - (count - 1) / 2) * spacing;
+    const width = (spacing * jarSizes.get(id)!) / scale;
+    const foot = 51 + spacing * 0.54 + (row - (rows - 1) / 2) * spacing * 0.63;
+    profile.push([id, x, foot, width]);
+    top.push([
+      id,
+      x,
+      50 + (row - (rows - 1) / 2) * spacing,
+      width * 0.94,
+      index % 2 ? 10 : undefined,
+    ]);
+  });
+  return { profile, top };
+}
+
+export function promoPositions(set: Composition) {
+  const key = reviewedProfile(set);
+  if (key) return { profile: layouts[key]!, top: overhead[key]! };
+  if (set.profileId === "auto") return arrange(set.items);
+}
+
 export function matchesProfile(set: PromoSetView) {
   const keys = set.gallery.map((photo) => photo.key);
   if (new Set(keys).size !== keys.length) return false;
@@ -109,22 +223,12 @@ export function matchesProfile(set: PromoSetView) {
     return set.gallery.every(
       ({ key, src }) => key !== "profile" && key !== "top" && Boolean(src),
     );
-  const matches = (layout: Position[] | undefined) =>
-    Array.isArray(layout) &&
-    layout.length === set.jars &&
-    set.items.every(
-      (item) =>
-        layout.filter(([id]) => id === item.variantId).length ===
-          item.quantity &&
-        item.variantId === item.productId + "-" + item.weightGrams,
-    );
   return (
-    (set.profileId === "big-boss") === Boolean(set.gift) &&
     keys[0] === "profile" &&
     set.gallery.every(({ key, src }) =>
       src ? key !== "profile" && key !== "top" : photos.has(key),
     ) &&
-    matches(layouts[set.profileId]) &&
-    (!keys.includes("top") || matches(overhead[set.profileId]))
+    set.items.every((i) => i.variantId === i.productId + "-" + i.weightGrams) &&
+    Boolean(promoPositions(set))
   );
 }

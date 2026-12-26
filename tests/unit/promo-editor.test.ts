@@ -285,3 +285,42 @@ test("publish an archived offer as unavailable in one save and resume it later",
     1,
   );
 });
+
+test("saving a composed set validates both languages, projects extras and preserves pack counters", async () => {
+  const { editor, rows } = fixture();
+  const form = offerForm(true, "hybrid-50");
+  const save = (revision: number) =>
+    editor.savePromoEditorSet("special", revision > 0, revision, form, "alice");
+  form.set("profileId", "auto");
+  form.set("gallery.0.kind", "profile");
+  form.set("slogan.ua", "Слоган");
+  await assert.rejects(save(0), /slogan.en/);
+  form.set("slogan.en", "Slogan");
+  form.set("extraCount", "2");
+  form.set("extras.0.ua", "Ложечка");
+  form.set("extras.0.en", "Spoon");
+  form.set("extras.1.ua", "Листівка");
+  await assert.rejects(save(0), /extras.1.en/);
+  form.set("extras.1.en", "Card");
+  form.set("featuredExtra", "2");
+  await assert.rejects(save(0), /featuredExtra/);
+  form.set("featuredExtra", "1");
+  await save(0);
+  const path = catalogCollections["promo-sets"].published + "/special";
+  const data = () =>
+    rows.get(path)?.data as (typeof christmasSets)[number]["data"];
+  assert.equal(data().featuredExtra, 1);
+  assert.equal(data().slogan?.en, "Slogan");
+  assert.deepEqual(
+    data().extras?.map((e) => e.ua),
+    ["Ложечка", "Листівка"],
+  );
+  form.set("extraCount", "0");
+  form.delete("featuredExtra");
+  await save(1);
+  assert.equal(data().extras, undefined);
+  assert.equal(
+    rows.get(catalogSupport.packReferences + "/hybrid-50")?.count,
+    1,
+  );
+});

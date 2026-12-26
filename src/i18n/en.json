@@ -511,6 +511,7 @@
   "order.deliveryNote": "The recipient pays for Nova Poshta delivery.",
   "order.questions": "Questions?",
   "order.loading": "Checking order status…",
+  "promoSet.contents": "Full contents of the {name} set",
   "promoSet.jar": "jar",
   "promoSet.few": "jars",
   "promoSet.many": "jars",

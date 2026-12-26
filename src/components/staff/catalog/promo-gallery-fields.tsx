@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { christmasSets } from "@/content/christmas-sets";
 import { promoServingPhotos } from "@/content/promo-profiles";
 import { promoGalleryLimit, type PromoSetData } from "@/domain/promo-sets";
 import { promoStaffCopy as copy } from "@/i18n/promo-staff-uk";
@@ -20,11 +19,9 @@ type FieldPhoto = {
 
 export function PromoGalleryFields({
   initial,
-  defaultProfile,
   error,
 }: {
   initial?: PromoSetData["gallery"];
-  defaultProfile?: string;
   error: FieldError;
 }) {
   const fieldId = useId();
@@ -46,17 +43,20 @@ export function PromoGalleryFields({
       <StaffSelect
         name="profileId"
         label={copy.profile}
-        defaultValue={defaultProfile ?? ""}
+        defaultValue={initial?.[0]?.key === "profile" ? "auto" : ""}
+        onChange={(e) => {
+          if (e.currentTarget.value === "auto" && !photos.length) {
+            setPhotos(
+              ["profile", "top"].map((kind) => ({ id: next.current++, kind })),
+            );
+          }
+        }}
         data-staff-text=""
         aria-invalid={Boolean(error("profileId"))}
         aria-describedby={fieldId + "-profile"}
       >
         <option value="">{copy.own}</option>
-        {christmasSets.map((set) => (
-          <option key={set.id} value={set.id}>
-            {set.data.name.ua}
-          </option>
-        ))}
+        <option value="auto">{copy.auto}</option>
       </StaffSelect>
       <StaffFieldError id={fieldId + "-profile"} message={error("profileId")} />
       <input

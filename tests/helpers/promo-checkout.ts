@@ -21,7 +21,7 @@ import type { OrderInput } from "../../src/lib/server/checkout/create-order.ts";
 
 export const jars = catalogCollections.caviar.records;
 export const sets = catalogCollections["promo-sets"].published;
-export function fixture(database?: unknown) {
+export function fixture(database?: unknown, offers = christmasSets) {
   Object.assign(process.env, {
     APP_ENV: "development",
     FIREBASE_PROJECT_ID: "caviar-berry-dev",
@@ -58,7 +58,7 @@ export function fixture(database?: unknown) {
         }
       : { ...christmasCampaign },
   );
-  const rows = structuredClone(christmasSets);
+  const rows = structuredClone(offers);
   for (const row of rows)
     memory.rows.set(
       sets + "/" + row.id,

@@ -511,6 +511,7 @@
   "order.deliveryNote": "Доставку Новою поштою оплачує одержувач.",
   "order.questions": "Маєте запитання?",
   "order.loading": "Перевіряємо статус…",
+  "promoSet.contents": "Повний склад набору «{name}»",
   "promoSet.jar": "банка",
   "promoSet.few": "банки",
   "promoSet.many": "банок",

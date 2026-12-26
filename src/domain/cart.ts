@@ -5,7 +5,7 @@ import {
   type Product,
   type Variant,
 } from "./catalog.ts";
-import type { PromoSetView } from "./promo-sets.ts";
+import { promoVersionLimit, type PromoSetView } from "./promo-sets.ts";
 
 export interface CartLine {
   variantId: string;
@@ -133,7 +133,7 @@ export function validCartItems(items: unknown): items is CartLine[] {
         !line.variantId.startsWith("promo-") ||
         typeof line.version !== "string" ||
         !line.version ||
-        line.version.length > 2048 ||
+        line.version.length > promoVersionLimit ||
         !Number.isSafeInteger(line.priceMinor) ||
         line.priceMinor <= 0
       )

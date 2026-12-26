@@ -11,6 +11,7 @@ import { StaffSelect } from "../staff-select";
 import { StaffFieldError } from "../staff-feedback";
 import { CatalogGroup } from "./catalog-group";
 import { CatalogText } from "./catalog-text";
+import { PromoPreview } from "./promo-preview";
 import { PromoStock } from "./promo-stock";
 import type { FieldError } from "./promo-copy-fields";
 import styles from "./catalog.module.css";
@@ -146,6 +147,7 @@ export function PromoComposition({
           {copy.addPack}
         </button>
       </div>
+      <PromoPreview items={items} />
       <PromoStock
         items={items.filter((item) => item.variantId)}
         packs={packs}

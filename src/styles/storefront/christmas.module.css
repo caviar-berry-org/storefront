@@ -22,7 +22,7 @@
 }
 .wrap {
   width: 100%;
-  --intro-space: clamp(60px, 6.8svh, 84px);
+  --intro-space: clamp(55px, 6.8svh - 5px, 79px);
   max-width: 1780px;
   margin: auto;
   padding: var(--intro-space) max(82px, calc(66px + env(safe-area-inset-right)))
@@ -91,7 +91,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 18px;
+  margin-top: 15px;
 }
 .note svg {
   width: 31px;
@@ -211,7 +211,7 @@
 }
 .contents {
   color: var(--sub);
-  margin: clamp(16px, 2.4vh, 26px) 0 auto;
+  margin: clamp(15px, 2.4vh - 1px, 25px) 0 auto;
   padding-bottom: 12px;
 }
 .pack {
@@ -257,6 +257,42 @@
 .card .pack:is(:hover, :focus),
 .details a:is(:hover, :focus-visible) {
   color: var(--accent);
+}
+.slogan {
+  margin-top: 6px;
+  font-size: clamp(13px, 0.97vw, 16px);
+  line-height: 1.36;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  color: var(--secondary);
+}
+.details .slogan {
+  margin-top: 10px;
+  color: var(--sub);
+  font-size: clamp(16px, 3.9cqw, 21px);
+}
+.gift {
+  line-height: 1.35;
+}
+.gift:has(.extraLink) {
+  margin-top: 0;
+}
+.extraLink {
+  display: grid;
+  place-items: center;
+  position: relative;
+  margin-inline: auto;
+  width: 44px;
+  height: 18px;
+  color: var(--accent);
+}
+.extraLink::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 -6px;
+}
+.extraLink:is(:hover, :focus-visible) svg * {
+  opacity: 1;
 }
 .gift,
 .ready {
@@ -476,6 +512,21 @@
   width: 100%;
   height: auto;
 }
+.premiumSmall {
+  display: block;
+  position: relative;
+  aspect-ratio: 510/590;
+  clip-path: url(#promo-premium-small);
+  filter: brightness(1.18);
+}
+.premiumSmall img {
+  position: absolute;
+  width: 216.07843%;
+  max-width: none;
+  height: auto;
+  left: -74.5098%;
+  top: -41.35593%;
+}
 .pair {
   overflow: hidden;
   aspect-ratio: 380/456;
@@ -577,9 +628,28 @@
   margin: clamp(16px, 2.5svh, 30px) 0 0;
   padding: 0;
 }
-.details .gift {
-  font: 400 21px/1.2 var(--b-cond);
-  margin-top: clamp(18px, 2.6svh, 28px);
+.extraList {
+  list-style: none;
+  display: grid;
+  gap: 5px;
+  margin: 14px 0 0;
+  padding: 0;
+  font-size: clamp(14px, 3.2cqw, 16px);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.extraList li {
+  display: flex;
+  gap: 0.65em;
+  align-items: baseline;
+}
+.extraList li::before {
+  content: "";
+  flex: none;
+  width: 0.38em;
+  height: 0.38em;
+  background: var(--accent);
+  transform: translateY(-0.12em) rotate(45deg);
 }
 .details .ready {
   margin-top: clamp(18px, 2.8svh, 34px);
@@ -659,7 +729,7 @@
 
 @media (min-width: 1001px) and (max-height: 850px) {
   .wrap {
-    --intro-space: 58px;
+    --intro-space: 53px;
     padding-bottom: 54px;
   }
   .grid {
@@ -676,7 +746,7 @@
   }
   .card .contents {
     padding-bottom: 10px;
-    margin-top: 16px;
+    margin-top: 15px;
   }
   .card .actions {
     margin-top: 5px;
@@ -684,7 +754,7 @@
 }
 @media (max-width: 1240px) {
   .wrap {
-    --intro-space: clamp(78px, 8.6svh, 104px);
+    --intro-space: clamp(73px, 8.6svh - 5px, 99px);
     padding-inline: max(16px, env(safe-area-inset-left))
       max(16px, env(safe-area-inset-right));
   }
@@ -705,6 +775,11 @@
   .card {
     grid-template-columns: minmax(0, 1fr) minmax(0, 62%);
     gap: 18px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1240px) {
+  .card:nth-child(even) .actions {
+    padding-right: 66px;
   }
 }
 @media (max-width: 1000px), (max-width: 1180px) and (orientation: portrait) {
@@ -760,8 +835,22 @@
   .card .photo {
     height: clamp(210px, 61vw, 288px);
   }
-  .card .contents {
+  .card .contents:not(:has(.gift)),
+  .card .pack {
     display: none;
+  }
+  .card .contents {
+    margin-top: 0;
+    padding: 0;
+  }
+  .card .gift {
+    margin-top: 5px;
+  }
+  .card .extraLink {
+    height: 24px;
+  }
+  .card .extraLink::after {
+    inset: -9px 0;
   }
   .card .prices {
     margin-top: 13px;

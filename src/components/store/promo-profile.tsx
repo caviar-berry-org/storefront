@@ -3,11 +3,17 @@ import { Photo } from "@/components/ui/photo";
 import { ProfileImage } from "./promo-profile-image";
 import s from "@/styles/storefront/christmas.module.css";
 import { PromoAngle } from "./promo/angle";
-import { layouts, overhead } from "@/content/promo-profiles";
+import { promoPositions } from "@/content/promo-profiles";
 export function ProfileClips() {
   return (
     <svg aria-hidden="true" width="0" height="0" className={s.clips}>
       <defs>
+        <clipPath id="promo-premium-small" clipPathUnits="objectBoundingBox">
+          <path
+            transform="scale(.0019607843 .0016949153) translate(-380 -244)"
+            d="M405 346 L465 300 C504 267 570 247 637 247 C773 247 886 331 886 444 Q887 518 850 565 L828 711 C813 782 728 830 627 830 C520 830 445 764 435 699 L421 573 C379 528 369 420 405 355Z"
+          />
+        </clipPath>
         <clipPath id="promo-premium" clipPathUnits="objectBoundingBox">
           <path
             transform="scale(.002631578947 .002192982456) translate(-155 -56)"
@@ -28,19 +34,20 @@ export function PromoProfile({ set }: { set: PromoSetView }) {
   const cover = set.gallery[0]!;
   if (cover.src)
     return <Photo src={cover.src} alt={cover.alt} className={s.setPhoto} />;
-  if (!set.profileId) return null;
+  const positions = promoPositions(set);
+  if (!positions) return null;
   const ids = set.items.map((item) => item.variantId);
   const profile = (
     <ProfileImage
       alt={set.gallery[0]!.alt}
       ids={ids}
-      positions={layouts[set.profileId]!}
+      positions={positions.profile}
       detail={false}
     />
   );
   const top = set.gallery.find((photo) => photo.key === "top");
   return top ? (
-    <PromoAngle ids={ids} positions={overhead[set.profileId]!} alt={top.alt}>
+    <PromoAngle ids={ids} positions={positions.top} alt={top.alt}>
       {profile}
     </PromoAngle>
   ) : (

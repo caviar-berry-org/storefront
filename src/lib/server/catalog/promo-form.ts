@@ -14,6 +14,7 @@ import {
 import { validCatalogId } from "@/domain/managed-catalog";
 import {
   promoItemLimit,
+  promoExtraLimit,
   promoGalleryLimit,
   type PromoSetData,
 } from "@/domain/promo-sets";
@@ -92,12 +93,25 @@ export function promoOfferInput(
   const regularPriceMinor = price(form, "regularPrice");
   if (regularPriceMinor <= priceMinor)
     throw new CatalogFieldError("regularPrice");
-  const gift = {
-    ua: text(form, "gift.ua", 180, false),
-    en: text(form, "gift.en", 180, false),
-  };
-  if (Boolean(gift.ua) !== Boolean(gift.en))
-    throw new CatalogFieldError(gift.ua ? "gift.en" : "gift.ua");
+  const slogan =
+    text(form, "slogan.ua", 140, false) || text(form, "slogan.en", 140, false)
+      ? localized(form, "slogan", 140)
+      : undefined;
+  const extras = Array.from(
+    {
+      length: form.has("extraCount")
+        ? integer(form, "extraCount", 0, promoExtraLimit)
+        : 0,
+    },
+    (_, index) => localized(form, `extras.${index}`, 180),
+  );
+  const featuredExtra = form.has("featuredExtra")
+    ? integer(form, "featuredExtra", 0, extras.length - 1)
+    : undefined;
+  const gift =
+    !form.has("extraCount") && (form.get("gift.ua") || form.get("gift.en"))
+      ? localized(form, "gift", 180)
+      : undefined;
   const seen = new Set<string>();
   const items = Array.from(
     { length: integer(form, "itemCount", 0, promoItemLimit) },
@@ -114,7 +128,7 @@ export function promoOfferInput(
     },
   );
   const profileId = text(form, "profileId", 100, false);
-  if (profileId && !Object.hasOwn(layouts, profileId))
+  if (profileId && profileId !== "auto" && !Object.hasOwn(layouts, profileId))
     throw new CatalogFieldError("profileId");
   const builtIn = new Set<string>(["profile", "top", ...promoServingPhotos]);
   const gallery = Array.from(
@@ -140,6 +154,9 @@ export function promoOfferInput(
     items,
     gallery,
     ...(profileId && { profileId }),
-    ...(gift.ua && { gift }),
+    ...(gift && { gift }),
+    ...(slogan && { slogan }),
+    ...(extras.length && { extras }),
+    ...(featuredExtra !== undefined && { featuredExtra }),
   };
 }

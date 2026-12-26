@@ -90,7 +90,7 @@ export async function readOrderCatalog(
     (ids.length && !promoCampaignOpen(campaign))
   )
     return null;
-  return { currentRecords, products, sets, demand, campaign };
+  return { currentRecords, products, sets, demand, campaign, rows };
 }
 
 export function orderPositions(
@@ -111,7 +111,8 @@ export function orderPositions(
   };
   const lines = items.map(({ variantId, quantity }): OrderLine => {
     const set = sets.find((s) => s.variantId === variantId);
-    if (set)
+    if (set) {
+      const data = catalog.rows.find((row) => row.id === set.id)!.data;
       return {
         kind: set.kind,
         productId: set.id,
@@ -121,8 +122,12 @@ export function orderPositions(
         name: getTranslator(locale)("promoSet.title", { name: set.name }),
         unitPriceMinor: set.priceMinor,
         items: set.items.map((i) => pack(i.variantId, i.quantity)),
-        ...(set.gift && { gift: set.gift }),
+        ...(data.gift && { gift: data.gift.ua }),
+        ...(data.extras?.length && {
+          extras: data.extras.map((item) => item.ua),
+        }),
       };
+    }
     const { product, variant } = findVariant(products, variantId)!;
     return {
       variantId,

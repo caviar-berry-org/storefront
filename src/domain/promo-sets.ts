@@ -10,6 +10,8 @@ import type { Locale } from "../i18n/routing.ts";
 
 type Copy = Record<Locale, string>;
 export const promoItemLimit = 24;
+export const promoExtraLimit = 8;
+export const promoVersionLimit = 2048;
 export const promoGalleryLimit = 8;
 
 export type PromoInventoryPack = {
@@ -17,6 +19,7 @@ export type PromoInventoryPack = {
   productId: string;
   name: string;
   weight: number;
+  priceMinor: number;
   available: number;
 };
 
@@ -44,7 +47,36 @@ export interface PromoSetData {
   regularPriceMinor: number;
   items: { variantId: string; quantity: number }[];
   gift?: Copy;
+  slogan?: Copy;
+  extras?: Copy[];
+  featuredExtra?: number;
   gallery: { key: string; src?: string; alt: Copy }[];
+}
+
+export function promoExtras(data: PromoSetData) {
+  return data.extras ?? (data.gift ? [data.gift] : []);
+}
+
+export function featuredExtraIndex(data: PromoSetData) {
+  return data.gift ? 0 : data.featuredExtra;
+}
+
+function extraVersion(data: PromoSetData) {
+  const extras = promoExtras(data);
+  return extras.length < 2
+    ? [extras[0]?.ua, extras[0]?.en]
+    : extras.map(({ ua, en }) => [ua, en]);
+}
+
+export function promoVersion(
+  data: PromoSetData,
+  items: { variantId: string; quantity: number; weightGrams: number }[],
+) {
+  return JSON.stringify([
+    data.campaignId,
+    items.map((i) => [i.variantId, i.quantity, i.weightGrams]),
+    ...extraVersion(data),
+  ]);
 }
 
 export interface PromoSetRecord {
@@ -105,7 +137,16 @@ export function projectPromoSet(
     data.regularPriceMinor <= data.priceMinor ||
     !Array.isArray(data.items) ||
     !data.items.length ||
-    (data.gift !== undefined && !bilingual(data.gift)) ||
+    (data.gift !== undefined &&
+      (!bilingual(data.gift) || data.extras !== undefined)) ||
+    (data.slogan !== undefined && !bilingual(data.slogan)) ||
+    (data.extras !== undefined &&
+      (!Array.isArray(data.extras) ||
+        data.extras.length > promoExtraLimit ||
+        !data.extras.every(bilingual))) ||
+    (data.featuredExtra !== undefined &&
+      (!Number.isInteger(data.featuredExtra) ||
+        !data.extras?.[data.featuredExtra])) ||
     !Array.isArray(data.gallery) ||
     !data.gallery.length ||
     !data.gallery.every(
@@ -146,12 +187,8 @@ export function projectPromoSet(
       name: product.name,
     });
   }
-  const version = JSON.stringify([
-    data.campaignId,
-    items.map((i) => [i.variantId, i.quantity, i.weightGrams]),
-    data.gift?.ua,
-    data.gift?.en,
-  ]);
+  const version = promoVersion(data, items);
+  if (version.length > promoVersionLimit) return null;
   return {
     kind: "promo-sets" as const,
     id,
@@ -172,6 +209,9 @@ export function projectPromoSet(
     priceMinor: data.priceMinor,
     regularPriceMinor: data.regularPriceMinor,
     savingMinor: data.regularPriceMinor - data.priceMinor,
+    slogan: data.slogan?.[locale],
+    extras: promoExtras(data).map((item) => item[locale]),
+    featuredExtra: featuredExtraIndex(data),
     gift: data.gift?.[locale],
     gallery: data.gallery.map(
       ({ key, src, alt }): { key: string; src?: string; alt: string } => ({
@@ -196,16 +236,14 @@ export function publishedFor(row: PromoSetRecord, campaignId: string) {
 
 export function matchesPromoVersion(record: PromoSetRecord, version: string) {
   try {
-    const [campaignId, items, giftUa, giftEn] = JSON.parse(version) as [
+    const [campaignId, items, ...extras] = JSON.parse(version) as [
       unknown,
       [string, number, number][],
-      string | null,
-      string | null,
+      ...unknown[],
     ];
     return (
       campaignId === record.data.campaignId &&
-      (giftUa ?? undefined) === record.data.gift?.ua &&
-      (giftEn ?? undefined) === record.data.gift?.en &&
+      JSON.stringify(extras) === JSON.stringify(extraVersion(record.data)) &&
       items.length === record.data.items.length &&
       record.data.items.every(
         ({ variantId, quantity }, index) =>

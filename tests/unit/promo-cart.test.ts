@@ -5,6 +5,7 @@ import {
   christmasSets,
   christmasCampaign,
 } from "../../src/content/christmas-sets.ts";
+import { newYearSets } from "../../src/content/new-year-sets.ts";
 import { promoSetViews } from "../../src/domain/promo-sets.ts";
 import {
   cartLine,
@@ -22,7 +23,7 @@ import { initialCaviar } from "../../src/lib/catalog-fixtures.ts";
 import { productView } from "../../src/domain/managed-catalog.ts";
 import { findVariant, isVariantAvailable } from "../../src/domain/catalog.ts";
 
-function catalogue() {
+function catalogue(offers = christmasSets) {
   const products = initialCaviar().map(({ data }) => ({
     ...data.copy.ua,
     variants: data.copy.ua.variants.map((v) => ({
@@ -31,12 +32,9 @@ function catalogue() {
       stockQuantity: 100,
     })),
   }));
-  const sets = promoSetViews(
-    christmasSets,
-    christmasCampaign.id,
-    products,
-    "ua",
-  ).map(cartSet);
+  const sets = promoSetViews(offers, christmasCampaign.id, products, "ua").map(
+    cartSet,
+  );
   assert.equal(sets.length, 4);
   return { products, sets, boss: sets[2]!, company: sets[3]! };
 }
@@ -173,7 +171,7 @@ test("an old cart request closes exactly at Kyiv midnight and uses one inventory
     apis: ["Date"],
     now: Date.parse("2027-01-14T21:59:59Z"),
   });
-  const { products, boss } = catalogue();
+  const { products, boss } = catalogue(newYearSets);
   let reads = 0;
   const { POST } = serverModule<
     typeof import("../../src/app/api/cart/variant/route.ts")
@@ -188,7 +186,7 @@ test("an old cart request closes exactly at Kyiv midnight and uses one inventory
     "./promo-enabled": { promoEnabled: () => true },
     "next/cache": { unstable_cache: (fn: unknown) => fn },
   });
-  const add = () =>
+  const add = (target = boss) =>
     POST(
       new Request("http://localhost/api/cart/variant", {
         method: "POST",
@@ -200,13 +198,14 @@ test("an old cart request closes exactly at Kyiv midnight and uses one inventory
           variantId: boss.variantId,
           productId: boss.id,
           items: [],
-          target: cartLine(boss, 1),
+          target: cartLine(target, 1),
         }),
       }),
     );
   const accepted = await add();
   assert.equal(accepted.status, 200);
   assert.equal(reads, 1);
+  assert.equal((await add(catalogue().boss)).status, 409);
   t.mock.timers.tick(1000);
   const closed = await add();
   assert.equal(closed.status, 409);

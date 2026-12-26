@@ -72,6 +72,7 @@ export async function promoRows() {
       "data.name.ua",
       "data.campaignId",
       "data.gift",
+      "data.extras",
       "data.items",
       "rank",
       "published",

@@ -743,3 +743,20 @@
   white-space: normal;
   transform: none;
 }
+
+.promoPreview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: 12px;
+}
+.promoPreview > div {
+  container-type: size;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.promoPreview [role="img"] {
+  display: block;
+  width: 95%;
+  top: 0;
+}

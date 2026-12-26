@@ -82,10 +82,15 @@ export type OrderLine = {
       version: string;
       items: OrderPack[];
       gift?: string;
+      extras?: string[];
       weightGrams?: never;
       batches?: never;
     })
 );
+
+export function orderExtras(line: Extract<OrderLine, { kind: "promo-sets" }>) {
+  return line.extras ?? (line.gift ? [line.gift] : []);
+}
 
 export function orderLineLabel(
   line: OrderLine,

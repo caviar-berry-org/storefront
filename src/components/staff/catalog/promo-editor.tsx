@@ -9,6 +9,7 @@ import { CatalogEditorForm } from "./catalog-editor-form";
 import { CatalogGroup } from "./catalog-group";
 import { CatalogText } from "./catalog-text";
 import { PromoCopyFields } from "./promo-copy-fields";
+import { PromoExtras } from "./promo-extras";
 import { PromoComposition } from "./promo-composition";
 import { PromoGalleryFields } from "./promo-gallery-fields";
 import {
@@ -27,10 +28,6 @@ export function PromoEditor({
   back: string;
 }) {
   const data = record?.data;
-  const defaultProfile =
-    data?.gallery[0]?.key === "profile"
-      ? (data.profileId ?? record?.id)
-      : undefined;
   return (
     <CatalogEditorForm
       back={back}
@@ -79,6 +76,13 @@ export function PromoEditor({
               required
               error={error}
             />
+            <PromoCopyFields
+              name="slogan"
+              label={copy.slogan}
+              value={data?.slogan}
+              limit={140}
+              error={error}
+            />
             <div className={styles.pair}>
               <CatalogText
                 name="regularPrice"
@@ -101,20 +105,10 @@ export function PromoEditor({
                 error={error("price")}
               />
             </div>
-            <PromoCopyFields
-              name="gift"
-              label={copy.gift}
-              value={data?.gift}
-              limit={180}
-              error={error}
-            />
           </CatalogGroup>
           <PromoComposition initial={data?.items} packs={packs} error={error} />
-          <PromoGalleryFields
-            initial={data?.gallery}
-            defaultProfile={defaultProfile}
-            error={error}
-          />
+          <PromoExtras data={data} error={error} />
+          <PromoGalleryFields initial={data?.gallery} error={error} />
           <CatalogAvailability
             kind="promo-sets"
             data={data}

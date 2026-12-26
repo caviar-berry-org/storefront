@@ -1,8 +1,6 @@
 import { test, expect } from "@playwright/test";
-import {
-  christmasCampaign,
-  christmasSets,
-} from "../../src/content/christmas-sets";
+import { christmasCampaign } from "../../src/content/christmas-sets";
+import { newYearSets as christmasSets } from "../../src/content/new-year-sets";
 import { campaignActive } from "../../src/domain/promo-sets";
 
 const preview =
@@ -66,7 +64,7 @@ for (const locale of ["ua", "en"] as const) {
         const card = grid.locator("#promo-" + id);
         await card.scrollIntoViewIfNeeded();
         await expect(card.locator("h3")).toContainText(data.name[locale]);
-        const weight = card.locator("h3 + div b");
+        const weight = card.locator("h3 ~ div b");
         await expect(weight).toHaveCSS("font-weight", "600");
         await expect(weight).toHaveCSS("color", "rgb(223, 190, 135)");
         await expect(card.locator(":scope > a > span").last()).toHaveCSS(
@@ -75,7 +73,28 @@ for (const locale of ["ua", "en"] as const) {
         );
         await expect(
           card.locator("a[href='/" + locale + "/promo-sets/" + id + "']"),
-        ).toHaveCount(3);
+        ).toHaveCount(data.extras?.length ? 4 : 3);
+        if (data.slogan) {
+          await expect(card.locator("h3 + p")).toHaveText(data.slogan[locale]);
+          const more = card.getByRole("link", {
+            name: /Повний склад набору|Full contents/,
+          });
+          await expect(more).toBeVisible();
+          await expect(more).toHaveText("");
+          await expect(more.locator("svg")).toHaveCount(1);
+          const gift = card.getByText(data.extras![0]![locale], {
+            exact: true,
+          });
+          await expect(gift).toBeVisible();
+          const icon = await more.boundingBox();
+          const label = await gift.boundingBox();
+          expect(icon!.y + icon!.height).toBeLessThanOrEqual(label!.y + 1);
+          const title = await card.locator("h3").boundingBox();
+          expect(
+            Math.abs(icon!.x + icon!.width / 2 - title!.x - title!.width / 2),
+          ).toBeLessThan(1);
+          await expect(card).not.toContainText(data.extras![1]![locale]);
+        }
         for (const { variantId, quantity } of data.items) {
           const link = card.locator('a[href$="?variant=' + variantId + '"]');
           await expect(link).not.toHaveAttribute("target", "_blank");
@@ -153,7 +172,7 @@ for (const locale of ["ua", "en"] as const) {
       const card = page.locator("main article[data-set]");
       await expect(card.getByRole("status")).toBeVisible();
       await expect(card.locator("[data-pack]")).toHaveCount(0);
-      await expect(card.locator("a[data-item]")).toHaveCount(4);
+      await expect(card.locator("a[data-item]")).toHaveCount(3);
     },
   );
 }
@@ -313,12 +332,18 @@ for (const locale of ["ua", "en"] as const) {
         expect(Math.abs(strip - bottom)).toBeLessThanOrEqual(1);
       }
       await expect(article.locator("h1")).toHaveText(
-        locale === "ua" ? "Набір «Різдвяний»" : "“Christmas” Set",
+        locale === "ua"
+          ? "Набір «Новорічний антистрес»"
+          : "“New Year’s Anti-Stress” Set",
       );
       await toggle.click();
-      const weight = article.locator("h1 + div b");
+      for (const extra of christmasSets[0]!.data.extras!)
+        await expect(
+          article.getByText(extra[locale], { exact: true }),
+        ).toBeVisible();
+      const weight = article.locator("h1 ~ div b");
       await expect(weight).toHaveText(
-        locale === "ua" ? "300 г ікри" : "300 g of caviar",
+        locale === "ua" ? "200 г ікри" : "200 g of caviar",
       );
       await expect(weight).toHaveCSS("color", "rgb(135, 104, 53)");
       await expect(delivery).toBeVisible();
@@ -451,7 +476,7 @@ test("set photos crossfade after decoding and release the previous frame", async
   const thumbs = gallery.locator("[aria-pressed]");
   const frames = gallery.locator("[data-frame]");
   await expect(gallery.locator("[aria-busy=false]")).toBeVisible();
-  await expect(thumbs.first().locator("[data-pack]")).toHaveCount(5);
+  await expect(thumbs.first().locator("[data-pack]")).toHaveCount(6);
   await gallery.evaluate(watchFade, "[data-frame]");
   await thumbs.nth(1).click();
   await expect(gallery).toHaveAttribute("data-faded", "true");
@@ -498,10 +523,10 @@ test("ingredient focus fades other jars and restores them on blur", async ({
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/en/promo-sets/big-boss");
   const card = page.locator("article[data-set]");
-  const link = card.locator('a[href$="?variant=trout-500"]');
+  const link = card.locator('a[href$="?variant=trout-200"]');
   const frame = card.locator('[aria-busy=false] [data-frame="0"]');
-  const other = frame.locator('[data-pack="premium-100"]');
-  const selected = frame.locator('[data-pack="trout-500"]');
+  const other = frame.locator('[data-pack="premium-100"]').first();
+  const selected = frame.locator('[data-pack="trout-200"]');
   await expect(selected).toHaveCount(2);
   await expect(other).toHaveCSS("opacity", "1");
   await other.evaluate(watchFade, "[data-pack]");

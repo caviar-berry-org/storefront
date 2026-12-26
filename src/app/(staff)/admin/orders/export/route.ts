@@ -5,7 +5,12 @@ import { staffCopy } from "@/i18n/staff-uk";
 import { orderCollection } from "@/lib/server/orders/storage";
 import { getStaffSession } from "@/lib/server/staff-session";
 import { workbookSheets } from "@/lib/server/workbook";
-import type { Order, OrderLine, OrderPack } from "@/domain/orders";
+import {
+  orderExtras,
+  type Order,
+  type OrderLine,
+  type OrderPack,
+} from "@/domain/orders";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -33,7 +38,10 @@ const composition = (lines: OrderLine[] | undefined) =>
     ? lines
         .map((line) =>
           line.kind === "promo-sets"
-            ? `${line.name} × ${line.quantity} ${copy.unit}${line.gift ? " · " + line.gift : ""}`
+            ? [
+                `${line.name} × ${line.quantity} ${copy.unit}`,
+                ...orderExtras(line),
+              ].join(" · ")
             : `${line.name} · ${pack(line)} × ${line.quantity} ${copy.unit}`,
         )
         .join("; ")
