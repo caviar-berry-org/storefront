@@ -729,8 +729,25 @@
   }
 }
 
+.promoCards .card {
+  container: promo-card / inline-size;
+}
+
 .promoCards .rowActions {
   position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 44px));
+  gap: 6px;
+}
+
+.promoCards .iconAction {
+  width: 100%;
+}
+
+@container promo-card (width < 146px) {
+  .promoCards .rowActions {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .promoCards .actionHint {

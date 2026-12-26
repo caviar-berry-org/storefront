@@ -19,9 +19,19 @@ export const readCampaign = unstable_cache(
     const end = today < c.endsOn ? today : c.endsOn;
     const sets = await promoRows();
     if (!sets) return { error: "limit" };
-    const current = sets
-      .filter((row) => publishedFor(row, c.id))
-      .map((r) => ({ id: r.id, name: r.data.name.ua }));
+    const offers = sets
+      .filter(
+        (row) =>
+          row.data?.campaignId === c.id &&
+          (publishedFor(row, c.id) || row.archived || row.everPublished),
+      )
+      .sort((a, b) => a.rank - b.rank)
+      .map((row) => ({
+        id: row.id,
+        name: row.data.name.ua,
+        archived: !publishedFor(row, c.id),
+        paused: row.data.manualOutOfStock,
+      }));
     const snapshot =
       end < c.startsOn
         ? null
@@ -42,7 +52,7 @@ export const readCampaign = unstable_cache(
     const data = campaignResults(
       c,
       today,
-      current,
+      offers,
       snapshot?.docs.map((d) => ({
         createdAt: d.get("createdAt"),
         paidAt: d.get("payment.paidAt"),
@@ -54,6 +64,6 @@ export const readCampaign = unstable_cache(
     );
     return data ? { data, at: Date.now() } : { error: "incomplete" };
   },
-  ["staff-campaign-v1", ...reportKeys],
+  ["staff-campaign-v2", ...reportKeys],
   { revalidate: 3600, tags: [catalogTag("promo-sets")] },
 );

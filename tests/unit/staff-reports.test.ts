@@ -316,6 +316,24 @@ test(
           stock: { [jar.variantId]: pack.stock },
         },
       }),
+      ...(
+        [
+          ["previous", { archived: true, everPublished: true }],
+          ["legacy", { everPublished: true }],
+          ["draft", { everPublished: false }],
+          ["other", { archived: true, everPublished: true }],
+        ] as const
+      ).map(([id, flags]) =>
+        db.doc("catalog/main/promoSets/" + id).set({
+          published: false,
+          ...flags,
+          rank: 2,
+          data: {
+            name: { ua: "Попередній" },
+            campaignId: id === "other" ? "other" : promo.id,
+          },
+        }),
+      ),
       db.doc("catalog/main/promoSets/winter").set({
         published: true,
         rank: 1,
@@ -362,6 +380,22 @@ test(
     assert.equal(stock.data.packs[0]?.stock.reserved, 2);
     assert.equal(stock.data.moves[0]?.sets, 6);
     assert.equal(campaign.data.full.amount, 390000);
+    assert.deepEqual(campaign.data.full.rows.map((r) => r.id).sort(), [
+      "legacy",
+      "previous",
+      "winter",
+    ]);
+    assert.deepEqual(
+      campaign.data.recent?.rows
+        .filter((r) => r.archived)
+        .map((r) => r.id)
+        .sort(),
+      ["legacy", "previous"],
+    );
+    assert.equal(
+      campaign.data.full.rows.find((r) => r.id === "previous")?.units,
+      0,
+    );
     assert.equal(sales.data.now.total, 460000);
   },
 );

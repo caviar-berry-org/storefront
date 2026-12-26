@@ -20,17 +20,20 @@ import styles from "./catalog.module.css";
 
 export function PromoEditor({
   record,
+  template,
   packs,
   back,
 }: {
   record?: CatalogRecord<"promo-sets">;
+  template?: CatalogRecord<"promo-sets">["data"];
   packs: PromoInventoryPack[];
   back: string;
 }) {
-  const data = record?.data;
+  const data = record?.data ?? template;
   return (
     <CatalogEditorForm
       back={back}
+      successHref={template ? () => "/admin/products/promo-sets" : undefined}
       save={(form) =>
         savePromoSetAction(record?.id ?? null, record?.revision ?? 0, form)
       }
@@ -64,6 +67,7 @@ export function PromoEditor({
     >
       {(error) => (
         <>
+          {template && <p className={styles.muted}>{copy.duplicateHelp}</p>}
           <CatalogGroup
             title={copy.name}
             help="Звичайна ціна має бути вищою за акційну."
@@ -111,7 +115,7 @@ export function PromoEditor({
           <PromoGalleryFields initial={data?.gallery} error={error} />
           <CatalogAvailability
             kind="promo-sets"
-            data={data}
+            data={record?.data}
             published={record?.published}
             error={error("expectedRestockOn")}
             visibilityLabel={copy.visible}

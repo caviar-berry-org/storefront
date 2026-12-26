@@ -7,38 +7,13 @@ import type {
   CaviarData,
   GiftData,
 } from "@/domain/managed-catalog";
-import {
-  catalogCollections,
-  catalogRecordArchived,
-  catalogSupport,
-} from "@/lib/catalog-collections";
+import { catalogCollections, catalogSupport } from "@/lib/catalog-collections";
 import { firebaseAdminDatabase as catalogDatabase } from "../firestore";
 
 export const inventoryCollection = catalogSupport.inventory;
 export const packReferencesCollection = catalogSupport.packReferences;
 
-export function writeCatalogRecord(
-  tx: Transaction,
-  db: ReturnType<typeof catalogDatabase>,
-  kind: PublishedCatalogKind,
-  record: CatalogRecord<PublishedCatalogKind>,
-) {
-  const { records, published } = catalogCollections[kind];
-  tx.set(db.collection(records).doc(record.id), {
-    ...record,
-    archived: catalogRecordArchived(record),
-  });
-  const view = db.collection(published).doc(record.id);
-  if (record.published) {
-    tx.set(view, {
-      rank: record.rank,
-      data: record.data,
-      ...(kind === "promo-sets" && { published: true }),
-    });
-  } else {
-    tx.delete(view);
-  }
-}
+export { writeCatalogRecord } from "./write-record";
 
 export function writeInventory(
   tx: Transaction,

@@ -356,9 +356,9 @@ for (const locale of ["ua", "en"] as const) {
       process.env.CAVIAR_GA4_PROMO_SMOKE !== "1",
       "Requires the local Christmas fixture and production tag smoke.",
     );
-    const path = `${origin}/${locale}/promo-sets/christmas`;
+    const path = `${origin}/${locale}/promo-sets/new-year-antistress`;
     await page.goto(path + "?utm_source=test");
-    const detail = page.locator('article[data-set="christmas"]');
+    const detail = page.locator('article[data-set="new-year-antistress"]');
     await expect(detail).toBeVisible();
     expect(await commands(page)).toEqual([]);
     await page
@@ -377,8 +377,11 @@ for (const locale of ["ua", "en"] as const) {
           value: 4850,
           items: [
             {
-              item_id: "promo-christmas",
-              item_name: locale === "ua" ? "Різдвяний" : "Christmas",
+              item_id: "promo-new-year-antistress",
+              item_name:
+                locale === "ua"
+                  ? "Новорічний антистрес"
+                  : "New Year’s Anti-Stress",
               item_variant: "set",
               price: 4850,
               quantity: 1,

@@ -58,7 +58,7 @@ function campaignId(line: SetLine) {
 export function campaignResults(
   c: Campaign,
   today: string,
-  current: { id: string; name: string }[],
+  offers: { id: string; name: string; archived?: boolean; paused?: boolean }[],
   orders: (Sale & { createdAt: number })[],
 ) {
   const end = today < c.endsOn ? today : c.endsOn;
@@ -67,14 +67,18 @@ export function campaignResults(
   function period(start: string, finish: string) {
     const from = kyivDayStart(start),
       to = kyivDayStart(shiftDate(finish, 1));
-    const entry = (name: string) => ({
+    const entry = (name: string, archived = false, paused = false) => ({
       name,
+      archived,
+      paused: !archived && paused,
       units: 0,
       amount: 0,
       orders: 0,
       versions: new Set<string>(),
     });
-    const map = new Map(current.map((r) => [r.id, entry(r.name)]));
+    const map = new Map(
+      offers.map((r) => [r.id, entry(r.name, r.archived, r.paused)]),
+    );
     let count = 0,
       units = 0,
       amount = 0;
@@ -96,7 +100,7 @@ export function campaignResults(
         if (id !== c.id) continue;
         const value = lineAmount(line);
         if (value === null || !paidSale(row) || !line.productId) return null;
-        const item = map.get(line.productId) ?? entry(line.name);
+        const item = map.get(line.productId) ?? entry(line.name, true);
         if (!seen.has(line.productId)) item.orders++;
         seen.add(line.productId);
         item.versions.add(line.version);

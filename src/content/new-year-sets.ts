@@ -20,6 +20,7 @@ function assortment(small: boolean, quantity: number) {
 
 const offers = {
   christmas: {
+    id: "new-year-antistress",
     name: { ua: "Новорічний антистрес", en: "New Year’s Anti-Stress" },
     slogan: {
       ua: "Рік був непростий, але ми його пережили!",
@@ -30,6 +31,7 @@ const offers = {
     priceMinor: 485000,
   },
   "anti-stress": {
+    id: "caviar-powerbank",
     name: { ua: "Ікорний Powerbank", en: "Caviar Powerbank" },
     slogan: {
       ua: "Заряджає незалежно від наявності електроенергії.",
@@ -40,6 +42,7 @@ const offers = {
     priceMinor: 914000,
   },
   "big-boss": {
+    id: "big-boss-new-year",
     name: { ua: "BIG BOSS New Year", en: "BIG BOSS New Year" },
     slogan: {
       ua: "Енергонезалежний вибір.",
@@ -56,11 +59,14 @@ export const newYearSets: PromoSetRecord[] = christmasSets.map((row) => {
     return { ...row, data: { ...row.data, manualOutOfStock: true } };
   if (!Object.hasOwn(offers, row.id)) return row;
   const offer = offers[row.id as keyof typeof offers];
-  const { ua, en } = offer.name;
+  const { id, ...details } = offer;
+  const { ua, en } = details.name;
   return {
-    ...row,
+    id,
+    rank: row.rank,
+    published: true,
     data: {
-      ...offer,
+      ...details,
       campaignId: christmasCampaign.id,
       profileId: "auto",
       extras: (row.id === "big-boss" ? [spoon, ...extras] : extras).map(

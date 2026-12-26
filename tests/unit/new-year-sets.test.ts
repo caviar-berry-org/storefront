@@ -48,6 +48,21 @@ test("New Year prices, contents, stock thresholds and reviewed Merchant photos a
     sets: views,
   });
   assert.equal(feed.match(/<item>/g)?.length, 4);
+  assert.deepEqual(
+    views.map((s) => s.id),
+    [
+      "new-year-antistress",
+      "caviar-powerbank",
+      "big-boss-new-year",
+      "good-company",
+    ],
+  );
+  for (const old of christmasSets.slice(0, 3))
+    assert.ok(!feed.includes(">" + "promo-" + old.id + "<"));
+  for (const view of views) {
+    assert.ok(feed.includes(">" + view.variantId + "<"));
+    assert.ok(feed.includes("/ua/promo-sets/" + view.id));
+  }
   assert.equal(feed.match(/Перламутрова ложечка/g)?.length, 1);
   assert.equal(feed.match(/Новорічна листівка/g)?.length, 3);
   for (const [i, view] of views.slice(0, 3).entries()) {
@@ -147,9 +162,9 @@ test("New Year checkout freezes extras per set, reserves jars only and rejects s
   });
   const f = fixture(undefined, newYearSets);
   const input = f.input([
-    f.set("christmas"),
-    f.set("anti-stress"),
-    f.set("big-boss"),
+    f.set("new-year-antistress"),
+    f.set("caviar-powerbank"),
+    f.set("big-boss-new-year"),
     { variantId: "trout-200", quantity: 1 },
   ]);
   input.locale = "en";
@@ -167,7 +182,7 @@ test("New Year checkout freezes extras per set, reserves jars only and rejects s
   for (const line of paid.lines)
     if (line.kind === "promo-sets") {
       assert.deepEqual(line.extras, [
-        ...(line.productId === "big-boss"
+        ...(line.productId === "big-boss-new-year"
           ? ["Перламутрова ложечка у подарунок"]
           : []),
         "Новорічна листівка",

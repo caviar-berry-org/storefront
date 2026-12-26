@@ -186,7 +186,7 @@ test("an old cart request closes exactly at Kyiv midnight and uses one inventory
     "./promo-enabled": { promoEnabled: () => true },
     "next/cache": { unstable_cache: (fn: unknown) => fn },
   });
-  const add = (target = boss) =>
+  const add = (target = boss, offer = target) =>
     POST(
       new Request("http://localhost/api/cart/variant", {
         method: "POST",
@@ -195,8 +195,8 @@ test("an old cart request closes exactly at Kyiv midnight and uses one inventory
           origin: "http://localhost",
         },
         body: JSON.stringify({
-          variantId: boss.variantId,
-          productId: boss.id,
+          variantId: offer.variantId,
+          productId: offer.id,
           items: [],
           target: cartLine(target, 1),
         }),
@@ -205,7 +205,12 @@ test("an old cart request closes exactly at Kyiv midnight and uses one inventory
   const accepted = await add();
   assert.equal(accepted.status, 200);
   assert.equal(reads, 1);
-  assert.equal((await add(catalogue().boss)).status, 409);
+  const archived = catalogue().boss;
+  const missing = await add(archived);
+  assert.equal(missing.status, 409);
+  assert.deepEqual((await missing.json()).changed, [archived.variantId]);
+  assert.equal((await add(archived, boss)).status, 422);
+  assert.equal((await add({ ...boss, version: archived.version })).status, 409);
   t.mock.timers.tick(1000);
   const closed = await add();
   assert.equal(closed.status, 409);
