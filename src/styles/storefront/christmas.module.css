@@ -516,24 +516,36 @@
 .premiumSmall {
   display: block;
   position: relative;
-  aspect-ratio: 510/590;
+  aspect-ratio: 510/500;
   clip-path: url(#promo-premium-small);
-  filter: brightness(1.18);
+  filter: brightness(1.18) saturate(0.85);
 }
 .premiumSmall img {
   position: absolute;
-  width: 216.07843%;
+  width: calc(1102 / 510 * 100%);
   max-width: none;
-  height: auto;
-  left: -74.5098%;
-  top: -41.35593%;
+  height: calc(882 / 590 * 100%);
+  left: calc(-380 / 510 * 100%);
+  top: calc(-244 / 590 * 100%);
 }
 .pair {
   overflow: hidden;
   aspect-ratio: 380/456;
   clip-path: url(#promo-premium);
-  transform: skewX(-1.17deg) skewY(1deg);
-  filter: brightness(1.035) contrast(1.015) saturate(0.88);
+  transform: translateY(1.5%) skewX(-1.17deg) skewY(1deg);
+  filter: brightness(1.015) contrast(1.04) saturate(0.8);
+}
+.vessel[data-pack="premium-100"] .pair:before {
+  content: "";
+  position: absolute;
+  inset: 0 0 75%;
+  z-index: 1;
+  background: radial-gradient(
+    ellipse 49% 102% at 50% 108%,
+    transparent 87%,
+    #0e0c141f 94%,
+    #0c0a12d6
+  );
 }
 .vessel[data-pack="hybrid-100"] .pair {
   clip-path: url(#promo-hybrid);

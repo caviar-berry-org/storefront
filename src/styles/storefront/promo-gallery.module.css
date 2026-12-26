@@ -134,16 +134,7 @@
   width: 96%;
 }
 .zoom .frame img {
-  max-width: none;
-  max-height: none;
-  will-change: auto;
-}
-.zoom .frame span img:not([class]) {
-  width: 100%;
-}
-.zoom .frame img.scene {
-  width: 100%;
-  height: 100%;
+  -webkit-user-drag: none;
 }
 .failure {
   position: absolute;

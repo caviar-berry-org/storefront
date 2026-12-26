@@ -11,13 +11,13 @@ export function ProfileClips() {
         <clipPath id="promo-premium-small" clipPathUnits="objectBoundingBox">
           <path
             transform="scale(.0019607843 .0016949153) translate(-380 -244)"
-            d="M405 346 L465 300 C504 267 570 247 637 247 C773 247 886 331 886 444 Q887 518 850 565 L828 711 C813 782 728 830 627 830 C520 830 445 764 435 699 L421 573 C379 528 369 420 405 355Z"
+            d="M405 346 L465 300 C504 267 570 250 637 250 C773 250 886 331 886 444 Q887 518 850 565 L821 704 C803 770 728 826 627 826 C520 826 445 764 435 699 L421 573 C379 528 369 420 405 355Z"
           />
         </clipPath>
         <clipPath id="promo-premium" clipPathUnits="objectBoundingBox">
           <path
             transform="scale(.002631578947 .002192982456) translate(-155 -56)"
-            d="M162 177 C162 119 245 66 346 66 C447 66 527 112 527 171 Q527 229 504 265 L502 397 C502 450 434 497 351 497 C268 497 205 458 202 407 L191 270 Q162 240 162 177Z"
+            d="M162 177 C162 119 245 66 350 64 C450 62 527 114 527 171 Q527 229 504 265 L502 397 C502 450 434 497 351 497 C268 497 205 458 202 407 L191 270 Q162 240 162 177Z"
           />
         </clipPath>
         <clipPath id="promo-hybrid" clipPathUnits="objectBoundingBox">

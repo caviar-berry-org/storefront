@@ -7,6 +7,43 @@ const preview =
   process.env.PROMO_SETS_ENABLED === "true" &&
   campaignActive(christmasCampaign, new Date());
 
+test("fullscreen keeps the Premium crop and lid pivots aligned with the jars", async ({
+  page,
+}) => {
+  test.skip(!preview, "Requires the isolated seasonal catalogue");
+  for (const { id } of newYearSets) {
+    await page.goto("/ua/promo-sets/" + id);
+    const layers = '[data-frame="0"] [data-pack] img';
+    const geometry = (images: Element[]) =>
+      images.flatMap((image) => {
+        const jar = getComputedStyle(image.closest("[data-pack]")!);
+        const style = getComputedStyle(image);
+        const width = parseFloat(style.width);
+        const height = parseFloat(style.height);
+        const [x, y] = style.transformOrigin.split(" ").map(parseFloat);
+        return [
+          width / parseFloat(jar.width),
+          height / parseFloat(jar.height),
+          x! / width,
+          y! / height,
+        ];
+      });
+    const card = page.locator("main article[data-set]");
+    const open = card.locator("button[aria-haspopup=dialog]");
+    await expect(open).toBeEnabled();
+    const expected = await card.locator(layers).evaluateAll(geometry);
+    expect(expected.length).toBeGreaterThan(0);
+    await open.click();
+    const zoom = page.locator(".zoom-stage [aria-busy=false]");
+    await expect(zoom).toBeVisible();
+    await page.keyboard.press("+");
+    const actual = await zoom.locator(layers).evaluateAll(geometry);
+    expect(actual).toHaveLength(expected.length);
+    actual.forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 2));
+    await page.keyboard.press("Escape");
+  }
+});
+
 for (const locale of ["ua", "en"] as const) {
   test(
     "Christmas catalogue respects the server gate and pack quantities in " +
