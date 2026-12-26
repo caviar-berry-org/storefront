@@ -165,18 +165,79 @@ const jarSizes = new Map([
   ["trout-100", 1.04],
   ["premium-100", 1],
   ["hybrid-100", 1],
+  ["sterlet-100", 1],
   ["premium-50", 0.94],
   ["sterlet-50", 0.9],
   ["hybrid-50", 0.9],
 ]);
-export const maxProfileJars = 12;
+const rowCounts = [
+  [1],
+  [2],
+  [1, 2],
+  [2, 2],
+  [2, 3],
+  [3, 3],
+  [2, 3, 2],
+  [2, 3, 3],
+  [3, 3, 3],
+  [3, 4, 3],
+  [3, 4, 4],
+  [4, 4, 4],
+];
+export const maxProfileJars = rowCounts.length;
+
+export function hasProfilePhoto(id: string) {
+  return jarSizes.has(id);
+}
+
+function positionRows(rows: string[][], overhead: boolean): Position[] {
+  const size = (id: string) => jarSizes.get(id)!;
+  const gap = overhead ? 0.06 : 0;
+  const widths = rows.map(
+    (row) =>
+      row.reduce((sum, id) => sum + size(id), 0) + (row.length - 1) * gap,
+  );
+  const heights = rows.map(
+    (row) => Math.max(...row.map(size)) * (overhead ? 1 : 1.2),
+  );
+  const steps = heights.map((h, i) =>
+    i === 0
+      ? h
+      : h + gap - (overhead ? 0 : 0.35 * Math.min(h, heights[i - 1]!)),
+  );
+  const height = steps.reduce((sum, step) => sum + step, 0);
+  const scale = Math.min(
+    96 / Math.max(...widths),
+    94 / height,
+    66 / Math.max(...heights),
+  );
+  let foot = 50 - (height * scale) / 2;
+  let index = 0;
+  return rows.flatMap((row, i) => {
+    foot += steps[i]! * scale;
+    let left = 50 - (widths[i]! * scale) / 2;
+    return row.map((id): Position => {
+      const width = size(id) * scale;
+      const x = left + width / 2;
+      left += width + gap * scale;
+      if (!overhead) return [id, x, foot, width];
+      return [
+        id,
+        x,
+        foot - (heights[i]! * scale) / 2,
+        width,
+        index++ % 2 ? 10 : undefined,
+      ];
+    });
+  });
+}
 
 function arrange(items: Composition["items"]) {
   if (
     !items.length ||
     items.some(
       (i) =>
-        !jarSizes.has(i.variantId) ||
+        !hasProfilePhoto(i.variantId) ||
         !Number.isInteger(i.quantity) ||
         i.quantity < 1,
     ) ||
@@ -186,28 +247,12 @@ function arrange(items: Composition["items"]) {
   const jars = items
     .flatMap((i) => Array<string>(i.quantity).fill(i.variantId))
     .sort((a, b) => jarSizes.get(b)! - jarSizes.get(a)!);
-  const cols = Math.ceil(Math.sqrt(jars.length));
-  const rows = Math.ceil(jars.length / cols);
-  const scale = jarSizes.get(jars[0]!)!;
-  const spacing = Math.min(62, 98 / cols);
-  const profile: Position[] = [],
-    top: Position[] = [];
-  jars.forEach((id, index) => {
-    const row = Math.floor(index / cols);
-    const count = Math.min(cols, jars.length - row * cols);
-    const x = 50 + ((index % cols) - (count - 1) / 2) * spacing;
-    const width = (spacing * jarSizes.get(id)!) / scale;
-    const foot = 51 + spacing * 0.54 + (row - (rows - 1) / 2) * spacing * 0.63;
-    profile.push([id, x, foot, width]);
-    top.push([
-      id,
-      x,
-      50 + (row - (rows - 1) / 2) * spacing,
-      width * 0.94,
-      index % 2 ? 10 : undefined,
-    ]);
+  const rows = rowCounts[jars.length - 1]!.map((count) => {
+    const row = jars.splice(0, count);
+    if (count >= 3) [row[0], row[1]] = [row[1]!, row[0]!];
+    return row;
   });
-  return { profile, top };
+  return { profile: positionRows(rows, false), top: positionRows(rows, true) };
 }
 
 export function promoPositions(set: Composition) {

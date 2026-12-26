@@ -7,6 +7,33 @@ const preview =
   process.env.PROMO_SETS_ENABLED === "true" &&
   campaignActive(christmasCampaign, new Date());
 
+test("a short desktop fits the garland and both rows of actions", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    !preview || testInfo.project.name !== "desktop",
+    "Seasonal desktop layout",
+  );
+  await page.setViewportSize({ width: 1496, height: 816 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/ua#promo-sets");
+  await page.evaluate(() => document.fonts.ready);
+  await expect
+    .poll(() =>
+      page.locator("#promo-sets").evaluate((el) => {
+        const header = document.getElementById("hdr")!.getBoundingClientRect();
+        const lights = el
+          .querySelector('[data-winter-effect="lights"]')!
+          .getBoundingClientRect();
+        const last = el
+          .querySelector("article:last-child")!
+          .getBoundingClientRect();
+        return lights.top + 12 >= header.bottom && last.bottom <= innerHeight;
+      }),
+    )
+    .toBe(true);
+});
+
 test("fullscreen keeps the Premium crop and lid pivots aligned with the jars", async ({
   page,
 }) => {
@@ -191,11 +218,20 @@ for (const locale of ["ua", "en"] as const) {
           section.evaluate((el) =>
             Math.abs(
               el.getBoundingClientRect().top -
-                document.getElementById("hdr")!.getBoundingClientRect().bottom,
+                parseFloat(getComputedStyle(el).scrollMarginTop),
             ),
           ),
         )
         .toBeLessThanOrEqual(2);
+      const lights = section.locator('[data-winter-effect="lights"]');
+      expect(
+        await lights.evaluate(
+          (el) =>
+            el.getBoundingClientRect().top +
+            12 -
+            document.getElementById("hdr")!.getBoundingClientRect().bottom,
+        ),
+      ).toBeGreaterThanOrEqual(0);
       expect(
         await section.evaluate((el) => el.clientHeight >= innerHeight),
       ).toBe(true);

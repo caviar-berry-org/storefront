@@ -60,7 +60,12 @@ export function ProfileImage({
     >
       {visible &&
         positions.map(([id, x, foot, width, turn], i) => {
-          const premiumSmall = id === "premium-50";
+          const detailPhoto =
+            id === "premium-50"
+              ? "/assets/img/prod/premium/detail-50g.webp"
+              : id === "sterlet-100"
+                ? "/assets/img/prod/sterlet/detail-100g.webp"
+                : undefined;
           const pair = id === "premium-100" || id === "hybrid-100";
           const base = "/assets/img/promo-sets/" + id + "-";
           const max = id === "trout-100" ? 585 : 720;
@@ -77,13 +82,9 @@ export function ProfileImage({
               }}
               alt=""
               className={pair ? s.source : undefined}
-              src={
-                premiumSmall
-                  ? "/assets/img/prod/premium/detail-50g.webp"
-                  : base + "320.webp"
-              }
+              src={detailPhoto ?? base + "320.webp"}
               srcSet={
-                premiumSmall
+                detailPhoto
                   ? undefined
                   : base + "320.webp 320w, " + base + max + ".webp " + max + "w"
               }
@@ -128,9 +129,7 @@ export function ProfileImage({
               }
             >
               <span
-                className={
-                  premiumSmall ? s.premiumSmall : pair ? s.pair : s.jar
-                }
+                className={detailPhoto ? s.detailCrop : pair ? s.pair : s.jar}
               >
                 {img}
                 {turn !== undefined && <span className={s.lidFace}>{img}</span>}

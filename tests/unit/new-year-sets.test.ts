@@ -138,6 +138,48 @@ test("automatic photos support repeated jars and never reuse mismatched feed ima
   }
 });
 
+test("mixed layouts preserve packs, frame both views and separate overhead jars", () => {
+  const ids = [
+    "trout-500",
+    "sterlet-100",
+    "premium-50",
+    "hybrid-50",
+    "trout-100",
+    "sterlet-50",
+    "premium-100",
+    "hybrid-100",
+    "trout-200",
+  ];
+  for (let n = 1; n <= 12; n++) {
+    const items = ids.slice(0, n).map((variantId, i) => ({
+      variantId,
+      quantity: i ? 1 : Math.max(1, n - ids.length + 1),
+    }));
+    const { profile, top } = promoPositions({ profileId: "auto", items })!;
+    for (const side of [profile, top]) {
+      assert.equal(side.length, n);
+      for (const item of items) {
+        assert.equal(
+          side.filter(([id]) => id === item.variantId).length,
+          item.quantity,
+        );
+      }
+      for (const [, x, y, width] of side) {
+        assert.ok(x >= width / 2 && x + width / 2 <= 100);
+        assert.ok(
+          side === top
+            ? y >= width / 2 && y + width / 2 <= 100
+            : y >= width * 1.2 && y <= 100,
+        );
+      }
+    }
+    top.forEach(([, x, y, width], index) => {
+      for (const [, a, b, w] of top.slice(0, index))
+        assert.ok(Math.hypot(x - a, y - b) >= (width + w) / 2);
+    });
+  }
+});
+
 test("legacy gifts keep their version, slogans and highlighting are independent of packing", () => {
   const row = structuredClone(christmasSets[2]!);
   const old = projectPromoSet(row, products, "ua")!;

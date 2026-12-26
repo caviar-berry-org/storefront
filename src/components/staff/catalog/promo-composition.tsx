@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { hasProfilePhoto } from "@/content/promo-profiles";
 import {
   promoItemLimit,
   type PromoInventoryPack,
@@ -77,6 +78,7 @@ export function PromoComposition({
                       )}
                     >
                       {pack.name} · {pack.weight} г
+                      {!hasProfilePhoto(pack.id) && " · потрібне власне фото"}
                     </option>
                   ))}
                 </StaffSelect>
