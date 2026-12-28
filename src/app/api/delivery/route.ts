@@ -1,3 +1,5 @@
+import { DirectoryFailure } from "@/lib/server/delivery/directory-client";
+import { logCommerce } from "@/lib/server/observability";
 import { deliveryOptions } from "@/lib/server/delivery/nova-poshta";
 import { isDeliveryRef } from "@/domain/delivery";
 import { clientAddress, spendRequest } from "@/lib/server/rate-limit";
@@ -57,7 +59,24 @@ export async function GET(request: Request) {
       { options: await deliveryOptions(kind, query, cityRef) },
       { headers: { "Cache-Control": "public, max-age=60, s-maxage=300" } },
     );
-  } catch {
+  } catch (error) {
+    const failure = error instanceof DirectoryFailure ? error : null;
+    logCommerce(
+      "warn",
+      "delivery.search_unavailable",
+      {
+        kind,
+        method: failure?.method,
+        reason: failure?.reason ?? "unexpected",
+        retried: failure?.retried,
+        providerStatus: failure?.providerStatus,
+        providerCode: failure?.providerCode
+          ? "NP-" + failure.providerCode
+          : null,
+        firestoreCode: failure?.firestoreCode,
+      },
+      { alert: false },
+    );
     return Response.json(
       { code: "DELIVERY_UNAVAILABLE" },
       { status: 503, headers: { "Cache-Control": "no-store" } },

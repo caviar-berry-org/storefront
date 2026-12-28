@@ -129,11 +129,26 @@ export function CheckoutDeliveryFields({
             branchRef: undefined,
             street: "",
             streetRef: undefined,
+            ...(data.cityRef && {
+              house: "",
+              apartment: "",
+              entrance: "",
+              floor: "",
+              courierComment: "",
+            }),
           });
           setErrors((current) => ({
             ...current,
             city: undefined,
             address: undefined,
+            street: undefined,
+            ...(data.cityRef && {
+              house: undefined,
+              apartment: undefined,
+              entrance: undefined,
+              floor: undefined,
+              courierComment: undefined,
+            }),
           }));
         }}
         onSelect={(option) => {
@@ -156,6 +171,7 @@ export function CheckoutDeliveryFields({
         <div ref={inner} className="flow-root">
           {data.delivery === "branch" ? (
             <DeliveryField
+              key={data.cityRef}
               kind="branches"
               cityRef={data.cityRef}
               value={data.address}
@@ -177,9 +193,10 @@ export function CheckoutDeliveryFields({
           ) : (
             <>
               <DeliveryField
+                key={data.cityRef}
                 kind="streets"
                 cityRef={data.cityRef}
-                value={data.street ?? ""}
+                value={data.address}
                 selected={data.streetRef}
                 error={errors.street}
                 onChange={(value) => {
@@ -198,7 +215,7 @@ export function CheckoutDeliveryFields({
                 onSelect={(option) => {
                   setData({
                     ...data,
-                    street: option.label,
+                    street: option.street ?? option.label,
                     streetRef: option.ref,
                     address: option.label,
                   });

@@ -151,8 +151,14 @@ export function StoreProvider({
       CheckoutInput,
       "name" | "phone" | "email" | "consent" | "payment" | "comment"
     >;
-    branch?: { city?: string; address: string };
+    branch?: string;
+    courier?: string;
   }>({});
+  function editCheckoutDraft(next: CheckoutInput) {
+    if (checkoutDraft.cityRef !== next.cityRef)
+      addresses.current = { taxi: addresses.current.taxi };
+    setCheckoutDraft(next);
+  }
   function setCheckoutDelivery(delivery: DeliveryMethod) {
     const { name, phone, email, payment, comment, consent, ...current } =
       checkoutDraft;
@@ -166,8 +172,7 @@ export function StoreProvider({
       };
     else {
       saved.np = current;
-      if (current.delivery === "branch")
-        saved.branch = { city: current.cityRef, address: current.address };
+      saved[current.delivery] = current.address;
     }
     if (delivery === "taxi") {
       setCheckoutDraft({
@@ -180,18 +185,12 @@ export function StoreProvider({
       return;
     }
     const np = saved.np;
-    const address =
-      delivery === "courier"
-        ? np?.street
-        : saved.branch?.city === np?.cityRef
-          ? saved.branch?.address
-          : "";
     setCheckoutDraft({
       ...common,
       city: "",
       ...np,
       delivery,
-      address: address ?? "",
+      address: saved[delivery] ?? "",
     });
   }
   function completeOrder(id: string, purchased: CartLine[]) {
@@ -475,7 +474,7 @@ export function StoreProvider({
         gifts,
         checkoutDraft,
         taxiEnabled,
-        setCheckoutDraft,
+        setCheckoutDraft: editCheckoutDraft,
         setCheckoutDelivery,
         lines,
         promotion,

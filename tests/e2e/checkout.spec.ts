@@ -373,3 +373,163 @@ for (const locale of ["ua", "en"]) {
     },
   );
 }
+
+test("courier selection survives a retry and a method switch, but never a change of city", async ({
+  page,
+}) => {
+  const city = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const other = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  const ref = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+  await page.route("**/api/delivery?**", (route) => {
+    const p = new URL(route.request().url()).searchParams;
+    const options =
+      p.get("kind") === "cities"
+        ? [
+            { label: "Львів", ref: city },
+            { label: "Київ", ref: other },
+          ]
+        : p.get("kind") === "streets"
+          ? [
+              {
+                label: "вул. Шевченка",
+                street: "Шевченка",
+                ref: other,
+                cityRef: city,
+              },
+              {
+                label: "просп. Шевченка",
+                street: "Шевченка",
+                ref,
+                cityRef: city,
+              },
+            ]
+          : [];
+    return route.fulfill({ json: { options } });
+  });
+  const sent: Record<string, string>[] = [];
+  await page.route("**/api/checkout", (route) => {
+    sent.push(route.request().postDataJSON().contact);
+    return route.fulfill({
+      status: 503,
+      json: { code: "DELIVERY_UNAVAILABLE" },
+    });
+  });
+  await page.goto("/ua");
+  await page.locator("#hdr").getByRole("button", { name: /Кошик/ }).click();
+  await page.locator("#cart .cart-foot > button.btn--block").click();
+  const checkout = page.locator("#checkout");
+  const field = (key: string) => checkout.locator("#checkout-" + key);
+  const method = (key: string) =>
+    checkout.locator('input[name="delivery"][value="' + key + '"]');
+  await method("courier").check();
+  await field("name").fill("Test Shopper");
+  await field("phone").fill("098 111 22 33");
+  await field("email").fill("shopper@example.com");
+  await field("city").fill("Льв");
+  await checkout.getByRole("option", { name: "Львів" }).click();
+  await field("street").fill("Шевч");
+  await checkout.getByRole("option", { name: "просп. Шевченка" }).click();
+  const details = {
+    house: "12-А",
+    apartment: "7",
+    entrance: "2",
+    floor: "4",
+    courierComment: "Test 1",
+  };
+  for (const [key, value] of Object.entries(details))
+    await field(key).fill(value);
+  await field("comment").fill("Test 2");
+  await field("consent").check();
+  await method("branch").check();
+  await method("courier").check();
+  await expect(field("street")).toHaveValue("просп. Шевченка");
+  const submit = checkout.locator('button[type="submit"]');
+  await submit.click();
+  await expect(checkout.getByRole("alert")).toContainText("Нову пошту");
+  expect(sent[0]).toMatchObject({
+    ...details,
+    street: "Шевченка",
+    address: "просп. Шевченка",
+    streetRef: ref,
+    cityRef: city,
+  });
+  for (const [key, value] of Object.entries(details))
+    await expect(field(key)).toHaveValue(value);
+  await method("branch").check();
+  await field("city").fill("Ки");
+  await checkout.getByRole("option", { name: "Київ" }).click();
+  await method("courier").check();
+  for (const key of ["street", ...Object.keys(details)])
+    await expect(field(key)).toHaveValue("");
+  await expect(field("comment")).toHaveValue("Test 2");
+  await submit.press("Enter");
+  await expect(field("street")).toHaveAttribute("aria-invalid", "true");
+  expect(sent).toHaveLength(1);
+});
+
+for (const delivery of ["branch", "courier"] as const)
+  test(`reselecting the same city clears the saved ${delivery} address`, async ({
+    page,
+  }) => {
+    const sent: Record<string, string>[] = [];
+    await page.route("**/api/checkout", (route) => {
+      sent.push(route.request().postDataJSON().contact);
+      return route.fulfill({
+        status: 503,
+        json: { code: "DELIVERY_UNAVAILABLE" },
+      });
+    });
+    await page.goto("/ua");
+    await page.locator("#hdr").getByRole("button", { name: /Кошик/ }).click();
+    await page.locator("#cart .cart-foot > button.btn--block").click();
+    const form = page.locator("#checkout");
+    const field = (key: string) => form.locator("#checkout-" + key);
+    const method = (key: string) =>
+      form.locator(`input[name="delivery"][value="${key}"]`);
+    const choose = (name: string) =>
+      form.getByRole("option", { name, exact: true }).click();
+    const submit = form.locator('button[type="submit"]');
+    await field("name").fill("Test Shopper");
+    await field("phone").fill("098 111 22 33");
+    await field("email").fill("shopper@example.com");
+    await field("comment").fill("Keep this");
+    await field("consent").check();
+    await chooseBranch(form);
+    await method("courier").check();
+    await field("street").fill("Test");
+    await choose("Test Street");
+    await field("house").fill("7");
+
+    const courier = delivery === "courier";
+    const address = field(courier ? "street" : "address");
+    const other = method(courier ? "branch" : "courier");
+    const label = courier ? "Test Street" : "Branch 1";
+    await other.check();
+    await method(delivery).check();
+    await expect(address).toHaveValue(label);
+    await other.check();
+    await field("city").fill("Ky");
+    await choose("Kyiv");
+    await method(delivery).check();
+    await expect(address).toHaveValue("");
+    if (courier) {
+      await expect(field("house")).toHaveValue("");
+      await field("house").fill("9");
+    }
+    await submit.press("Enter");
+    await expect(address).toHaveAttribute("aria-invalid", "true");
+    expect(sent).toHaveLength(0);
+
+    await address.fill(courier ? "Te" : "1");
+    await choose(label);
+    await submit.click();
+    await expect(form.getByRole("alert")).toContainText("Нову пошту");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      delivery,
+      address: label,
+      comment: "Keep this",
+      ...(courier ? { house: "9" } : {}),
+    });
+    expect(sent[0]).not.toHaveProperty(courier ? "branchRef" : "streetRef");
+  });

@@ -282,8 +282,15 @@ export async function POST(request: Request) {
         logCommerce("warn", "checkout.limited", { locale });
         return formError(t, 429, "RATE_LIMITED", "newsletter.rateLimited");
       }
-      if (error.code === "CONFLICT")
+      if (error.code === "CONFLICT") {
+        logCommerce(
+          "warn",
+          "checkout.conflict",
+          { reason: "idempotency", code: "REQUEST_CONFLICT" },
+          { alert: false },
+        );
         return formError(t, 409, "REQUEST_CONFLICT", "forms.invalidRequest");
+      }
       if (error.code === "STOCK") {
         const products = await freshCaviar(locale).catch(() => null);
         if (products) {
@@ -313,9 +320,16 @@ export async function POST(request: Request) {
               ];
             }),
           );
+          const code = summary.overLimit ? "CART_LIMIT" : "CART_UNAVAILABLE";
+          logCommerce(
+            "warn",
+            "checkout.conflict",
+            { reason: error.detail, code },
+            { alert: false },
+          );
           return Response.json(
             {
-              code: summary.overLimit ? "CART_LIMIT" : "CART_UNAVAILABLE",
+              code,
               message: summary.overLimit
                 ? t("cart.subtotalLimit", {
                     limit: formatMoney(MAX_CART_SUBTOTAL_MINOR, locale),

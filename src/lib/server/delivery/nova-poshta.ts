@@ -1,6 +1,6 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
-import { isDeliveryRef, type DeliveryOption } from "@/domain/delivery";
+import { isDeliveryRef } from "@/domain/delivery";
 import { firebaseAdminDatabase } from "../firestore";
 import {
   entryRef,
@@ -22,30 +22,7 @@ const methods = {
   streets: "getStreet",
 } as const;
 
-async function search(kind: DirectoryKind, query: string, cityRef = "") {
-  const observedAt = Date.now();
-  const limit = kind === "cities" ? "20" : kind === "branches" ? "100" : "50";
-  const rows = await readDirectory(methods[kind], {
-    FindByString: query,
-    Limit: limit,
-    ...(cityRef && { CityRef: cityRef }),
-    ...(kind !== "streets" && { Page: "1" }),
-    ...(kind === "branches" && { TypeOfWarehouse: "" }),
-  });
-  await publishRows(kind, rows, observedAt, cityRef);
-  return rows;
-}
-
-const cities = unstable_cache(
-  (query: string) => search("cities", query),
-  ["nova-cities-v2"],
-  { revalidate: 86400 },
-);
-const branches = unstable_cache(
-  (city: string, query: string) => search("branches", query, city),
-  ["nova-branches-v2"],
-  { revalidate: 600 },
-);
+export { deliveryOptions } from "./delivery-options";
 
 function cityRegion(city: CarrierRow) {
   if (city.Description === "Київ" || city.Description === "Севастополь")
@@ -66,38 +43,6 @@ export const readDeliveryRegion = unstable_cache(
   ["nova-delivery-region-v1"],
   { revalidate: 2592000 },
 );
-
-export async function deliveryOptions(
-  kind: string,
-  query: string,
-  cityRef?: string,
-): Promise<DeliveryOption[]> {
-  if (kind === "cities")
-    return (await cities(query))
-      .filter((r) => isDeliveryRef(r.Ref) && selectable("cities", r))
-      .map((r) => ({
-        ref: String(r.Ref),
-        label: `${r.Description}${r.AreaDescription ? `, ${r.AreaDescription}` : ""}`,
-      }));
-  if (!isDeliveryRef(cityRef) || (kind !== "streets" && kind !== "branches"))
-    throw new Error("Invalid delivery query.");
-  const rows =
-    kind === "branches"
-      ? await branches(cityRef, query)
-      : await search(kind, query, cityRef);
-  return rows
-    .filter(
-      (r) =>
-        isDeliveryRef(r.Ref) &&
-        selectable(kind, r) &&
-        ((kind === "streets" && !r.CityRef) || r.CityRef === cityRef),
-    )
-    .map((r) => ({
-      ref: String(r.Ref),
-      label: String(r.Description),
-      cityRef,
-    }));
-}
 
 type DeliveryInput = {
   cityRef?: string;

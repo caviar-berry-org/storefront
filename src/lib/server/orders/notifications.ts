@@ -103,6 +103,7 @@ export async function deliverCustomerNotifications(
           kind,
           state,
           cause: errorLabel(error),
+          ...(error instanceof MailError && error.diagnostics),
         });
         await notification.update({ state });
         await ref.update({ [`mail.${kind}`]: state });

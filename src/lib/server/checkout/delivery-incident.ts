@@ -66,6 +66,7 @@ export type FollowupIncident = {
 
 const stages = {
   getCities: "перевірка міста",
+  searchSettlements: "уточнення району",
   getWarehouses: "перевірка відділення",
   getStreet: "перевірка вулиці",
   cache: "перевірка записів довідника",
@@ -101,7 +102,7 @@ function formSnapshot(input: IncidentInput) {
       contact.delivery === "branch"
         ? contact.address
         : [
-            [contact.street, contact.house].join(", "),
+            [contact.address || contact.street, contact.house].join(", "),
             contact.apartment && "кв. " + contact.apartment,
             contact.entrance && "під’їзд " + contact.entrance,
             contact.floor && "поверх " + contact.floor,
