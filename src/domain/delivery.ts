@@ -1,4 +1,9 @@
-export type DeliveryOption = { ref: string; label: string; cityRef?: string };
+export type DeliveryOption = {
+  ref: string;
+  label: string;
+  cityRef?: string;
+  street?: string;
+};
 export const isDeliveryRef = (value: unknown): value is string =>
   typeof value === "string" &&
   /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(value);

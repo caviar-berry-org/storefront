@@ -1,7 +1,8 @@
 import "server-only";
 import { setTimeout as delay } from "node:timers/promises";
 
-export type DirectoryMethod = "getCities" | "getWarehouses" | "getStreet";
+export type DirectoryMethod =
+  "getCities" | "getWarehouses" | "getStreet" | "searchSettlements";
 export type CarrierRow = Record<string, unknown>;
 export type DeliveryBudget = {
   signal: AbortSignal;
@@ -23,12 +24,12 @@ export class DirectoryFailure extends Error {
 export async function readDirectory(
   method: DirectoryMethod,
   properties: Record<string, string>,
-  mode: "search" | "region" | DeliveryBudget = "search",
+  mode: "search" | "region" | "supplement" | DeliveryBudget = "search",
 ): Promise<CarrierRow[]> {
   const key = process.env.NOVA_POSHTA_API_KEY;
   if (!key) throw new DirectoryFailure(method, "configuration");
   const budget = typeof mode === "object" ? mode : undefined;
-  const timeout = budget ? 1200 : mode === "region" ? 2500 : 8000;
+  const timeout = budget ? 1200 : mode === "search" ? 8000 : 2500;
   for (let attempt = 0; ; attempt++) {
     if (budget?.signal.aborted)
       throw new DirectoryFailure(method, "deadline", budget.retried);

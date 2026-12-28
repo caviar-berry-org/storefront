@@ -1892,3 +1892,79 @@ test("only the step between in stock and sold out counts as an availability chan
   assert.equal(availabilityChanged(stock(5, 5), stock(5, 4)), true);
   assert.equal(availabilityChanged(stock(null, 0), stock(null, 3)), false);
 });
+
+test("a courier order keeps the selected avenue and both notes across checkout retries", async (t) => {
+  const f = fixture();
+  const mocks: Record<string, unknown> = { ...f.mocks };
+  delete mocks[resolve("src/lib/server/delivery/nova-poshta.ts")];
+  const previous = process.env.NOVA_POSHTA_API_KEY;
+  process.env.NOVA_POSHTA_API_KEY = "test-only";
+  t.after(() => {
+    if (previous === undefined) delete process.env.NOVA_POSHTA_API_KEY;
+    else process.env.NOVA_POSHTA_API_KEY = previous;
+  });
+  const cityRef = randomUUID(),
+    streetRef = randomUUID();
+  t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+    const { calledMethod } = JSON.parse(String(init.body));
+    return Response.json({
+      success: true,
+      data:
+        calledMethod === "getCities"
+          ? [{ Ref: cityRef, Description: "Львів" }]
+          : [
+              {
+                Ref: randomUUID(),
+                Description: "Шевченка",
+                StreetsType: "вул.",
+              },
+              {
+                Ref: streetRef,
+                Description: "Шевченка",
+                StreetsType: "просп.",
+              },
+            ],
+    });
+  });
+  const { deliveryOptions } = serverModule<
+    typeof import("../../src/lib/server/delivery/nova-poshta.ts")
+  >("src/lib/server/delivery/nova-poshta.ts", mocks);
+  const { createOrder } = serverModule<
+    typeof import("../../src/lib/server/checkout/create-order.ts")
+  >("src/lib/server/checkout/create-order.ts", mocks);
+  const [city] = await deliveryOptions("cities", "Львів");
+  const [avenue] = await deliveryOptions(
+    "streets",
+    "просп. Шевченка",
+    city!.ref,
+  );
+  const input = {
+    ...f.input,
+    contact: {
+      ...f.input.contact,
+      city: city!.label,
+      cityRef: city!.ref,
+      delivery: "courier" as const,
+      street: avenue!.street,
+      streetRef: avenue!.ref,
+      address: avenue!.label,
+      house: "12-А",
+      apartment: "7",
+      courierComment: "Ring",
+      comment: "Test order",
+      payment: "transfer" as const,
+    },
+  };
+  const key = randomUUID();
+  const order = await createOrder(input, key, "test");
+  const duplicate = await createOrder(input, key, "test");
+  assert.equal(duplicate.id, order.id);
+  assert.ok("replayed" in duplicate && duplicate.replayed);
+  assert.equal(order.delivery?.destination, "просп. Шевченка, 12-А, кв. 7");
+  assert.equal(order.delivery?.streetRef, streetRef);
+  assert.equal(order.delivery?.courierComment, "Ring");
+  assert.equal(order.delivery?.comment, "Test order");
+  assert.equal(order.inventoryState, "consumed");
+  assert.equal(order.payment.status, "pending");
+  assert.equal(f.invoices(), 0);
+});
