@@ -154,6 +154,11 @@ export function StoreProvider({
     branch?: string;
     courier?: string;
   }>({});
+  function editCheckoutDraft(next: CheckoutInput) {
+    if (checkoutDraft.cityRef !== next.cityRef)
+      addresses.current = { taxi: addresses.current.taxi };
+    setCheckoutDraft(next);
+  }
   function setCheckoutDelivery(delivery: DeliveryMethod) {
     const { name, phone, email, payment, comment, consent, ...current } =
       checkoutDraft;
@@ -166,10 +171,6 @@ export function StoreProvider({
         taxiDetails: current.taxiDetails,
       };
     else {
-      if (saved.np?.cityRef !== current.cityRef) {
-        saved.branch = undefined;
-        saved.courier = undefined;
-      }
       saved.np = current;
       saved[current.delivery] = current.address;
     }
@@ -473,7 +474,7 @@ export function StoreProvider({
         gifts,
         checkoutDraft,
         taxiEnabled,
-        setCheckoutDraft,
+        setCheckoutDraft: editCheckoutDraft,
         setCheckoutDelivery,
         lines,
         promotion,

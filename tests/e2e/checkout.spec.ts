@@ -466,3 +466,70 @@ test("courier selection survives a retry and a method switch, but never a change
   await expect(field("street")).toHaveAttribute("aria-invalid", "true");
   expect(sent).toHaveLength(1);
 });
+
+for (const delivery of ["branch", "courier"] as const)
+  test(`reselecting the same city clears the saved ${delivery} address`, async ({
+    page,
+  }) => {
+    const sent: Record<string, string>[] = [];
+    await page.route("**/api/checkout", (route) => {
+      sent.push(route.request().postDataJSON().contact);
+      return route.fulfill({
+        status: 503,
+        json: { code: "DELIVERY_UNAVAILABLE" },
+      });
+    });
+    await page.goto("/ua");
+    await page.locator("#hdr").getByRole("button", { name: /Кошик/ }).click();
+    await page.locator("#cart .cart-foot > button.btn--block").click();
+    const form = page.locator("#checkout");
+    const field = (key: string) => form.locator("#checkout-" + key);
+    const method = (key: string) =>
+      form.locator(`input[name="delivery"][value="${key}"]`);
+    const choose = (name: string) =>
+      form.getByRole("option", { name, exact: true }).click();
+    const submit = form.locator('button[type="submit"]');
+    await field("name").fill("Test Shopper");
+    await field("phone").fill("098 111 22 33");
+    await field("email").fill("shopper@example.com");
+    await field("comment").fill("Keep this");
+    await field("consent").check();
+    await chooseBranch(form);
+    await method("courier").check();
+    await field("street").fill("Test");
+    await choose("Test Street");
+    await field("house").fill("7");
+
+    const courier = delivery === "courier";
+    const address = field(courier ? "street" : "address");
+    const other = method(courier ? "branch" : "courier");
+    const label = courier ? "Test Street" : "Branch 1";
+    await other.check();
+    await method(delivery).check();
+    await expect(address).toHaveValue(label);
+    await other.check();
+    await field("city").fill("Ky");
+    await choose("Kyiv");
+    await method(delivery).check();
+    await expect(address).toHaveValue("");
+    if (courier) {
+      await expect(field("house")).toHaveValue("");
+      await field("house").fill("9");
+    }
+    await submit.press("Enter");
+    await expect(address).toHaveAttribute("aria-invalid", "true");
+    expect(sent).toHaveLength(0);
+
+    await address.fill(courier ? "Te" : "1");
+    await choose(label);
+    await submit.click();
+    await expect(form.getByRole("alert")).toContainText("Нову пошту");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      delivery,
+      address: label,
+      comment: "Keep this",
+      ...(courier ? { house: "9" } : {}),
+    });
+    expect(sent[0]).not.toHaveProperty(courier ? "branchRef" : "streetRef");
+  });
