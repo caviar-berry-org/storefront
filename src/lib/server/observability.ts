@@ -10,6 +10,8 @@ import { notify } from "./notify/telegram";
  * message can be lost, and each one must be findable in the platform log.
  */
 export type CommerceEvent =
+  | "checkout.conflict"
+  | "delivery.search_unavailable"
   | "checkout.delivery_unavailable"
   | "checkout.followup_unavailable"
   | "checkout.unavailable"

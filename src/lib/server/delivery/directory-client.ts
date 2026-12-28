@@ -16,6 +16,7 @@ export class DirectoryFailure extends Error {
     readonly retried = false,
     readonly providerStatus?: number,
     readonly providerCode?: string,
+    readonly firestoreCode?: number,
   ) {
     super(`Nova Poshta: ${reason}`);
   }
@@ -111,7 +112,7 @@ export async function readDirectory(
       throw new DirectoryFailure(
         method,
         reason,
-        budget?.retried,
+        budget?.retried ?? attempt > 0,
         providerStatus,
         providerCode,
       );
@@ -122,7 +123,7 @@ export async function readDirectory(
       throw new DirectoryFailure(
         method,
         "deadline",
-        budget?.retried,
+        budget?.retried ?? attempt > 0,
         providerStatus,
         providerCode,
       );

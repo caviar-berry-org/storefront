@@ -2,7 +2,28 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { isDeliveryRef, type DeliveryOption } from "@/domain/delivery";
 import { publishRows, selectable } from "./directory-cache";
-import { readDirectory, type CarrierRow } from "./directory-client";
+import {
+  DirectoryFailure,
+  readDirectory,
+  type CarrierRow,
+} from "./directory-client";
+
+async function cacheSearch(...args: Parameters<typeof publishRows>) {
+  try {
+    await publishRows(...args);
+  } catch (error) {
+    const code =
+      error instanceof Error && "code" in error ? error.code : undefined;
+    throw new DirectoryFailure(
+      "cache",
+      "storage",
+      false,
+      undefined,
+      undefined,
+      typeof code === "number" ? code : undefined,
+    );
+  }
+}
 
 function normalize(value: string) {
   return value
@@ -63,7 +84,7 @@ const cities = unstable_cache(
       const seen = new Set(rows.map((row) => row.Ref));
       matches.push(...next.filter((row) => exact(row) && !seen.has(row.Ref)));
     }
-    await publishRows("cities", matches, observedAt);
+    await cacheSearch("cities", matches, observedAt);
     return matches.filter(
       (r) => isDeliveryRef(r.Ref) && selectable("cities", r),
     );
@@ -136,7 +157,7 @@ const branches = unstable_cache(
       ).catch(() => []);
       rows.push(...extra.filter(exact));
     }
-    await publishRows("branches", rows, observedAt, cityRef);
+    await cacheSearch("branches", rows, observedAt, cityRef);
     if (number) rows.sort((a, b) => Number(exact(b)) - Number(exact(a)));
     return rows
       .filter(
@@ -208,7 +229,7 @@ async function streets(
       );
     });
   }
-  await publishRows("streets", rows, observedAt, cityRef);
+  await cacheSearch("streets", rows, observedAt, cityRef);
   return rows.map((r) => {
     const street = String(r.Description);
     return {

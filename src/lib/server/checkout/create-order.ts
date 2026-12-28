@@ -66,8 +66,18 @@ export class CheckoutFailure extends Error {
       | "LIMIT"
       | "DISABLED"
       | "UNPAID",
-    /** Which unpaid-order limit refused it, for the log only. */
-    readonly detail?: "outstanding" | "contact",
+    readonly detail?:
+      | "outstanding"
+      | "contact"
+      | "invalid_cart"
+      | "stock"
+      | "product_unavailable"
+      | "set_unavailable"
+      | "set_price_changed"
+      | "set_changed"
+      | "subtotal_changed"
+      | "total_changed"
+      | "cart_limit",
   ) {
     super(code);
   }
@@ -128,7 +138,7 @@ export async function createOrder(
   )
     throw new CheckoutFailure("DISABLED");
   if (!validCartItems(input.items) || !input.items.length)
-    throw new CheckoutFailure("STOCK");
+    throw new CheckoutFailure("STOCK", "invalid_cart");
   const includesSets = input.items.some((l) =>
     l.variantId.startsWith("promo-"),
   );
@@ -136,7 +146,7 @@ export async function createOrder(
     includesSets &&
     (!promoCheckoutEnabled() || !promoCampaignOpen(await readPromoCampaign()))
   )
-    throw new CheckoutFailure("STOCK");
+    throw new CheckoutFailure("STOCK", "set_unavailable");
   const online = input.contact.payment === "online";
   if (online) assertMonoReady();
   // Cheapest refusal first: before the carrier lookup and the transaction.
@@ -170,7 +180,8 @@ export async function createOrder(
       publicProducts,
       input.locale,
     );
-    if (!catalog) throw new CheckoutFailure("STOCK");
+    if (typeof catalog === "string")
+      throw new CheckoutFailure("STOCK", catalog);
     const { currentRecords, products, sets } = catalog;
     const summary = cartSummary(input.items, products, sets);
     const now = Date.now();
@@ -186,7 +197,21 @@ export async function createOrder(
               .collection("checkoutLimits")
               .doc(digest(`unpaid:${contact}:${kyivDate()}`)),
         );
-    if (!summary.canCheckout) throw new CheckoutFailure("STOCK");
+    if (!summary.canCheckout) {
+      if (summary.overLimit) throw new CheckoutFailure("STOCK", "cart_limit");
+      const id = summary.unavailable[0];
+      const set = sets.find((s) => s.variantId === id);
+      if (set) {
+        const line = input.items.find((item) => item.variantId === id)!;
+        if (line.priceMinor !== set.priceMinor)
+          throw new CheckoutFailure("STOCK", "set_price_changed");
+        if (line.version !== set.version)
+          throw new CheckoutFailure("STOCK", "set_changed");
+        if (set.manualOutOfStock)
+          throw new CheckoutFailure("STOCK", "set_unavailable");
+      }
+      throw new CheckoutFailure("STOCK", "stock");
+    }
     const promo = promoRef ? (await tx.get(promoRef)).data() : undefined;
     if (
       promoRef &&
@@ -211,12 +236,10 @@ export async function createOrder(
       promotion,
     );
     const totals = promotionTotals(summary.subtotalMinor, promotion, eligible);
-    if (
-      summary.subtotalMinor !== input.expectedSubtotalMinor ||
-      totals.totalMinor !== input.expectedTotalMinor ||
-      totals.totalMinor < 1
-    )
-      throw new CheckoutFailure("STOCK");
+    if (summary.subtotalMinor !== input.expectedSubtotalMinor)
+      throw new CheckoutFailure("STOCK", "subtotal_changed");
+    if (totals.totalMinor !== input.expectedTotalMinor || totals.totalMinor < 1)
+      throw new CheckoutFailure("STOCK", "total_changed");
     const budget = await tx.get(budgetRef);
     if (Number(budget.get("count") ?? 0) >= 10)
       throw new CheckoutFailure("LIMIT");
@@ -245,7 +268,7 @@ export async function createOrder(
       db.collection("customers").doc(digest(`email:${email}`));
     const previous = matches.docs[0] ?? (await tx.get(customerRef));
     if (includesSets && !promoCampaignOpen(catalog.campaign))
-      throw new CheckoutFailure("STOCK");
+      throw new CheckoutFailure("STOCK", "set_unavailable");
     const customerBefore = previous.data() as CustomerSummary | undefined;
     const customer: CustomerSummary = {
       id: customerRef.id,
@@ -336,7 +359,7 @@ export async function createOrder(
           stock.quantity === null ||
           stock.quantity - stock.reserved < line.quantity
         )
-          throw new CheckoutFailure("STOCK");
+          throw new CheckoutFailure("STOCK", "stock");
         const reserved = reserveStock(stock, line.quantity, kyivDate());
         const after = online
           ? reserved

@@ -34,9 +34,10 @@ export async function readOrderCatalog(
     ids.length &&
     (!promoCheckoutEnabled() || ids.some((id) => !validCatalogId(id)))
   )
-    return null;
+    return "set_unavailable" as const;
   const campaign = ids.length ? await readManagedPromoCampaign(db, tx) : null;
-  if (ids.length && !promoCampaignOpen(campaign)) return null;
+  if (ids.length && !promoCampaignOpen(campaign))
+    return "set_unavailable" as const;
   const rows = ids.length
     ? (
         await tx.getAll(
@@ -53,12 +54,13 @@ export async function readOrderCatalog(
         )
       : [];
   const initial = visible(published);
-  if (initial.length !== ids.length) return null;
+  if (initial.length !== ids.length) return "set_unavailable" as const;
   const demand = packDemand(items, initial);
   const productsToRead = new Set<string>();
   for (const id of demand.keys()) {
     const match = findVariant(published, id);
-    if (!match || !validCatalogId(match.product.id)) return null;
+    if (!match || !validCatalogId(match.product.id))
+      return "product_unavailable" as const;
     productsToRead.add(match.product.id);
   }
   const snapshots = await tx.getAll(
@@ -78,7 +80,7 @@ export async function readOrderCatalog(
         process.env.APP_ENV === "production" &&
         process.env.TEST_PRODUCT_ENABLED !== "true")
     )
-      return null;
+      return "product_unavailable" as const;
     currentRecords.push(record);
   }
   const products = currentRecords.map((r) =>
@@ -89,13 +91,13 @@ export async function readOrderCatalog(
     sets.length !== ids.length ||
     (ids.length && !promoCampaignOpen(campaign))
   )
-    return null;
+    return "set_unavailable" as const;
   return { currentRecords, products, sets, demand, campaign, rows };
 }
 
 export function orderPositions(
   items: CartLine[],
-  catalog: NonNullable<Awaited<ReturnType<typeof readOrderCatalog>>>,
+  catalog: Exclude<Awaited<ReturnType<typeof readOrderCatalog>>, string>,
   locale: Locale,
 ): Pick<Order, "lines" | "inventoryLines"> {
   const { products, sets, demand, currentRecords: records } = catalog;

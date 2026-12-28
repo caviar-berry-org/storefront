@@ -18,13 +18,46 @@ export type MailMessage = {
   attachments?: MailAttachment[];
 };
 
+function smtpDiagnostics(error: unknown) {
+  const { command, code, responseCode, response } = (error ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const stage =
+    typeof command === "string" &&
+    /^(CONN|AUTH|EHLO|HELO|STARTTLS|MAIL FROM|RCPT TO|DATA|QUIT)\b/.exec(
+      command,
+    )?.[1];
+  const enhanced =
+    typeof response === "string" &&
+    /^[45]\d\d[ -]([45]\.\d{1,3}\.\d{1,3})(?:\s|$)/.exec(response)?.[1];
+  return {
+    ...(stage && { smtpStage: stage }),
+    ...(typeof code === "string" &&
+      /^E(AUTH|CONNECTION|SOCKET|ENVELOPE|MESSAGE|PROTOCOL|TLS|TIMEOUT|TIMEDOUT|CONNRESET|CONNREFUSED|DNS|NOTFOUND)$/.test(
+        code,
+      ) && { smtpCode: code }),
+    ...(typeof responseCode === "number" &&
+      Number.isInteger(responseCode) &&
+      responseCode >= 400 &&
+      responseCode <= 599 && { smtpStatus: responseCode }),
+    ...(enhanced && { smtpEnhanced: enhanced }),
+  };
+}
+
 export class MailError extends Error {
   readonly code: "CONFIGURATION" | "RECIPIENT" | "SMTP";
   readonly uncertain: boolean;
-  constructor(code: "CONFIGURATION" | "RECIPIENT" | "SMTP", uncertain = false) {
+  readonly diagnostics: ReturnType<typeof smtpDiagnostics>;
+  constructor(
+    code: "CONFIGURATION" | "RECIPIENT" | "SMTP",
+    uncertain = false,
+    failure?: unknown,
+  ) {
     super(`Mail service: ${code}`);
     this.code = code;
     this.uncertain = uncertain;
+    this.diagnostics = smtpDiagnostics(failure);
   }
 }
 
@@ -165,7 +198,7 @@ export async function sendMail(
       messageId,
     });
     if (result.rejected.length || result.accepted.length !== 1)
-      throw new MailError("SMTP");
+      throw new MailError("SMTP", false, result.rejectedErrors?.[0]);
     return { messageId };
   } catch (error) {
     // Never expose SMTP responses or recipient addresses through logs/API errors.
@@ -175,7 +208,7 @@ export async function sendMail(
     const safeToRetry =
       typeof command === "string" &&
       /^(CONN|AUTH|EHLO|HELO|STARTTLS|MAIL FROM|RCPT TO)/.test(command);
-    throw new MailError("SMTP", !safeToRetry);
+    throw new MailError("SMTP", !safeToRetry, error);
   } finally {
     if (!options.transport) transport.close();
   }
